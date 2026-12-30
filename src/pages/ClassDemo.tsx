@@ -156,7 +156,7 @@ export default function ClassDemo() {
 
   // Pair presentations: the same rules as the server, with a partner who plays along.
   const [talks, setTalks] = useState<Record<string, ShowRecord>>({});
-  const [asks, setAsks] = useState<Record<string, ApprovedAsks>>({ [MARY]: { cards: ASKS[MARY].asks, key: deckKey(visiblePages(DECKS[MARY])) } });
+  const [asks, setAsks] = useState<Record<string, ApprovedAsks>>({ [ME]: { cards: ASKS[ME].asks, key: deckKey(visiblePages(DECKS[ME])) }, [MARY]: { cards: ASKS[MARY].asks, key: deckKey(visiblePages(DECKS[MARY])) } });
   const [notes, setNotes] = useState<Record<string, { about?: string; checks?: Checks }>>({});
   const [reports, setReports] = useState<Record<string, string>>({});
   const myShow = state.phase === 'show' ? state.groups.find((g) => g.uids.includes(ME)) : undefined;
@@ -352,6 +352,7 @@ export default function ClassDemo() {
           decks={decks}
           talks={talks}
           asks={asks}
+          deckAi={!decks[ME]?.length ? undefined : asks[ME]?.key === deckKey(visiblePages(decks[ME])) ? 'ready' : 'demo'}
           report={reports[ME] ?? ''}
           onShow={onShow}
           onAnalyze={async (u) => {

@@ -12,7 +12,7 @@ import { makeGroups, makeTeams, metKey, repairGroups, type Group, type GroupMemb
 import { aiChat, OPENAI_API_KEY, voiceSecret } from './ai';
 import { BASIC_LINES, HINT_PROMPT, parseHint, takeHint, takeVoice, targetFor, type HintLine, type Refusal, type RoomHelp, VOICE_ENABLED } from './help';
 import { cardNow } from './topics';
-import { addMinute, basicReview, chooseAsk, CHECKS, collect, DECK_PROMPT, giveStickers, joinShow, newShow, nextStep, parseAsks, parseDeck, parseReviews, REVIEW_PROMPT, reviewInput, type Checks, type ReportRow, type ShowRecord } from './show';
+import { addMinute, basicReview, chooseAsk, CHECKS, collect, deckKey, DECK_PROMPT, giveStickers, joinShow, newShow, nextStep, parseAsks, parseDeck, parseReviews, REVIEW_PROMPT, reviewInput, startRead, type Checks, type DeckRead, type ReportRow, type ShowRecord } from './show';
 import { COPILOT_PROMPT, parseCards, parseCustom, parseJson, parseReply, type Card, type CustomTopic } from './copilot';
 import { countryOf } from './country';
 
@@ -725,7 +725,7 @@ export const teacherAi = onCall(
       return { title: String(j?.title ?? '').slice(0, 60), cards };
     }
 
-    if (d.kind === 'deck') return readDeck(d.code, d.uid);
+    if (d.kind === 'deck') return readDeck((await deckPages(d.code, d.uid)).urls);
     if (d.kind === 'report') return { rows: await reportRows(d.code) };
     if (d.kind === 'reviews') return writeReviews(await reportRows(d.code));
 
@@ -740,18 +740,23 @@ export const teacherAi = onCall(
   },
 );
 
-/** Questions about one pupil's slides. Runs only after the teacher has looked at them. */
-async function readDeck(code: string, uid?: string) {
+/** One pupil's slides that passed the safety check, in order. */
+async function deckPages(code: string, uid?: string) {
   if (!uid || !UID_RE.test(uid)) throw new HttpsError('invalid-argument', 'Bad pupil.');
   const objects = getFirestore().collection(`sessions/${code}/objects`);
   const ids = [`stage-${uid}`, ...Array.from({ length: 10 }, (_, i) => `stage-${uid}-p${i}`)];
-  const pages = (await getFirestore().getAll(...ids.map((id) => objects.doc(id))))
-    .map((s) => s.data())
+  const all = (await getFirestore().getAll(...ids.map((id) => objects.doc(id)))).map((s) => s.data());
+  const pages = all
     .filter((p) => p?.status === 'approved' && isPictureUrl(String(p.imageUrl ?? '')) && !String(p.imageUrl).startsWith('builtin:'))
     .sort((a, b) => (Number(a!.order) || 0) - (Number(b!.order) || 0));
-  if (!pages.length) throw new HttpsError('failed-precondition', 'No approved slides.');
-  const images = await Promise.all(pages.map(async (p) => {
-    const img = await fetch(String(p!.imageUrl), { signal: AbortSignal.timeout(15_000) });
+  return { urls: pages.map((p) => String(p!.imageUrl)), pending: all.some((p) => p?.status === 'pending') };
+}
+
+/** Questions about one pupil's slides. */
+async function readDeck(urls: string[]) {
+  if (!urls.length) throw new HttpsError('failed-precondition', 'No approved slides.');
+  const images = await Promise.all(urls.map(async (url) => {
+    const img = await fetch(url, { signal: AbortSignal.timeout(15_000) });
     const bytes = Buffer.from(await img.arrayBuffer());
     if (!img.ok || bytes.length > 4 * 1024 * 1024) throw new HttpsError('invalid-argument', 'Bad picture.');
     return `data:image/jpeg;base64,${bytes.toString('base64')}`;
@@ -760,6 +765,60 @@ async function readDeck(code: string, uid?: string) {
   if (!deck.asks.length) throw new HttpsError('internal', 'The AI gave no questions. Try again.');
   return deck;
 }
+
+/** AI readings one class may start by itself in total: a guard against misuse. */
+const CLASS_READS = 600;
+
+/**
+ * Called by a pupil's page once their upload has passed the safety check: the
+ * AI reads the slides and the questions are ready, without the teacher doing
+ * anything. The teacher can still change them.
+ */
+export const readMyDeck = onCall(
+  // A whole class uploads at once and ten pictures are heavy: few per machine, many machines.
+  { secrets: [OPENAI_API_KEY], region: REGION, timeoutSeconds: 60, memory: '512MiB', concurrency: 6 },
+  async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
+  const uid = req.auth.uid;
+  const { code } = req.data as { code?: string };
+  if (!code || !SESSION_RE.test(code)) throw new HttpsError('invalid-argument', 'Bad code.');
+  const room = getDatabase().ref(`rooms/${code}`);
+  const [session, member] = await Promise.all([getFirestore().doc(`sessions/${code}`).get(), room.child(`members/${uid}`).get()]);
+  if (session.data()?.active !== true || session.data()?.mode !== 'class' || !member.exists()) {
+    throw new HttpsError('failed-precondition', 'Not in this class.');
+  }
+  const { urls, pending } = await deckPages(code, uid);
+  if (pending || !urls.length) return { ok: false, reason: 'busy' };
+  const key = deckKey(urls);
+  // The teacher may have written questions for these very slides.
+  if ((await room.child(`cards/${uid}/key`).get()).val() === key) return { ok: true };
+
+  const lock = room.child(`decks/${uid}`);
+  let no: 'done' | 'busy' | 'limit' | null = null;
+  await lock.transaction((cur: DeckRead | null) => {
+    const next = startRead(cur, key, Date.now());
+    no = typeof next === 'string' ? next : null;
+    return no ? undefined : next;
+  });
+  if (no) return { ok: no === 'done', reason: no };
+  const finish = (state: DeckRead['state']) =>
+    lock.transaction((cur: DeckRead | null) => (cur && cur.key === key ? { ...cur, state } : cur));
+  try {
+    const total = await room.child('deckReads').transaction((n: number | null) => (n ?? 0) + 1);
+    if (total.snapshot.val() > CLASS_READS) throw new HttpsError('resource-exhausted', 'Too many readings.');
+    const { about, asks } = await readDeck(urls);
+    // Meanwhile the pupil may have swapped a page, or the teacher written questions.
+    const [now, cards] = await Promise.all([lock.get(), room.child(`cards/${uid}/key`).get()]);
+    if (now.val()?.key === key && cards.val() !== key) {
+      await room.update({ [`cards/${uid}`]: { cards: asks, key }, [`notes/${uid}/about`]: about });
+    }
+    await finish('done');
+    return { ok: true };
+  } catch (err) {
+    await finish('failed');
+    throw err;
+  }
+});
 
 async function reportRows(code: string): Promise<ReportRow[]> {
   const room = getDatabase().ref(`rooms/${code}`);

@@ -16,7 +16,8 @@ interface Saved { drafts: Record<string, Draft>; texts: Record<string, string>; 
 
 /**
  * The teacher's side of pair presentations: questions before, notes during,
- * feedback after. The AI only drafts; nothing reaches a pupil unapproved.
+ * feedback after. Questions are written by the AI as soon as slides are up; the
+ * teacher only changes what they want to. Feedback is always sent by the teacher.
  */
 export default function ShowTeacher(p: ClassViewProps & { phase: ClassPhase }) {
   const { t } = useI18n();
@@ -44,14 +45,14 @@ export default function ShowTeacher(p: ClassViewProps & { phase: ClassPhase }) {
     const pages = (p.decks[m.uid] ?? []).filter((x) => x.status !== 'rejected');
     const pending = pages.filter((x) => x.status === 'pending').map((x) => x.id);
     const ok = p.asks[m.uid];
-    const state = !pages.length ? 'none' : pending.length ? 'check' : ok ? (ok.key === deckKey(pages) ? 'ready' : 'changed') : saved.drafts[m.uid] ? 'draft' : 'todo';
+    const state = !pages.length ? 'none' : pending.length ? 'check' : ok?.key === deckKey(pages) ? 'ready' : p.reads?.[m.uid]?.key === deckKey(pages) && p.reads[m.uid].state === 'failed' ? 'basic' : 'todo';
     return { m, pages, pending, state } as const;
   });
   const withDeck = people.filter((x) => x.pages.length);
   const without = people.length - withDeck.length;
   const current = withDeck.find((x) => x.m.uid === open);
-  const after = withDeck.slice(withDeck.findIndex((x) => x.m.uid === open) + 1).find((x) => x.state !== 'ready');
-  const tone = { check: 'bg-intl text-white', ready: 'bg-floor', changed: 'bg-intl text-white', draft: 'bg-sun', todo: 'bg-ink/10', none: '' };
+  const after = withDeck.slice(withDeck.findIndex((x) => x.m.uid === open) + 1).find((x) => x.pages.length);
+  const tone = { check: 'bg-intl text-white', ready: 'bg-floor', basic: 'bg-ink/10', todo: 'bg-ink/10', none: '' };
   const visited = p.phase === 'show' ? p.state.groups.find((g) => g.id === p.visiting)?.uids ?? [] : [];
 
   function check(uid: string, c: Checks) {
@@ -188,7 +189,6 @@ function AsksDialog({ name, urls, state, draft, busy, onSafe, onAnalyze, onDraft
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const [safe, setSafe] = useState(false);
   const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState(false);
   const cards = draft ? [0, 1, 2].map((i) => draft.cards[i] ?? EMPTY) : null;
@@ -198,7 +198,6 @@ function AsksDialog({ name, urls, state, draft, busy, onSafe, onAnalyze, onDraft
     setAsking(true);
     setFailed(false);
     try {
-      await onSafe();
       await onAnalyze();
     } catch (err) {
       console.error(err);
@@ -220,20 +219,22 @@ function AsksDialog({ name, urls, state, draft, busy, onSafe, onAnalyze, onDraft
           </ul>
         </div>
         <div className="space-y-3">
-          {state === 'changed' && <p className="rounded-xl bg-intl text-white font-bold px-4 py-2.5">{t('sh.changed')}</p>}
-          <div className="rounded-2xl bg-floor p-4 space-y-3">
-            <label className="flex gap-3 items-start font-bold cursor-pointer">
-              <input type="checkbox" checked={safe} onChange={(e) => setSafe(e.target.checked)} className="mt-0.5 w-6 h-6 shrink-0 accent-board" />
-              {t('sh.safe')}
-            </label>
+          {state === 'check' && (
+            <div className="rounded-2xl bg-intl text-white p-4 space-y-3">
+              <p className="font-bold">{t('sh.safe')}</p>
+              <button className={PLAIN.replace('bg-ink/8 hover:bg-ink/15', 'bg-white text-ink')} disabled={asking} onClick={() => void onSafe()}>{t('sh.safeOk')}</button>
+            </div>
+          )}
+          {state !== 'check' && <div className="rounded-2xl bg-floor p-4 space-y-3">
+            <p className="font-bold">{t(state === 'ready' ? 'sh.autoReady' : state === 'basic' ? 'sh.autoFailed' : 'sh.autoWait')}</p>
             <div className="flex flex-wrap gap-2">
-              <button className={`${BLUE} flex items-center gap-2`} disabled={!safe || asking} onClick={() => void analyze()}>
+              <button className={`${BLUE} flex items-center gap-2`} disabled={asking} onClick={() => void analyze()}>
                 <Icon name="spark" size={20} /> {t(asking ? 'sh.analyzing' : cards ? 'sh.again' : 'sh.analyze')}
               </button>
-              {!cards && <button className={`${PLAIN} bg-white`} disabled={!safe || asking} onClick={() => void onSafe().then(() => onDraft(BASIC_ASKS))}>{t('sh.byHand')}</button>}
+              {!cards && <button className={`${PLAIN} bg-white`} disabled={asking} onClick={() => onDraft(BASIC_ASKS)}>{t('sh.byHand')}</button>}
             </div>
             <p role="status" className="text-sm empty:hidden">{failed ? <b className="text-intl">{t('ai.failed')}</b> : asking ? t('sh.takes') : ''}</p>
-          </div>
+          </div>}
           {cards && (
             <>
               <ol className="space-y-3">
@@ -287,6 +288,7 @@ function CheckRow({ value, onChange }: { value: Checks; onChange: (c: Checks) =>
 }
 
 function ReportDialog(p: ClassViewProps & {
+  phase: ClassPhase;
   texts: Record<string, string>;
   sent: Record<string, string>;
   checks: Record<string, Checks>;
@@ -308,6 +310,14 @@ function ReportDialog(p: ClassViewProps & {
       setNote('ai.failed');
     }
   };
+  // Drafts for everyone are written without asking, once the talks are over.
+  const drafted = useRef(false);
+  useEffect(() => {
+    if (drafted.current || !rows?.length || p.phase === 'show') return;
+    drafted.current = true;
+    if (rows.some((r) => !p.texts[r.uid]?.trim())) void write();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows]);
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -333,12 +343,15 @@ function ReportDialog(p: ClassViewProps & {
     if (await p.onControl?.({ action: 'review', uid, text })) p.onSent(uid, text);
   }
 
+  const unsent = (rows ?? []).filter((r) => p.texts[r.uid]?.trim() && p.sent[r.uid] !== p.texts[r.uid].trim());
+
   return (
     <Dialog title={t('sh.reports')} onClose={p.onClose}>
       {!rows ? <p>{t('ai.thinking')}</p> : !rows.length ? <p className="rounded-xl bg-floor p-4 font-bold">{t('sh.noRows')}</p> : (
         <>
           <div className="flex flex-wrap items-center gap-3 mb-4">
-            <button className={`${BLUE} flex items-center gap-2`} disabled={writing} onClick={() => void write()}><Icon name="spark" size={20} /> {t(writing ? 'sh.writing' : 'sh.write')}</button>
+            <button className={`${PLAIN} flex items-center gap-2`} disabled={writing} onClick={() => void write()}><Icon name="spark" size={20} /> {t(writing ? 'sh.writing' : 'sh.write')}</button>
+            <button className={BLUE} disabled={writing || p.busy || !unsent.length} onClick={() => void Promise.all(unsent.map((r) => send(r.uid)))}>{t('sh.sendAll', { n: unsent.length })}</button>
             <button className={PLAIN} onClick={() => void load()}>{t('sh.reload')}</button>
             <p role="status" className="text-sm flex-1 min-w-48">{note ? <b className="text-intl">{t(note)}</b> : t('sh.limits')}</p>
           </div>

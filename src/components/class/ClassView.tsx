@@ -31,6 +31,8 @@ import { HINTS_PER_ROUND, NO_HELP, VOICES_PER_ROUND, VOICE_ENABLED, VOICE_MS, ty
 import type { AiReply } from '../../../functions/src/copilot';
 import { pictureSrc } from '../../lib/pictures';
 import { LangToggle, useI18n, type StringKey } from '../../lib/i18n';
+import type { DeckAi } from '../../hooks/useShow';
+import type { DeckRead } from '../../../functions/src/show';
 
 export type { PersonMedia };
 
@@ -62,6 +64,10 @@ export interface ClassViewProps {
   onAnalyze?: (uid: string) => Promise<{ about: string; asks: AskCard[] }>;
   onReport?: () => Promise<{ rows: ReportRow[] }>;
   onReviews?: () => Promise<{ reviews: Record<string, string>; aiFailed: boolean }>;
+  /** The AI reading my slides by itself. */
+  deckAi?: DeckAi;
+  /** Teacher: how far that is for each pupil. */
+  reads?: Record<string, DeckRead>;
   onAddPages: (files: File[], onStep: (s: DeckStep) => void) => Promise<void>;
   onRemovePage: (id: string) => Promise<void>;
   /** I am presenting and turned to this page. */
@@ -191,7 +197,7 @@ export default function ClassView(p: ClassViewProps) {
         </main>
         {teacher && <TeacherRail {...p} phase={phase} />}
       </div>
-      {deckOpen && <DeckDialog pages={p.decks[p.myUid] ?? []} onAdd={p.onAddPages} onRemove={p.onRemovePage} onClose={() => setDeckOpen(false)} />}
+      {deckOpen && <DeckDialog ai={p.deckAi} pages={p.decks[p.myUid] ?? []} onAdd={p.onAddPages} onRemove={p.onRemovePage} onClose={() => setDeckOpen(false)} />}
     </div>
   );
 }

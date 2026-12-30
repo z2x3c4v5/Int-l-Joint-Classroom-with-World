@@ -4,7 +4,7 @@ import { httpsCallable } from 'firebase/functions';
 import ClassView, { type PersonMedia } from '../components/class/ClassView';
 import { useClass } from '../hooks/useClass';
 import { useLiveKitForPA } from '../hooks/useLiveKitForPA';
-import { useSaid, useShow } from '../hooks/useShow';
+import { useSaid, useShow, useDeckReader } from '../hooks/useShow';
 import { useHelps, useInterpreter } from '../hooks/useTalkHelp';
 import { usePresentationObjects } from '../hooks/usePresentationObjects';
 import { functions, keepAwake } from '../lib/firebase';
@@ -13,7 +13,7 @@ import { HINTS_PER_ROUND, STUCK_MS } from '../../functions/src/help';
 import { liveStep, startPage, turnOf, type AskCard, type ReportRow } from '../../functions/src/show';
 import type { AiReply } from '../../functions/src/copilot';
 import { removePresentationImage, uploadImageFile, uploadPresentationImage } from '../lib/uploadImage';
-import { visiblePages, decksFrom, filesToPages, MAX_PAGES, type DeckStep } from '../lib/deck';
+import { deckKey, visiblePages, decksFrom, filesToPages, MAX_PAGES, type DeckStep } from '../lib/deck';
 import { useI18n } from '../lib/i18n';
 
 const HALL = 'stage-main';
@@ -38,7 +38,9 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
   const { state, now, uid } = cls;
   const phase = livePhase(state, now);
 
-  const decks = decksFrom(usePresentationObjects(sessionCode));
+  // A pupil needs their own slides and those of the people they are listening to.
+  const near = uid ? [uid, ...(state.groups.find((g) => g.uids.includes(uid))?.uids ?? []), ...state.presenters] : [];
+  const decks = decksFrom(usePresentationObjects(sessionCode, isTeacher ? undefined : [...new Set(near)].sort()));
   const [visiting, setVisiting] = useState<string | null>(null);
   // My seat as I tapped it, until the server confirms: walking starts at once.
   const [tapped, setTapped] = useState<{ table: number | null; round: number } | null>(null);
@@ -102,6 +104,12 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
   }, [visitOk]);
 
   const show = useShow(sessionCode, uid, phase === 'show' ? mine?.id ?? null : null, isTeacher);
+  // My slides are read by the AI on their own: complete, checked, nobody has to press anything.
+  const [adding, setAdding] = useState(false);
+  const myDeck = (!isTeacher && uid && decks[uid]) || [];
+  const complete = !adding && !myDeck.some((p) => p.status === 'pending');
+  const myPages = visiblePages(myDeck);
+  const deckAi = useDeckReader(sessionCode, complete && myPages.length ? deckKey(myPages) : '', show.asks[uid ?? '']?.key);
   const rec = mine && show.talks[mine.id];
   const step = rec ? liveStep(rec, now).step : -1;
   const turn = rec && turnOf(rec, step);
@@ -205,6 +213,15 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
   }
 
   async function addPages(files: File[], onStep: (s: DeckStep) => void) {
+    setAdding(true);
+    try {
+      await upload(files, onStep);
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  async function upload(files: File[], onStep: (s: DeckStep) => void) {
     const mine = decks[uid ?? ''] ?? [];
     const pages = await filesToPages(files, MAX_PAGES - mine.length, onStep);
     const used = new Set(mine.map((p) => p.id));
@@ -307,6 +324,8 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
       onHelp={voice.ask}
       talks={show.talks}
       asks={show.asks}
+      reads={show.reads}
+      deckAi={deckAi}
       report={show.report}
       onShow={show.move}
       onAnalyze={(who) => askAi<{ about: string; asks: AskCard[] }>({ kind: 'deck', uid: who })}

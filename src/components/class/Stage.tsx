@@ -4,6 +4,7 @@ import { MAX_PAGES, visiblePages, type DeckPage, type DeckStep } from '../../lib
 import { useI18n, type StringKey } from '../../lib/i18n';
 import Icon from '../Icon';
 import { Crowd, PersonTile, Video, type PersonMedia } from './People';
+import type { DeckAi } from '../../hooks/useShow';
 
 /**
  * Show time, the same picture for everybody: the slides take the room, faces
@@ -133,8 +134,9 @@ function Turn({ label, side, low, onClick }: { label: string; side: 'left' | 'ri
 
 /* ─────────────  my presentation  ───────────── */
 
-export function DeckDialog({ pages, onAdd, onRemove, onClose }: {
+export function DeckDialog({ pages, ai, onAdd, onRemove, onClose }: {
   pages: DeckPage[];
+  ai?: DeckAi;
   onAdd: (files: File[], onStep: (s: DeckStep) => void) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
   onClose: () => void;
@@ -193,6 +195,9 @@ export function DeckDialog({ pages, onAdd, onRemove, onClose }: {
         <button onClick={onClose} className="h-12 px-4 rounded-xl font-bold bg-ink/8 hover:bg-ink/15">{t('common.close')}</button>
       </div>
       <p role="status" className={`mt-3 rounded-xl px-4 py-2.5 font-bold ${error || refused ? 'bg-intl text-white' : step || busy || waiting ? 'bg-sun' : 'bg-floor'}`}>{status}</p>
+      {ai && !step && !error && (
+        <p role="status" className="mt-2 rounded-xl bg-floor px-4 py-2.5 font-bold flex items-center gap-2"><Icon name="spark" size={20} /> {t(`deck.ai.${ai}`)}</p>
+      )}
       {step && (
         <div className="mt-2 h-2.5 rounded-full bg-ink/12 overflow-hidden">
           <div className="h-full bg-board rounded-full transition-[width]" style={{ width: `${(step.n / step.total) * 100}%` }} />

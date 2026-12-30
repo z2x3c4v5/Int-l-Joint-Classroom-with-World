@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeTeams } from './grouping';
-import { addMinute, chooseAsk, deckOwner, joinShow, newShow, startPage, collect, eachMs, giveStickers, lastStep, liveStep, nextStep, parseAsks, parseDeck, parseReviews, reviewInput, turnOf, type ShowRecord } from './show';
+import { addMinute, chooseAsk, deckOwner, joinShow, newShow, startPage, collect, eachMs, giveStickers, lastStep, liveStep, nextStep, parseAsks, parseDeck, parseReviews, reviewInput, turnOf, type ShowRecord, deckKey, DECK_READS, startRead } from './show';
 
 const rec = (order: string[]): ShowRecord => ({
   order, people: Object.fromEntries(order.map((u, i) => [u, { name: `Name${u}`, country: i ? 'INTL' : 'KR' }])), each: 100_000, step: 0, from: 0,
@@ -113,4 +113,17 @@ test('teams are two pupils of one country against two of the other; nobody is le
     assert.ok(groups.every((g) => g.length >= 2 && g.length <= 4));
     if (n === m) for (const g of groups.filter((x) => x.length === 4)) assert.ok(kr(g[0]) === kr(g[1]) && kr(g[2]) === kr(g[3]) && kr(g[0]) !== kr(g[2]));
   }
+});
+
+test('slides are read once per version, with a limit', () => {
+  const a = startRead(null, 'k1', 1000);
+  assert.ok(typeof a !== 'string' && a.runs === 1 && a.state === 'reading');
+  assert.equal(startRead(a, 'k1', 5000), 'busy');
+  assert.equal(startRead({ ...a, state: 'done' }, 'k1', 5000), 'done');
+  // Failed, stuck or changed: read again.
+  for (const next of [startRead({ ...a, state: 'failed' }, 'k1', 5000), startRead(a, 'k1', 200_000), startRead({ ...a, state: 'done' }, 'k2', 5000)]) {
+    assert.ok(typeof next !== 'string' && next.runs === 2);
+  }
+  assert.equal(startRead({ ...a, runs: DECK_READS, state: 'done' }, 'k2', 5000), 'limit');
+  assert.notEqual(deckKey(['a', 'b']), deckKey(['b', 'a']));
 });

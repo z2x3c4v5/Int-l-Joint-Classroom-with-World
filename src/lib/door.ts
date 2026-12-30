@@ -4,7 +4,7 @@ import type { SessionDoc } from './session';
 
 // What the entry form needs from Firebase. Import this file lazily only: the
 // form must be on screen before Firebase has been downloaded.
-export { ensureSignedIn, signInWithNickname } from './firebase';
+export { ensureSignedIn, newPerson, signInWithNickname } from './firebase';
 
 export async function fetchSession(code: string): Promise<SessionDoc | null> {
   const snap = await getDoc(doc(db, 'sessions', code));

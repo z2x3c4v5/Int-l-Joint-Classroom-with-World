@@ -19,6 +19,9 @@
         "cards": {
           ".read": "auth != null"
         },
+        "decks": {
+          ".read": "auth != null"
+        },
         "reports": {
           "$uid": {
             ".read": "auth != null && auth.uid == $uid"

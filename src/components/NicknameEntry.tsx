@@ -25,7 +25,9 @@ interface Props {
 }
 
 const LOOK_KEY = 'gc.look';
+// Who used this tablet last. Never shown: every pupil types their own name.
 const NAME_KEY = 'gc.name';
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 function loadLook(): Look {
   try {
@@ -40,13 +42,7 @@ function loadLook(): Look {
 export default function NicknameEntry({ onJoined }: Props) {
   const { t, inKorea } = useI18n();
   const [code, setCode] = useState('');
-  const [nickname, setNickname] = useState(() => {
-    try {
-      return localStorage.getItem(NAME_KEY) ?? '';
-    } catch {
-      return '';
-    }
-  });
+  const [nickname, setNickname] = useState('');
   const [look, setLook] = useState<Look>(loadLook);
   // Preselected from the visitor's IP; a tap overrides it.
   const [picked, setCountry] = useState<Country | null>(null);
@@ -76,7 +72,10 @@ export default function NicknameEntry({ onJoined }: Props) {
         const { ensureSignedIn, fetchSession } = await import('../lib/door');
         await ensureSignedIn();
         const s = await fetchSession(cleanCode);
-        if (!cancelled) setResolvedMode(s?.mode ?? null);
+        if (cancelled) return;
+        setResolvedMode(s?.mode ?? null);
+        // Here before the teacher has opened the class: look again.
+        if (!s) id = setTimeout(() => void look(0), 5000);
       } catch {
         if (cancelled) return;
         setResolvedMode(null);
@@ -112,7 +111,7 @@ export default function NicknameEntry({ onJoined }: Props) {
     }
     setBusy(true);
     try {
-      const { ensureSignedIn, fetchSession, signInWithNickname } = await import('../lib/door');
+      const { ensureSignedIn, fetchSession, newPerson, signInWithNickname } = await import('../lib/door');
       await ensureSignedIn();
       const session = await fetchSession(cleanCode);
       if (!session) {
@@ -125,6 +124,14 @@ export default function NicknameEntry({ onJoined }: Props) {
         setBusy(false);
         return;
       }
+      // A shared tablet: the next pupil must not get the last one's slides and feedback.
+      let last: string | null = null;
+      try {
+        last = localStorage.getItem(NAME_KEY);
+      } catch {
+        /* storage blocked */
+      }
+      if (last && !sameName(last, cleanName)) await newPerson();
       await signInWithNickname(cleanName);
       try {
         localStorage.setItem(LOOK_KEY, encodeLook(look));
@@ -201,6 +208,7 @@ export default function NicknameEntry({ onJoined }: Props) {
             <input
               ref={nameRef}
               type="text"
+              autoComplete="off"
               maxLength={16}
               value={nickname}
               onChange={(e) => setNickname(e.target.value)}

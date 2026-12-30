@@ -39,12 +39,13 @@ slides and practise a greeting until the teacher presses start. No call is open
 yet, so waiting uses no LiveKit minutes (only the teacher's own connection does).
 
 **Pair presentations** (짝 발표), 1:1 or 2:2: each pupil (or team of two from
-one country) presents slides to the other side and is stopped twice for a question. Before class the teacher checks the
-slides, lets the AI write three questions per deck, edits and approves them. At a
+one country) presents slides to the other side and is stopped twice for a question. As soon as
+a pupil's slides pass the automatic safety check, the AI reads them and writes
+three questions (`readMyDeck`); the teacher can change them but need not. At a
 stop the listener chooses "I will ask my own question" (sees only the first
 words) or "I will read a question". Pairs then give each other stickers, and the
-AI drafts feedback from the counts and the teacher's quick checks; the teacher
-edits and sends it. The AI gets slide pictures and counts, never names or voices.
+AI drafts feedback for everyone from the counts and the teacher's quick checks; the
+teacher edits it and sends it to all at once. The AI gets slide pictures and counts, never names or voices.
 Without slides or an AI key, basic questions and sentences are used. The rules
 are in `functions/src/show.ts`, shared by server, app and demo.
 
@@ -190,6 +191,10 @@ Measured with a tablet-like CPU (4x slower) on a 1.6 Mbps, 150 ms line, local se
 * The functions run in Singapore (`REGION`, `VITE_FB_REGION`). While a teacher
   has the class open, the page keeps the functions awake. For no cold starts at
   all set `minInstances: 1` on them (small monthly cost).
+* A pupil receives only their own slides and those of the people they listen to.
+* Tried with 60 pupils (30 + 30) against the local emulators, 2 real browsers and
+  58 scripted ones: 30 pairs were made and reached everyone in 0.2 s. Not tried:
+  60 live video calls at once.
 * The font holds only the letters used: `scripts/font.py`.
 
 ## Security notes

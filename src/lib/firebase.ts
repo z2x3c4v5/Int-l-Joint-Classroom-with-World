@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator, signInAnonymously, updateProfile, type User } from 'firebase/auth';
+import { getAuth, connectAuthEmulator, signInAnonymously, signOut, updateProfile, type User } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
 import { connectDatabaseEmulator, getDatabase } from 'firebase/database';
 import { connectFunctionsEmulator, getFunctions } from 'firebase/functions';
@@ -49,6 +49,9 @@ export function keepAwake(names: string[]): () => void {
 export async function ensureSignedIn(): Promise<User> {
   return auth.currentUser ?? (await signInAnonymously(auth)).user;
 }
+
+/** Forgets who used this browser before. */
+export const newPerson = () => signOut(auth);
 
 export async function signInWithNickname(nickname: string): Promise<User> {
   const user = await ensureSignedIn();

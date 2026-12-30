@@ -1,3 +1,4 @@
+import { deckKey as keyOf } from '../../functions/src/show';
 import type { SlotState } from '../hooks/usePresentationObjects';
 
 export const MAX_PAGES = 10;
@@ -26,11 +27,7 @@ export function decksFrom(slots: Record<string, SlotState>): Record<string, Deck
 export const visiblePages = (deck?: DeckPage[]) => (deck ?? []).filter((p) => p.status === 'approved');
 
 /** Changes whenever a page is added, removed or swapped. */
-export function deckKey(pages: DeckPage[]): string {
-  let h = 5381;
-  for (const c of pages.map((p) => p.url).join('|')) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0;
-  return `${pages.length}-${h.toString(36)}`;
-}
+export const deckKey = (pages: DeckPage[]) => keyOf(pages.map((p) => p.url));
 
 /** What is happening to the picked files, for the pupil waiting. */
 export interface DeckStep {
