@@ -277,6 +277,8 @@ const STRINGS = {
   'tc.room': { ko: '{n}번 방', en: 'Room {n}' },
   'tc.ok': { ko: '대화 중', en: 'Talking' },
   'tc.voice': { ko: '통역 중', en: 'Interpreting' },
+  'tc.usedHints': { ko: '힌트 {h}/{hm}', en: 'Hints {h}/{hm}' },
+  'tc.sumHints': { ko: '도움 요청 {help} · 조용한 방 {quiet}', en: '{help} need help · {quiet} quiet' },
   'tc.used': { ko: '힌트 {h}/{hm} · 통역 {v}/{vm}', en: 'Hints {h}/{hm} · Interpreter {v}/{vm}' },
   'tc.away': { ko: '자리 없음', en: 'No room yet' },
   'tc.here': { ko: '함께 듣는 중', en: 'With the class' },

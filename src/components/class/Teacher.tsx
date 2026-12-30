@@ -8,7 +8,7 @@ import { TOPICS, cardNow, clock, tableGroups, type ClassAction, type ClassPhase 
 import { pictureSrc } from '../../lib/pictures';
 import { useI18n } from '../../lib/i18n';
 import { findLonely } from '../../../functions/src/grouping';
-import { HINTS_PER_ROUND, NO_HELP, VOICES_PER_ROUND } from '../../../functions/src/help';
+import { HINTS_PER_ROUND, NO_HELP, VOICES_PER_ROUND, VOICE_ENABLED } from '../../../functions/src/help';
 
 const PRIMARY = 'w-full min-h-13 px-3 py-2 rounded-xl text-lg font-extrabold bg-sun hover:brightness-95 disabled:opacity-40';
 const PLAIN = 'w-full min-h-11 px-3 py-2 rounded-xl font-bold bg-ink/8 hover:bg-ink/15 disabled:opacity-40';
@@ -64,7 +64,7 @@ export function RoomGrid(p: ClassViewProps & { rooms: Room[] }) {
     <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5">
       <div className="text-white mb-3 flex flex-wrap items-baseline gap-x-4">
         <h2 className="font-extrabold text-2xl">{t('class.t.rooms', { n: rooms.length })}</h2>
-        <p className="font-bold">{t('tc.sum', { help: count('help'), quiet: count('quiet'), voice: count('voice') })}</p>
+        <p className="font-bold">{t(VOICE_ENABLED ? 'tc.sum' : 'tc.sumHints', { help: count('help'), quiet: count('quiet'), voice: count('voice') })}</p>
       </div>
       <ul className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(230px,1fr))]">
         {rooms.map(({ g, n, people, aid, mood }) => (
@@ -86,7 +86,7 @@ export function RoomGrid(p: ClassViewProps & { rooms: Room[] }) {
             </div>
             <p lang="en" className="px-3 pt-2 text-sm font-bold leading-snug line-clamp-2 flex-1">{cardNow(state, g.table ?? null, now).card.q}</p>
             <div className="p-3 pt-2 flex items-center gap-2">
-              <span className="flex-1 text-xs text-ink/70 tabular-nums">{t('tc.used', { h: aid.hints, hm: HINTS_PER_ROUND, v: aid.voices, vm: VOICES_PER_ROUND })}</span>
+              <span className="flex-1 text-xs text-ink/70 tabular-nums">{t(VOICE_ENABLED ? 'tc.used' : 'tc.usedHints', { h: aid.hints, hm: HINTS_PER_ROUND, v: aid.voices, vm: VOICES_PER_ROUND })}</span>
               <button onClick={() => p.onVisit?.(g.id)} className="h-11 px-4 rounded-xl font-bold bg-board text-white hover:bg-board-deep whitespace-nowrap">{t('class.t.visit')}</button>
             </div>
           </li>
@@ -241,7 +241,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
             <legend className="font-bold mb-1.5">{t('tc.aiHelp')}</legend>
             <div className="rounded-2xl bg-ink/6 divide-y divide-ink/10">
               <Switch on={state.aiHint} disabled={busy} label={t('tc.aiHint')} sub={t('tc.aiHintSub', { n: HINTS_PER_ROUND })} onChange={(aiHint) => send({ action: 'help', aiHint, aiVoice: state.aiVoice })} />
-              <Switch on={state.aiVoice} disabled={busy} label={t('tc.aiVoice')} sub={t('tc.aiVoiceSub', { n: VOICES_PER_ROUND })} onChange={(aiVoice) => send({ action: 'help', aiHint: state.aiHint, aiVoice })} />
+              {VOICE_ENABLED && <Switch on={state.aiVoice} disabled={busy} label={t('tc.aiVoice')} sub={t('tc.aiVoiceSub', { n: VOICES_PER_ROUND })} onChange={(aiVoice) => send({ action: 'help', aiHint: state.aiHint, aiVoice })} />}
             </div>
           </fieldset>
         )}

@@ -111,7 +111,7 @@ OpenAI 또는 Gemini 조합으로 동시 70명까지 안정. 월 비용 약 5만
 - 로컬 전체 테스트: `VITE_FB_EMULATOR=1` + `firebase emulators:start` + `livekit-server --dev`
 
 - **막힌 짝 돕기**: `talkHelp`(학생용, 글을 받지 않음) 하나로 힌트·통역 처리. 횟수 규칙은 `functions/src/help.ts`, 기록은 RTDB `rooms/{code}/help/{방}`(서버만 쓰기, 새 활동 때 초기화). 질문 카드는 서버가 직접 계산(`functions/src/topics.ts`를 앱과 공유)
-- **20초 통역**: `src/hooks/useTalkHelp.ts`. 각자의 브라우저가 자기 마이크만 OpenAI `gpt-realtime-translate`에 WebRTC로 보내고, 번역 글은 LiveKit 데이터로, 번역 음성은 `interpreter` 트랙으로 짝에게 전달. 진짜 키 대신 30초짜리 임시 키만 내려감. OpenAI 전용(`AI_PROVIDER=gemini`면 통역 불가), 모델 교체는 `AI_VOICE_MODEL`
+- **20초 통역 (비용 때문에 현재 꺼 둠)**: `functions/src/help.ts`의 `VOICE_ENABLED`를 `true`로 바꾸고 다시 배포하면 버튼·스위치·서버가 함께 켜짐. `src/hooks/useTalkHelp.ts`. 각자의 브라우저가 자기 마이크만 OpenAI `gpt-realtime-translate`에 WebRTC로 보내고, 번역 글은 LiveKit 데이터로, 번역 음성은 `interpreter` 트랙으로 짝에게 전달. 진짜 키 대신 30초짜리 임시 키만 내려감. OpenAI 전용(`AI_PROVIDER=gemini`면 통역 불가), 모델 교체는 `AI_VOICE_MODEL`
 - 20초 뒤 끊는 것은 브라우저가 함. 임시 키로 연 연결은 서버가 강제로 끊지 못하므로, OpenAI 쪽 월 사용 한도를 꼭 설정할 것
 - 실제 OpenAI 키로는 아직 시험하지 못함. 연결 주소 `/v1/realtime/translations/calls`는 공식 SDK에 없어 공개 글로 확인한 값이니 첫 배포 때 확인
 - 선생님 화면은 `src/components/class/Teacher.tsx` (진행 / 학생 / AI 도우미 탭). AI 탭은 숨겨도 계속 켜져 있어야 자동 진행이 돌아감

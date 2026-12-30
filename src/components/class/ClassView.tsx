@@ -21,7 +21,7 @@ import {
   type Picture,
 } from '../../lib/classMode';
 import type { DeckPage, DeckStep } from '../../lib/deck';
-import { HINTS_PER_ROUND, NO_HELP, VOICES_PER_ROUND, VOICE_MS, type RoomHelp } from '../../../functions/src/help';
+import { HINTS_PER_ROUND, NO_HELP, VOICES_PER_ROUND, VOICE_ENABLED, VOICE_MS, type RoomHelp } from '../../../functions/src/help';
 import type { AiReply } from '../../../functions/src/copilot';
 import { pictureSrc } from '../../lib/pictures';
 import { LangToggle, useI18n, type StringKey } from '../../lib/i18n';
@@ -355,7 +355,7 @@ function TalkRoom(p: ClassViewProps & { room: Room; zone: boolean }) {
                 <Icon name="spark" size={20} /> {t('help.hint')} <span className="opacity-70 tabular-nums">{t('help.left', { n: HINTS_PER_ROUND - help.hints })}</span>
               </button>
             )}
-            {state.aiVoice && mixed && (
+            {VOICE_ENABLED && state.aiVoice && mixed && (
               <button disabled={!!asking || help.voices >= VOICES_PER_ROUND} onClick={() => void ask('voice')} className={HELP_BUTTON}>
                 <Icon name="talk" size={20} /> {t(asking === 'voice' ? 'help.connecting' : 'help.voice')} <span className="opacity-70 tabular-nums">{t('help.left', { n: VOICES_PER_ROUND - help.voices })}</span>
               </button>

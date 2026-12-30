@@ -10,7 +10,7 @@ import { AccessToken } from 'livekit-server-sdk';
 import { ImageAnnotatorClient } from '@google-cloud/vision';
 import { makeGroups, metKey, repairGroups, type Group, type GroupMember } from './grouping';
 import { aiChat, OPENAI_API_KEY, voiceSecret } from './ai';
-import { BASIC_LINES, HINT_PROMPT, parseHint, takeHint, takeVoice, targetFor, type HintLine, type Refusal, type RoomHelp } from './help';
+import { BASIC_LINES, HINT_PROMPT, parseHint, takeHint, takeVoice, targetFor, type HintLine, type Refusal, type RoomHelp, VOICE_ENABLED } from './help';
 import { cardNow } from './topics';
 import { COPILOT_PROMPT, parseCards, parseCustom, parseJson, parseReply, type Card, type CustomTopic } from './copilot';
 import { countryOf } from './country';
@@ -561,7 +561,7 @@ export const talkHelp = onCall({ secrets: [OPENAI_API_KEY], region: 'us-central1
   }
 
   if (kind !== 'voice' && kind !== 'join') throw new HttpsError('invalid-argument', 'Bad kind.');
-  if (!cls.aiVoice) return { ok: false, reason: 'off' };
+  if (!VOICE_ENABLED || !cls.aiVoice) return { ok: false, reason: 'off' };
   const people = await Promise.all(
     room.uids.map(async (u) => [u, (await getDatabase().ref(`rooms/${code}/members/${u}/country`).get()).val()] as const),
   );

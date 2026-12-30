@@ -5,6 +5,11 @@ import { parseJson } from './copilot';
  * the pupils. Pure rules, shared by the server, the app and the demo.
  */
 export const HINTS_PER_ROUND = 3;
+/**
+ * The paid 20-second interpreter, parked for now: no button, no switch, and
+ * the server refuses it. Set to true to bring all of it back.
+ */
+export const VOICE_ENABLED: boolean = false;
 export const VOICES_PER_ROUND = 2;
 export const VOICE_MS = 20_000;
 /** Time to connect before the 20 seconds start to count. */
