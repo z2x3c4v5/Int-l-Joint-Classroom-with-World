@@ -57,7 +57,7 @@ export default function PresentationSlot({ object, state, reachable, myName, ses
     }
   }
 
-  const isImage = state?.type === 'image' && state.imageUrl;
+  const isImage = state?.type === 'image' && state.imageUrl && state.status !== 'rejected';
   const isSlides = state?.type === 'slides' && state.slidesUrl && state.status === 'approved';
   const slidesPending = state?.type === 'slides' && state.slidesUrl && state.status === 'pending';
   const pending = state?.status === 'pending';

@@ -7,6 +7,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getDatabase } from 'firebase-admin/database';
 import { AccessToken } from 'livekit-server-sdk';
 import { ImageAnnotatorClient } from '@google-cloud/vision';
+import { makeGroups, metKey, repairGroups, type Group, type GroupMember } from './grouping';
 
 initializeApp();
 
@@ -16,25 +17,50 @@ const TEACHER_PASSCODE = defineSecret('TEACHER_PASSCODE');
 const OPENAI_API_KEY = defineSecret('OPENAI_API_KEY');
 
 const SESSION_RE = /^[A-Z0-9-]{3,16}$/;
-// Both classic Private Areas (pa-*) and auto-matched 1:1 pair rooms (pair-*)
-// share the same token issuer. Each prefix is its own privacy boundary.
-const ROOM_RE = /^(pa|pair)-[a-z0-9-]+$/;
+// Private Areas (pa-*), auto-matched pairs (pair-*) and class mode (stage-main,
+// grp-*) share one token issuer. Each prefix only works in its own session mode.
+const ROOM_RE = /^(pa|pair|grp|stage)-[a-z0-9-]+$/;
 
 /* ─────────────────────────  LiveKit token  ───────────────────────── */
 
+/**
+ * May this student enter the room, and may they speak in it? Decided from
+ * server-side data only, so knowing a room's name is not enough to get in.
+ */
+async function roomAccess(
+  code: string,
+  session: FirebaseFirestore.DocumentData,
+  roomId: string,
+  uid: string,
+): Promise<{ publish: boolean } | null> {
+  const mode = session.mode === 'class' || session.mode === 'match' ? session.mode : 'free';
+  const kind = roomId.split('-')[0];
+  if (mode === 'free') return kind === 'pa' ? { publish: true } : null;
+  if (mode === 'match') {
+    if (kind !== 'pair') return null;
+    const pair = (await getFirestore().doc(`sessions/${code}/pairs/${roomId.slice(5)}`).get()).data();
+    const members = (pair?.members ?? []) as Array<{ uid: string }>;
+    return pair?.status === 'active' && members.some((m) => m.uid === uid) ? { publish: true } : null;
+  }
+  const cls = session.class as ClassState | undefined;
+  if (roomId === 'stage-main') {
+    return { publish: cls?.phase === 'present' && cls.presenters.includes(uid) };
+  }
+  const mine = cls?.phase === 'pairs' && cls.groups.some((g) => g.id === roomId && g.uids.includes(uid));
+  return mine ? { publish: true } : null;
+}
+
 export const mintLiveKitToken = onCall(
-  { secrets: [LIVEKIT_API_KEY, LIVEKIT_API_SECRET], region: 'us-central1' },
+  { secrets: [LIVEKIT_API_KEY, LIVEKIT_API_SECRET, TEACHER_PASSCODE], region: 'us-central1' },
   async (req) => {
     if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
-    const { sessionCode, paId, identity, name } = req.data as {
+    const { sessionCode, paId, name, passcode } = req.data as {
       sessionCode?: string;
       paId?: string;
-      identity?: string;
       name?: string;
+      passcode?: string;
     };
-    if (!sessionCode || !paId || !identity) {
-      throw new HttpsError('invalid-argument', 'sessionCode + paId + identity required.');
-    }
+    if (!sessionCode || !paId) throw new HttpsError('invalid-argument', 'sessionCode + paId required.');
     if (!SESSION_RE.test(sessionCode)) throw new HttpsError('invalid-argument', 'Bad sessionCode.');
     if (!ROOM_RE.test(paId)) throw new HttpsError('invalid-argument', 'Bad paId.');
 
@@ -43,18 +69,24 @@ export const mintLiveKitToken = onCall(
       throw new HttpsError('failed-precondition', 'Session is not open.');
     }
 
-    const roomName = `${sessionCode}__${paId}`;
+    // The teacher may enter any room of the class; students only their own.
+    if (passcode) checkTeacher(passcode);
+    const access = passcode ? { publish: true } : await roomAccess(sessionCode, snap.data()!, paId, req.auth.uid);
+    if (!access) throw new HttpsError('permission-denied', 'This is not your room.');
+
+    // Identity is always the signed-in user, never something the client claims.
+    const identity = req.auth.uid;
     const at = new AccessToken(LIVEKIT_API_KEY.value(), LIVEKIT_API_SECRET.value(), {
       identity,
       name: name?.slice(0, 32) ?? identity,
-      ttl: 60 * 60,
+      ttl: 10 * 60, // only limits JOINING; an open call keeps going
     });
     at.addGrant({
       roomJoin: true,
-      room: roomName,
-      canPublish: true,
+      room: `${sessionCode}__${paId}`,
+      canPublish: access.publish,
       canSubscribe: true,
-      canPublishData: true,
+      canPublishData: access.publish,
     });
     return { token: await at.toJwt() };
   },
@@ -116,14 +148,14 @@ export const createSession = onCall(
     const { code, title, mode, passcode } = req.data as {
       code?: string;
       title?: string;
-      mode?: 'free' | 'match';
+      mode?: 'class' | 'free' | 'match';
       passcode?: string;
     };
     checkTeacher(passcode);
     if (!code || !SESSION_RE.test(code)) {
       throw new HttpsError('invalid-argument', 'Bad code (use 3–16 of A–Z 0–9 -).');
     }
-    const m = mode === 'match' ? 'match' : 'free';
+    const m = mode === 'match' || mode === 'free' ? mode : 'class';
     const ref = getFirestore().doc(`sessions/${code}`);
     const existing = await ref.get();
     if (existing.exists) throw new HttpsError('already-exists', 'Code is already in use.');
@@ -175,6 +207,118 @@ export const moderateObject = onCall(
       { status, moderatedAt: FieldValue.serverTimestamp(), moderatedBy: req.auth.uid },
       { merge: true },
     );
+    return { ok: true };
+  },
+);
+
+/* ─────────────────────────  Class mode (teacher-led)  ─────────────────────────
+ *
+ * The whole lesson is one small `class` map on the session doc. Every client
+ * watches that single doc and follows along, so 70 students move into their
+ * 1:1 rooms (and back) at the same moment.
+ */
+interface ClassState {
+  phase: 'lobby' | 'pairs' | 'present';
+  round: number;
+  topicId: string;
+  startedAt: number; // epoch ms, server clock
+  endsAt: number;
+  plannedMs: number; // round length as started; question pacing ignores +1 min
+  groups: Group[];
+  presenters: string[];
+  notice: string;
+  teacherUid: string;
+}
+
+const EMPTY_CLASS: ClassState = {
+  phase: 'lobby', round: 0, topicId: '', startedAt: 0, endsAt: 0, plannedMs: 0,
+  groups: [], presenters: [], notice: '', teacherUid: '',
+};
+
+const newGroupId = () => `grp-${getFirestore().collection('_ids').doc().id.slice(0, 12).toLowerCase()}`;
+
+export const classControl = onCall(
+  { secrets: [TEACHER_PASSCODE], region: 'us-central1' },
+  async (req) => {
+    if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
+    const d = req.data as {
+      code?: string;
+      passcode?: string;
+      action?: string;
+      minutes?: number;
+      topicId?: string;
+      presenters?: unknown;
+      notice?: string;
+    };
+    checkTeacher(d.passcode);
+    const code = d.code;
+    if (!code || !SESSION_RE.test(code)) throw new HttpsError('invalid-argument', 'Bad code.');
+
+    const db = getFirestore();
+    const ref = db.doc(`sessions/${code}`);
+    const metRef = db.doc(`sessions/${code}/private/met`); // no client access
+    const teacherUid = req.auth.uid;
+
+    const needsMembers = d.action === 'round' || d.action === 'repair';
+    const raw = needsMembers ? (await getDatabase().ref(`rooms/${code}/members`).get()).val() : null;
+    const members: GroupMember[] = Object.entries((raw ?? {}) as Record<string, { country?: string }>)
+      .filter(([uid]) => uid !== teacherUid)
+      .map(([uid, m]) => ({ uid, country: m?.country === 'KR' ? 'KR' : 'INTL' }));
+
+    await db.runTransaction(async (tx) => {
+      const session = (await tx.get(ref)).data();
+      if (!session || session.mode !== 'class') throw new HttpsError('failed-precondition', 'Not a class-mode session.');
+      const met = new Set<string>(needsMembers ? ((await tx.get(metRef)).data()?.keys ?? []) : []);
+      const cur: ClassState = { ...EMPTY_CLASS, ...(session.class ?? {}), teacherUid };
+      const now = Date.now();
+      let next = cur;
+
+      switch (d.action) {
+        case 'hello': // teacher opened the console; claim the teacher seat
+          break;
+        case 'lobby':
+          next = { ...cur, phase: 'lobby', groups: [], presenters: [] };
+          break;
+        case 'round': {
+          const minutes = Math.min(30, Math.max(1, Number(d.minutes) || 5));
+          if (!d.topicId || !/^[a-z]{2,20}$/.test(d.topicId)) throw new HttpsError('invalid-argument', 'Bad topic.');
+          const groups = makeGroups(members, met).map((uids) => ({ id: newGroupId(), uids }));
+          if (!groups.length) throw new HttpsError('failed-precondition', 'Need at least 2 students.');
+          next = {
+            ...cur, phase: 'pairs', round: cur.round + 1, topicId: d.topicId, groups, presenters: [], notice: '',
+            startedAt: now, endsAt: now + minutes * 60_000, plannedMs: minutes * 60_000,
+          };
+          break;
+        }
+        case 'repair':
+          if (cur.phase !== 'pairs') throw new HttpsError('failed-precondition', 'No round is running.');
+          next = { ...cur, groups: repairGroups(cur.groups, members, met, newGroupId) };
+          break;
+        case 'extend':
+          if (cur.phase !== 'pairs') throw new HttpsError('failed-precondition', 'No round is running.');
+          next = { ...cur, endsAt: Math.max(now, cur.endsAt) + 60_000 };
+          break;
+        case 'present': {
+          const list = Array.isArray(d.presenters) ? d.presenters : [];
+          const presenters = list.filter((u): u is string => typeof u === 'string' && u.length < 129).slice(0, 4);
+          next = { ...cur, phase: 'present', groups: [], presenters };
+          break;
+        }
+        case 'notice':
+          next = { ...cur, notice: String(d.notice ?? '').slice(0, 120) };
+          break;
+        default:
+          throw new HttpsError('invalid-argument', 'Bad action.');
+      }
+
+      tx.update(ref, { class: next });
+      if (needsMembers) {
+        for (const g of next.groups)
+          for (let i = 0; i < g.uids.length; i++)
+            for (let j = i + 1; j < g.uids.length; j++) met.add(metKey(g.uids[i], g.uids[j]));
+        tx.set(metRef, { keys: [...met] });
+      }
+    });
     return { ok: true };
   },
 );

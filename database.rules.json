@@ -3,6 +3,13 @@
     "rooms": {
       "$sessionCode": {
         ".validate": "$sessionCode.matches(/^[A-Z0-9-]+$/) && $sessionCode.length >= 3 && $sessionCode.length <= 16",
+        "members": {
+          ".read": "auth != null",
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid",
+            ".validate": "newData.hasChildren(['name','country']) && newData.child('name').isString() && newData.child('name').val().length <= 16 && (newData.child('country').val() == 'KR' || newData.child('country').val() == 'INTL')"
+          }
+        },
         "players": {
           ".read": "auth != null",
           "$uid": {

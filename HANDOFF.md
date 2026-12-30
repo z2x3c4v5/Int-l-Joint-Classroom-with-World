@@ -95,11 +95,27 @@ OpenAI(gpt-4o-mini) 조합으로 동시 70명까지 안정. 월 비용 약 5만 
 - **AI 튜터 발표 듣기**: 튜터 창 "🎤 발표하기" → 브라우저 음성인식(Web Speech, en-US) → `feedback` 액션으로 칭찬/교정/후속질문. 음성인식 미지원 브라우저는 입력창으로 대체
 - **한/영 전환**: `src/lib/i18n.tsx`에 모든 UI 문구(ko/en). `LangToggle` 버튼, localStorage 저장. 튜터는 영어로 말하고, 한국어 모드면 help/feedback에 💡 한국어 한 줄 추가
 
+### 수업 진행 모드 (mode: 'class', 기본값)
+- 흐름: 모이기(lobby) → 1:1 대화(pairs) → 발표(present). 세션 문서의 `class` 맵 하나를 모두가 구독해 동시에 이동
+- 상태 변경은 `classControl` Function만 가능 (선생님 비밀번호 확인)
+- `functions/src/grouping.ts` — 짝 편성 순수 함수(데모도 같은 코드 사용), `cd functions && npm test`
+- `src/lib/classMode.ts` — 주제·질문 카드, 시계 계산. 질문 카드는 서버 시각으로 계산해 메시지 없이 양쪽이 같음
+- `src/components/class/ClassView.tsx` — 화면 전체(Firebase 없음). `pages/ClassMode.tsx`가 실제 연결, `pages/ClassDemo.tsx`가 체험판(`/preview/class`)
+- LiveKit 룸: `stage-main`(전체), `grp-*`(짝). `mintLiveKitToken`이 모드·짝·발표자 여부로 입장/발언 권한을 결정
+- RTDB `rooms/{code}/members/{uid}`: { name, country, look, hand, emo, emoTs } — 위치 전송 없음
+- 발표 그림: `objects/stage-{uid}` (본인만 쓰기)
+- 로컬 전체 테스트: `VITE_FB_EMULATOR=1` + `firebase emulators:start` + `livekit-server --dev`
+
+### 알려진 버그 (Match 모드)
+- "새 짝꿍"을 누르면 둘 다 대기 화면에 멈춤: `endPair`는 기존 큐 문서를 갱신하는데 `matchPlayers`는 `onDocumentCreated`라 실행되지 않음
+- `matchPlayers` 쿼리에 필요한 복합 색인(country, status, joinedAt)이 저장소에 없음(`firestore.indexes.json`)
+- `endPair`가 호출자가 그 짝의 멤버인지 확인하지 않음
+
 ## 4. 데이터 모델 (Firestore)
 
 ```
 sessions/{code}
-  title, active, mode: 'free'|'match', createdAt, createdBy
+  title, active, mode: 'class'|'free'|'match', createdAt, createdBy
 
 sessions/{code}/objects/{objectId}
   type: 'image'|'slides', imageUrl|slidesUrl, ownerUid, ownerName,
@@ -136,7 +152,7 @@ presentations/{code}/{objectId}/{filename}.jpg
 ## 5. 보안 모델 요점
 
 - **LiveKit 토큰**: 룸 이름 = `{sessionCode}__{paId}` 형태이고 정규식
-  (`^[A-Z0-9-]{3,16}$`, `^(pa|pair)-[a-z0-9-]+$`) 양쪽 검증. 토큰 발급 전
+  (`^[A-Z0-9-]{3,16}$`, `^(pa|pair|grp|stage)-[a-z0-9-]+$`) 양쪽 검증. 토큰 발급 전
   세션 active 확인.
 - **Firestore 클라 쓰기**: 본인 큐 입력만 가능, 상태 `waiting` 강제,
   세션 active일 때만. `paired`로 바꾸는 건 Function만.
@@ -167,8 +183,7 @@ firebase deploy --only firestore:rules,storage:rules,database,functions
 
 1. **출석/참여 로그 CSV** — 세션 종료 후 누가 언제 들어와서 어떤 발표를 했는지
    선생님이 다운로드. 학교 평가에 직접 활용.
-2. **번들 코드 스플릿** — 현재 1.4MB → LiveKit/Firebase lazy load로 약 400KB.
-   첫 로드 속도 체감 차이 큼.
+2. ~~번들 코드 스플릿~~ — 완료. 모드별 lazy load, LiveKit은 입장 후 로드.
 3. **AI 코치 음성 인식** — 학생 발화를 Whisper로 듣고 코치가 정정/칭찬.
    비용은 분당 약 $0.006.
 4. **모드 동적 전환** — 한 세션에서 Free ↔ Match 토글. 지금은 세션 생성 시 고정.
@@ -180,7 +195,6 @@ firebase deploy --only firestore:rules,storage:rules,database,functions
 
 - **모바일 Safari**: 카메라/마이크는 첫 사용자 제스처 후에만 가능. Join /
   Find-partner 버튼이 그 제스처 역할. 자동 입장 금지.
-- **번들 1.4MB**: 첫 진입 늦음. 코드 스플릿 안 했음.
 - **AI 코치는 듣지 않음**: 음성 인식 없음. 대신 호스트 클라(uid 작은 쪽)가 45초마다
   자동으로 다음 질문을 요청함 (Match 페어룸 / ZEP 2인 룸 공통).
 - **ZEP 룸 AI는 정확히 2명일 때만**: 3명 이상이면 대기 안내만 표시.

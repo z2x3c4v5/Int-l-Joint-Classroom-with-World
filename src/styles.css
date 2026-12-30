@@ -1,5 +1,19 @@
 @import "tailwindcss";
 
+/* Class mode: a school hall. Chalkboard, wood floor, chalk-yellow for time and turns. */
+@theme {
+  --color-board: #1d4b40;
+  --color-board-deep: #153931;
+  --color-frame: #b9824a;
+  --color-floor: #ecd5ab;
+  --color-floor-line: #dcbf8c;
+  --color-wall: #fbf7ec;
+  --color-ink: #21302b;
+  --color-sun: #ffcb3d;
+  --color-kr: #2c68d8;
+  --color-intl: #cf4a24;
+}
+
 html, body { font-family: Pretendard, "Noto Sans KR", system-ui, sans-serif; }
 
 @keyframes gc-drift {
@@ -8,3 +22,11 @@ html, body { font-family: Pretendard, "Noto Sans KR", system-ui, sans-serif; }
 }
 .gc-drift { animation: gc-drift 50s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .gc-drift { animation: none; } }
+
+@keyframes gc-pop { from { transform: scale(0.4); opacity: 0; } }
+.gc-pop { animation: gc-pop 0.2s ease-out; }
+.gc-floor {
+  background-color: var(--color-floor);
+  background-image: repeating-linear-gradient(to bottom, transparent 0 34px, var(--color-floor-line) 34px 36px);
+}
+@media (prefers-reduced-motion: reduce) { .gc-pop { animation: none; } }

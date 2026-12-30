@@ -1,7 +1,7 @@
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from './firebase';
 
-export type SessionMode = 'free' | 'match';
+export type SessionMode = 'class' | 'free' | 'match';
 
 export interface SessionDoc {
   code: string;
@@ -29,7 +29,7 @@ export async function fetchSession(code: string): Promise<SessionDoc | null> {
     code,
     title: data.title ?? code,
     active: data.active === true,
-    mode: data.mode === 'match' ? 'match' : 'free',
+    mode: data.mode === 'match' || data.mode === 'class' ? data.mode : 'free',
     createdAt: data.createdAt?.toMillis?.() ?? null,
   };
 }

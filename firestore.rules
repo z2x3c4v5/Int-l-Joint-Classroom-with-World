@@ -15,6 +15,8 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/sessions/$(code)).data.active == true
           && request.resource.data.status == 'pending'
           && request.resource.data.ownerUid == request.auth.uid
+          // Class-mode posters (stage-{uid}) belong to one student only.
+          && (!objectId.matches('stage-.*') || objectId == 'stage-' + request.auth.uid)
           && (
             (request.resource.data.type == 'image'
               && request.resource.data.imageUrl is string)

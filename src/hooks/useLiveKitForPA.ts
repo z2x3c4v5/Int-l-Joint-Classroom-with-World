@@ -3,12 +3,14 @@ import {
   Room,
   RoomEvent,
   Track,
+  VideoPresets,
+  DisconnectReason,
   type RemoteParticipant,
   type RemoteTrack,
   type RemoteTrackPublication,
 } from 'livekit-client';
 import { httpsCallable } from 'firebase/functions';
-import { functions, auth } from '../lib/firebase';
+import { functions } from '../lib/firebase';
 
 const LIVEKIT_URL = import.meta.env.VITE_LIVEKIT_URL as string;
 
@@ -42,9 +44,22 @@ export function useLiveKitForPA(
   sessionCode: string,
   paId: string | null,
   displayName: string,
-  opts: { proximity?: boolean } = {},
+  opts: {
+    proximity?: boolean;
+    /** false = watch only (class-mode audience): no camera/mic is opened. */
+    publish?: boolean;
+    /** Small video (360p) for weak school networks. */
+    light?: boolean;
+    /** false = don't download anyone's camera; audio and screen share stay. */
+    receiveVideo?: boolean;
+    /** Teacher only: lets the server admit them to any room. */
+    passcode?: string;
+  } = {},
 ) {
   const proximity = !!opts.proximity;
+  const publish = opts.publish !== false;
+  const { light, passcode } = opts;
+  const receiveVideo = opts.receiveVideo !== false;
   const [room, setRoom] = useState<Room | null>(null);
   const [remotes, setRemotes] = useState<Record<string, RemoteMedia>>({});
   const [screenShare, setScreenShare] = useState<ActiveScreenShare | null>(null);
@@ -52,7 +67,12 @@ export function useLiveKitForPA(
   const [camOn, setCamOn] = useState(true);
   const [screenOn, setScreenOn] = useState(false);
   const [connecting, setConnecting] = useState(false);
-  const currentPaRef = useRef<string | null>(null);
+  // Bumped to rejoin after a failed join or a dropped connection.
+  const [attempt, setAttempt] = useState(0);
+  const retriesRef = useRef(0);
+  // What the student chose, so changing rooms never re-opens a muted mic.
+  const wantRef = useRef({ mic: true, cam: true });
+  const receiveVideoRef = useRef(receiveVideo);
   const roomRef = useRef<Room | null>(null);
   const proximityRef = useRef(proximity);
   // null = subscribe to everyone (private rooms); a Set = only these people.
@@ -64,54 +84,62 @@ export function useLiveKitForPA(
   const [speakers, setSpeakers] = useState<Set<string>>(new Set());
 
   function applySubscriptions(p: RemoteParticipant) {
-    if (!proximityRef.current) return;
-    const want = nearbyRef.current?.has(p.identity) ?? false;
+    const near = !proximityRef.current || (nearbyRef.current?.has(p.identity) ?? false);
     p.trackPublications.forEach((pub) => {
+      const want = near && (receiveVideoRef.current || pub.source !== Track.Source.Camera);
       if (pub.isDesired !== want) pub.setSubscribed(want);
     });
   }
 
   useEffect(() => {
+    if (!paId) return;
     let cancelled = false;
+    let joined: Room | null = null;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    proximityRef.current = proximity;
 
-    async function leaveCurrent() {
-      if (room) {
-        roomRef.current = null;
-        await room.disconnect();
-        setRoom(null);
-        setRemotes({});
-        setScreenShare(null);
-        setScreenOn(false);
-        setSpeakers(new Set());
-      }
+    function rejoinSoon() {
+      if (cancelled || retry) return;
+      const delay = Math.min(30_000, 2_000 * 2 ** retriesRef.current++);
+      retry = setTimeout(() => setAttempt((n) => n + 1), delay);
     }
 
     async function joinNew(targetPa: string) {
       setConnecting(true);
       try {
         const getToken = httpsCallable<
-          { sessionCode: string; paId: string; identity: string; name: string },
+          { sessionCode: string; paId: string; name: string; passcode?: string },
           { token: string }
         >(functions, 'mintLiveKitToken');
-        const uid = auth.currentUser?.uid ?? `anon-${Math.random().toString(36).slice(2)}`;
         const res = await getToken({
           sessionCode,
           paId: targetPa,
-          identity: uid,
           name: displayName,
+          ...(passcode ? { passcode } : {}),
         });
         if (cancelled) return;
 
         const r = new Room({
           adaptiveStream: true,
           dynacast: true,
-          publishDefaults: { simulcast: true },
+          publishDefaults: light
+            ? { simulcast: true, videoSimulcastLayers: [VideoPresets.h180], videoEncoding: VideoPresets.h360.encoding }
+            : { simulcast: true },
+          ...(light ? { videoCaptureDefaults: { resolution: VideoPresets.h360.resolution } } : {}),
           // Route audio through Web Audio so per-person volume works
           // everywhere, including iOS Safari (which ignores element.volume).
           webAudioMix: true,
         });
+        joined = r;
+        r.on(RoomEvent.Disconnected, (reason) => {
+          // Same student in a second tab: stay out instead of fighting over the seat.
+          if (cancelled || reason === DisconnectReason.DUPLICATE_IDENTITY) return;
+          resetState();
+          rejoinSoon();
+        });
         r.on(RoomEvent.AudioPlaybackStatusChanged, () => setCanPlayAudio(r.canPlaybackAudio));
         r.on(RoomEvent.ActiveSpeakersChanged, (list) => {
+          if (cancelled) return;
           setSpeakers((prev) => {
             const next = new Set(list.map((p) => p.identity));
             if (next.size === prev.size && [...next].every((id) => prev.has(id))) return prev;
@@ -120,12 +148,14 @@ export function useLiveKitForPA(
         });
 
         r.on(RoomEvent.TrackSubscribed, (track, pub, participant) => {
+          if (cancelled) return;
           attachTrack(track, pub, participant);
           const v = volumesRef.current[participant.identity];
           if (v !== undefined) participant.setVolume(v);
         });
         r.on(RoomEvent.TrackUnsubscribed, (track, pub, participant) => {
           track.detach().forEach((el) => el.remove());
+          if (cancelled) return;
           if (pub.source === Track.Source.ScreenShare) {
             setScreenShare((cur) => (cur?.identity === participant.identity ? null : cur));
             return;
@@ -150,6 +180,7 @@ export function useLiveKitForPA(
         r.on(RoomEvent.TrackPublished, (_pub, participant) => applySubscriptions(participant));
         r.on(RoomEvent.ParticipantConnected, (participant) => applySubscriptions(participant));
         r.on(RoomEvent.ParticipantDisconnected, (p) => {
+          if (cancelled) return;
           setRemotes((prev) => {
             const next = { ...prev };
             delete next[p.identity];
@@ -158,11 +189,11 @@ export function useLiveKitForPA(
           setScreenShare((cur) => (cur?.identity === p.identity ? null : cur));
         });
         r.on(RoomEvent.TrackMuted, (pub, p) => {
-          if (p.isLocal || pub.source === Track.Source.ScreenShare) return;
+          if (cancelled || p.isLocal || pub.source === Track.Source.ScreenShare) return;
           updateRemoteMute(p.identity, pub.kind, true);
         });
         r.on(RoomEvent.TrackUnmuted, (pub, p) => {
-          if (p.isLocal || pub.source === Track.Source.ScreenShare) return;
+          if (cancelled || p.isLocal || pub.source === Track.Source.ScreenShare) return;
           updateRemoteMute(p.identity, pub.kind, false);
         });
 
@@ -171,24 +202,42 @@ export function useLiveKitForPA(
           await r.disconnect();
           return;
         }
+        retriesRef.current = 0;
         roomRef.current = r;
+        if (!publish) {
+          r.remoteParticipants.forEach(applySubscriptions);
+          setCamOn(false);
+          setMicOn(false);
+          setCanPlayAudio(r.canPlaybackAudio);
+          setRoom(r);
+          return;
+        }
         // People already in the room don't fire TrackPublished — sync them now.
         r.remoteParticipants.forEach(applySubscriptions);
         // A denied/missing camera or mic must not block the room: the student
         // can still see and hear others. Try each device on its own.
+        const wantCam = wantRef.current.cam && receiveVideoRef.current;
         const [cam, mic] = await Promise.allSettled([
-          r.localParticipant.setCameraEnabled(true),
-          r.localParticipant.setMicrophoneEnabled(true),
+          r.localParticipant.setCameraEnabled(wantCam),
+          r.localParticipant.setMicrophoneEnabled(wantRef.current.mic),
         ]);
-        setCamOn(cam.status === 'fulfilled');
-        setMicOn(mic.status === 'fulfilled');
+        // They may have walked out while the permission prompt was open.
+        if (cancelled) {
+          await r.disconnect();
+          return;
+        }
+        setCamOn(wantCam && cam.status === 'fulfilled');
+        setMicOn(wantRef.current.mic && mic.status === 'fulfilled');
         if (cam.status === 'rejected') console.warn('Camera unavailable', cam.reason);
         if (mic.status === 'rejected') console.warn('Microphone unavailable', mic.reason);
         setRoom(r);
       } catch (err) {
-        console.error('LiveKit join failed', err);
+        if (!cancelled) {
+          console.error('LiveKit join failed', err);
+          rejoinSoon();
+        }
       } finally {
-        setConnecting(false);
+        if (!cancelled) setConnecting(false);
       }
     }
 
@@ -255,20 +304,33 @@ export function useLiveKitForPA(
       });
     }
 
-    if (paId !== currentPaRef.current) {
-      currentPaRef.current = paId;
-      proximityRef.current = proximity;
-      (async () => {
-        await leaveCurrent();
-        if (paId) await joinNew(paId);
-      })();
+    function resetState() {
+      roomRef.current = null;
+      setRoom(null);
+      setRemotes({});
+      setScreenShare(null);
+      setScreenOn(false);
+      setSpeakers(new Set());
+      setConnecting(false);
     }
 
+    void joinNew(paId);
+
+    // Runs on every room change AND on unmount: the call must really end,
+    // or the camera would stay live after the student leaves.
     return () => {
       cancelled = true;
+      clearTimeout(retry);
+      void joined?.disconnect();
+      resetState();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionCode, paId, displayName]);
+  }, [sessionCode, paId, displayName, publish, passcode, attempt]);
+
+  useEffect(() => {
+    receiveVideoRef.current = receiveVideo;
+    roomRef.current?.remoteParticipants.forEach(applySubscriptions);
+  }, [receiveVideo]);
 
   /** Distance fading: 0 = silent, 1 = full. Unlisted people play at full. */
   function setVolumes(v: Record<string, number>) {
@@ -295,12 +357,14 @@ export function useLiveKitForPA(
   async function toggleMic() {
     if (!room) return;
     const enabled = !micOn;
+    wantRef.current.mic = enabled;
     await room.localParticipant.setMicrophoneEnabled(enabled);
     setMicOn(enabled);
   }
   async function toggleCam() {
     if (!room) return;
     const enabled = !camOn;
+    wantRef.current.cam = enabled;
     await room.localParticipant.setCameraEnabled(enabled);
     setCamOn(enabled);
   }

@@ -123,7 +123,7 @@ export default function NicknameEntry({ onJoined }: Props) {
         sessionTitle: session.title,
         mode: session.mode,
         look: encodeLook(look),
-        country: session.mode === 'match' ? country : undefined,
+        country: session.mode !== 'free' ? country : undefined,
         topic: session.mode === 'match' ? topic.trim() : undefined,
       });
     } catch (err) {
@@ -133,6 +133,7 @@ export default function NicknameEntry({ onJoined }: Props) {
   }
 
   const isMatch = resolvedMode === 'match';
+  const isClass = resolvedMode === 'class';
 
   return (
     <div className="min-h-screen relative flex items-center justify-center px-4 py-8 overflow-hidden bg-[#2a2442]">
@@ -171,7 +172,7 @@ export default function NicknameEntry({ onJoined }: Props) {
             />
             {resolvedMode && (
               <span className="mt-1 inline-block text-[11px] font-semibold text-emerald-600">
-                {isMatch ? t('entry.foundMatch') : t('entry.foundMap')}
+                {t(isClass ? 'class.found' : isMatch ? 'entry.foundMatch' : 'entry.foundMap')}
               </span>
             )}
           </label>
@@ -190,8 +191,7 @@ export default function NicknameEntry({ onJoined }: Props) {
             />
           </label>
 
-          {isMatch && (
-            <>
+          {(isMatch || isClass) && (
               <div>
                 <span className="text-xs font-bold text-slate-500">{t('entry.from')}</span>
                 <div className="mt-1 grid grid-cols-2 gap-2">
@@ -209,6 +209,8 @@ export default function NicknameEntry({ onJoined }: Props) {
                   ))}
                 </div>
               </div>
+          )}
+          {isMatch && (
               <label className="block">
                 <span className="text-xs font-bold text-slate-500">{t('entry.topic')}</span>
                 <input
@@ -221,7 +223,6 @@ export default function NicknameEntry({ onJoined }: Props) {
                   disabled={busy}
                 />
               </label>
-            </>
           )}
 
           {error && <p className="text-rose-600 text-sm font-medium">{error}</p>}
@@ -231,10 +232,10 @@ export default function NicknameEntry({ onJoined }: Props) {
             disabled={busy}
             className="mt-auto w-full bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] disabled:bg-slate-300 text-white py-3.5 rounded-2xl font-bold text-lg shadow-lg shadow-indigo-600/30 transition"
           >
-            {busy ? t('entry.joining') : isMatch ? t('entry.findPartner') : t('entry.enter')}
+            {busy ? t('entry.joining') : t(isClass ? 'class.join' : isMatch ? 'entry.findPartner' : 'entry.enter')}
           </button>
           <p className="text-[11px] text-slate-400 text-center">
-            {t('entry.note')}
+            {t(isClass ? 'class.note' : 'entry.note')}
           </p>
         </div>
       </form>

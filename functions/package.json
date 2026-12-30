@@ -5,6 +5,7 @@
   "main": "lib/index.js",
   "scripts": {
     "build": "tsc",
+    "test": "tsc && node --test lib/grouping.test.js",
     "deploy": "firebase deploy --only functions"
   },
   "dependencies": {

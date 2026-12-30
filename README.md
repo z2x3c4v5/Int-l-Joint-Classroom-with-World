@@ -4,9 +4,22 @@ Self-hosted ZEP-style virtual classroom for international K-12 English exchange
 sessions. Built on **Firebase + LiveKit Cloud** so 70 simultaneous students
 with camera and microphone enabled stay under ~₩50,000/month.
 
-## Two classroom modes
+## Three classroom modes
 
 The teacher picks the mode when creating a session in `/teacher`.
+
+### 🎓 Led class (default)
+The teacher moves the whole class through three steps; nobody walks around.
+1. **Gather** – students sit in the hall and see only the teacher. Their own
+   camera and mic are off.
+2. **1:1 talk** – one click pairs Korea with overseas and opens every private
+   room at once. Shared timer, question cards, whose turn it is. Partners don't
+   repeat until they have to; a surplus becomes trios so nobody sits alone.
+   The teacher can visit any room, add a minute, or re-match latecomers.
+3. **Show time** – the teacher puts up to 4 students on stage. Only they can
+   send camera/mic (enforced in the LiveKit token).
+
+Try it with no backend: `/preview/class`.
 
 ### 🗺 Free mode (4-room ZEP layout)
 - Students walk a 2D map with arrow keys / WASD / touch joystick
@@ -94,6 +107,7 @@ npm run build
 
 * `/` — student entry (class code + nickname → classroom or waiting room)
 * `/teacher` — moderation panel + session management (passcode gate)
+* `/preview/class` — led-class demo with pretend students (no Firebase required)
 * `/preview` — static demo of the 4-room layout (no Firebase required)
 
 ## Vercel deployment
@@ -104,7 +118,9 @@ and add the env vars from `.env.example`.
 
 ## Capacity / cost (Korea + 3 overseas schools, 70 students, cams on)
 
-* LiveKit Cloud "Build" plan ≈ **US$50/month** (global edge routing)
+* LiveKit Cloud: **Build is free** (5,000 participant-minutes/month, hard cap);
+  **Ship is US$50/month** (150,000 minutes). 70 students × 60 min ≈ 4,300
+  minutes per lesson. Check livekit.com/pricing before relying on this.
 * Firebase free tier covers Auth + RTDB + Firestore + Storage + 2M Function
   invocations
 * Vision SafeSearch: 1,000 calls/month free

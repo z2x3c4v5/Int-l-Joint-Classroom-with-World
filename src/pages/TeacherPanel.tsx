@@ -1,15 +1,19 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, ensureSignedIn, functions } from '../lib/firebase';
 import { isValidSessionCode, normaliseSessionCode } from '../lib/session';
 import { LangToggle, useI18n } from '../lib/i18n';
 
+const ClassMode = lazy(() => import('./ClassMode'));
+
+const MODE_LABEL = { class: 'teacher.modeClass', free: 'teacher.modeFree', match: 'teacher.modeMatch' } as const;
+
 interface SessionRow {
   id: string;
   title?: string;
   active?: boolean;
-  mode?: 'free' | 'match';
+  mode?: 'class' | 'free' | 'match';
   createdAt?: { toMillis(): number };
 }
 
@@ -34,11 +38,12 @@ export default function TeacherPanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [live, setLive] = useState(false);
 
   // New-session form
   const [newCode, setNewCode] = useState('');
   const [newTitle, setNewTitle] = useState('');
-  const [newMode, setNewMode] = useState<'free' | 'match'>('free');
+  const [newMode, setNewMode] = useState<'class' | 'free' | 'match'>('class');
 
   useEffect(() => {
     if (!unlocked) return;
@@ -141,6 +146,20 @@ export default function TeacherPanel() {
 
   const current = sessions.find((s) => s.id === selected);
 
+  if (live && selected) {
+    return (
+      <Suspense fallback={null}>
+        <ClassMode
+          sessionCode={selected}
+          title={current?.title ?? selected}
+          name={t('class.teacher')}
+          passcode={passcode}
+          onLeave={() => setLive(false)}
+        />
+      </Suspense>
+    );
+  }
+
   return (
     <div className="min-h-screen flex bg-slate-100 text-slate-800">
       <aside className="w-80 bg-white border-r border-slate-200 flex flex-col">
@@ -164,8 +183,8 @@ export default function TeacherPanel() {
               placeholder={t('teacher.titlePh')}
               className="w-full px-3 py-2 rounded-xl bg-slate-100 text-sm outline-none focus:ring-2 ring-indigo-300"
             />
-            <div className="grid grid-cols-2 gap-1.5">
-              {(['free', 'match'] as const).map((m) => (
+            <div className="grid grid-cols-3 gap-1.5">
+              {(['class', 'free', 'match'] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
@@ -174,7 +193,7 @@ export default function TeacherPanel() {
                     newMode === m ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
-                  {m === 'free' ? t('teacher.modeFree') : t('teacher.modeMatch')}
+                  {t(MODE_LABEL[m])}
                 </button>
               ))}
             </div>
@@ -205,7 +224,7 @@ export default function TeacherPanel() {
               <div className="text-xs text-slate-500 truncate flex items-center gap-1">
                 <span className="truncate">{s.title ?? s.id}</span>
                 <span className="text-[9px] bg-slate-100 px-1.5 py-0.5 rounded-full ml-auto shrink-0">
-                  {s.mode === 'match' ? t('teacher.modeMatch') : t('teacher.modeFree')}
+                  {t(MODE_LABEL[s.mode ?? 'free'])}
                 </span>
               </div>
             </button>
@@ -228,7 +247,12 @@ export default function TeacherPanel() {
                   {studentUrl(selected)}
                 </a>
               </div>
-              <div className="flex gap-2">
+              <div className="flex gap-2 flex-wrap">
+                {current?.mode === 'class' && current.active && (
+                  <button onClick={() => setLive(true)} className="bg-sun hover:brightness-95 text-ink px-4 py-2 rounded-xl text-sm font-extrabold">
+                    {t('class.t.run')}
+                  </button>
+                )}
                 <button
                   onClick={() => toggleActive(selected, !current?.active)}
                   className="bg-slate-100 hover:bg-slate-200 px-4 py-2 rounded-xl text-sm font-bold"

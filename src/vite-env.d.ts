@@ -9,6 +9,7 @@ interface ImportMetaEnv {
   readonly VITE_FB_APP_ID: string;
   readonly VITE_FB_DATABASE_URL: string;
   readonly VITE_FB_REGION?: string;
+  readonly VITE_FB_EMULATOR?: string;
   readonly VITE_LIVEKIT_URL: string;
   readonly VITE_TEACHER_PASSCODE?: string;
 }
