@@ -114,6 +114,16 @@ export function parseWeather(raw: unknown): [Weather, Weather] | null {
   return [a, b];
 }
 
+/**
+ * The teacher's browser reads the weather and hands it over: the free limit is
+ * counted per address, and a cloud server shares its address with strangers.
+ */
+export function withWeather(world: World | null, d: { home?: unknown; away?: unknown; w?: unknown }, now: number): World | null {
+  if (!world || d.home !== world.home || d.away !== world.away || !Array.isArray(d.w) || d.w.length !== 2) return world;
+  const w = d.w.map((x) => ({ t: Math.round(Number(x?.t)), sky: x?.sky as Sky }));
+  return w.every((x) => Math.abs(x.t) <= 60 && Object.hasOwn(SKY, x.sky)) ? { ...world, at: now, w: [w[0], w[1]] } : world;
+}
+
 /* ─────────────  questions  ───────────── */
 
 const pick = (e: string, en: string, ko: string): Pick => ({ e, en, ko });

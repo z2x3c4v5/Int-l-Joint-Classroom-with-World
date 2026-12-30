@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RESCUE, SMALL_TALK, newLesson, parseLesson, pickKey, pickOf, smallAt, smallCards, smallNumber } from './smalltalk';
 import { basicPlan } from './copilot';
-import { AWAY_CITIES, HOME_CITIES, newWorld, parseWeather, weatherUrl, worldCards } from './world';
+import { AWAY_CITIES, HOME_CITIES, newWorld, parseWeather, weatherUrl, withWeather, worldCards } from './world';
 
 test('every small-talk answer is a sentence with a meaning, and easy to tell apart', () => {
   for (const c of SMALL_TALK) {
@@ -69,6 +69,9 @@ test('weather and time become quizzes with the right answer', () => {
   assert.deepEqual([cards[0].right, cards[0].fact!.ko], [1, '☀️ 부산 2°C, 맑음 · 🌧️ 쿠알라룸푸르 31°C, 비']);
   assert.deepEqual(cards.map((c) => c.q).slice(1, 3), ['What do you do on a hot day?', 'What do you do on a cold day?']);
   assert.deepEqual([newWorld('busan', 'mars'), parseWeather({ error: true }), parseWeather([{}, {}]), worldCards(null, at)], [null, null, null, []]);
+  const good = [{ t: 3.4, sky: 'sunny' }, { t: 31, sky: 'rainy' }];
+  assert.deepEqual(withWeather(w, { home: 'busan', away: 'kualalumpur', w: good }, 9), { ...w, at: 9, w: [{ t: 3, sky: 'sunny' }, good[1]] });
+  for (const bad of [{ home: 'seoul', away: 'kualalumpur', w: good }, { home: 'busan', away: 'kualalumpur', w: [good[0], { t: 999, sky: 'x' }] }, {}]) assert.equal(withWeather(w, bad, 9), w);
   for (const c of [...HOME_CITIES, ...AWAY_CITIES]) new Intl.DateTimeFormat('en-US', { timeZone: c.tz });
 });
 

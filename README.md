@@ -45,7 +45,7 @@ a free rule in `functions/src/show.ts`, not an AI call. Rooms of three work the
 same way.
 
 **World small talk** (`functions/src/world.ts`): the teacher picks the city nearest
-to each school; the server reads the weather there from
+to each school; the teacher's browser reads the weather there from
 [Open-Meteo](https://open-meteo.com/) (no key; free for non-commercial use, under
 10,000 calls a day, credit shown on the card) at most every 30 minutes, once for
 the whole class. The time questions need no service. If the weather can't be read,

@@ -8,7 +8,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getDatabase } from 'firebase-admin/database';
 import { AccessToken } from 'livekit-server-sdk';
 import { ImageAnnotatorClient } from '@google-cloud/vision';
-import { newWorld, parseWeather, weatherUrl, WEATHER_MS, type World } from './world';
+import { newWorld, withWeather, type World } from './world';
 import { makeGroups, metKey, repairGroups, type Group, type GroupMember } from './grouping';
 import { aiChat, OPENAI_API_KEY, voiceSecret } from './ai';
 import { BASIC_LINES, HINT_PROMPT, parseHint, takeHint, takeVoice, targetFor, type HintLine, type Refusal, type RoomHelp, VOICE_ENABLED } from './help';
@@ -291,6 +291,7 @@ export const classControl = onCall(
       en?: string;
       home?: string;
       away?: string;
+      w?: unknown;
       aiHint?: boolean;
       aiVoice?: boolean;
       uid?: string;
@@ -370,6 +371,9 @@ export const classControl = onCall(
           next = cur.world?.home === world.home && cur.world.away === world.away ? cur : { ...cur, world };
           break;
         }
+        case 'weather':
+          next = { ...cur, world: withWeather(cur.world, d, Date.now()) };
+          break;
         case 'help':
           next = { ...cur, aiHint: d.aiHint === true, aiVoice: d.aiVoice === true };
           break;
@@ -592,7 +596,6 @@ export const teacherAi = onCall(
     if (!d.code || !SESSION_RE.test(d.code)) throw new HttpsError('invalid-argument', 'Bad code.');
 
     if (d.kind === 'lesson') return writeLesson(d.code);
-    if (d.kind === 'weather') return readWeather(d.code);
     if (d.kind === 'deck') {
       const topic = (await getFirestore().doc(`sessions/${d.code}`).get()).data()?.class?.lesson?.en;
       return readDeck((await deckPages(d.code, d.uid)).urls, topic);
@@ -622,21 +625,6 @@ async function writeLesson(code: string) {
     const now = (await tx.get(ref)).data()?.class?.lesson as Lesson | null | undefined;
     // Meanwhile the teacher may have changed the topic.
     if (now?.ko === was.ko && now.en === was.en) tx.update(ref, { 'class.lesson': lesson });
-  });
-  return { ok: true };
-}
-
-/** The weather in the two cities, read once for the whole class. Without it small talk simply has no weather questions. */
-async function readWeather(code: string) {
-  const ref = getFirestore().doc(`sessions/${code}`);
-  const was = (await ref.get()).data()?.class?.world as World | null | undefined;
-  if (!was || Date.now() - was.at < WEATHER_MS) return { ok: !!was };
-  const res = await fetch(process.env.WEATHER_URL || weatherUrl(was), { signal: AbortSignal.timeout(8000) });
-  const w = res.ok ? parseWeather(await res.json()) : null;
-  if (!w) throw new HttpsError('unavailable', 'No weather now.');
-  await getFirestore().runTransaction(async (tx) => {
-    const now = (await tx.get(ref)).data()?.class?.world as World | null | undefined;
-    if (now?.home === was.home && now.away === was.away) tx.update(ref, { 'class.world': { ...was, at: Date.now(), w } });
   });
   return { ok: true };
 }
