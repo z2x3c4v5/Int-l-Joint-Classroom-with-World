@@ -107,6 +107,7 @@ export default function ClassDemo() {
         <ClassView
           role={role}
           title={ko ? '한국·말레이시아 공동수업' : 'Korea and Malaysia joint class'}
+          code="DEOKCHEON-1"
           myUid={role === 'student' ? ME : ''}
           state={state}
           members={members}

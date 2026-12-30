@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   HAIR_COLORS,
   HAIR_STYLES,
@@ -12,6 +12,7 @@ import {
   type Dir,
   type Look,
 } from '../game/sprites';
+import Icon from './Icon';
 import { useI18n, type StringKey } from '../lib/i18n';
 
 interface Props {
@@ -26,10 +27,28 @@ const DIRS: Dir[] = ['down', 'left', 'up', 'right'];
 export default function AvatarPicker({ look, onChange, name }: Props) {
   const { t } = useI18n();
   const set = (patch: Partial<Look>) => onChange({ ...look, ...patch });
+  const [open, setOpen] = useState(false);
   return (
-    <div className="mt-3 flex flex-col items-center gap-4">
+    <div className="flex flex-col items-center gap-3 sm:gap-4">
       <WalkingPreview look={look} name={name} />
-      <div className="w-full space-y-3">
+      <div className="w-full grid grid-cols-2 md:grid-cols-1 gap-2">
+        <button
+          type="button"
+          onClick={() => onChange(randomLook())}
+          className="h-11 bg-white/15 hover:bg-white/25 rounded-xl text-sm font-bold flex items-center justify-center gap-2"
+        >
+          <Icon name="dice" size={18} /> {t('avatar.random')}
+        </button>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="md:hidden h-11 bg-white/15 hover:bg-white/25 rounded-xl text-sm font-bold"
+        >
+          {t('entry.dress')}
+        </button>
+      </div>
+      <div className={`w-full space-y-3 ${open ? '' : 'hidden md:block'}`}>
         <Row label={t('avatar.skin')}>
           {SKINS.map((c, i) => (
             <Swatch key={c} color={c} active={look.skin === i} onClick={() => set({ skin: i })} />
@@ -57,13 +76,6 @@ export default function AvatarPicker({ look, onChange, name }: Props) {
             <Swatch key={c} color={c} active={look.pants === i} onClick={() => set({ pants: i })} />
           ))}
         </Row>
-        <button
-          type="button"
-          onClick={() => onChange(randomLook())}
-          className="w-full bg-white/15 hover:bg-white/25 rounded-xl py-2 text-sm font-bold transition"
-        >
-          {t('avatar.random')}
-        </button>
       </div>
     </div>
   );
@@ -105,7 +117,7 @@ function WalkingPreview({ look, name }: { look: Look; name: string }) {
     <div className="relative">
       <div className="absolute inset-x-0 bottom-2 mx-auto w-40 h-10 rounded-[50%] bg-white/20" />
       <canvas ref={ref} width={160} height={150} className="relative" style={{ imageRendering: 'pixelated' }} />
-      <div className="absolute -top-1 left-1/2 -translate-x-1/2 bg-slate-900/70 text-white text-xs font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap max-w-[150px] truncate">
+      <div className="absolute -top-1 left-1/2 -translate-x-1/2 bg-sun text-ink text-sm font-bold px-3 py-0.5 rounded-full whitespace-nowrap max-w-[150px] truncate">
         {name}
       </div>
     </div>
@@ -115,7 +127,7 @@ function WalkingPreview({ look, name }: { look: Look; name: string }) {
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="w-12 text-[11px] font-bold opacity-80">{label}</span>
+      <span className="w-14 shrink-0 text-sm font-bold text-white/85">{label}</span>
       <div className="flex flex-wrap gap-1.5">{children}</div>
     </div>
   );
@@ -127,7 +139,7 @@ function Swatch({ color, active, onClick }: { color: string; active: boolean; on
       type="button"
       onClick={onClick}
       aria-label={color}
-      className={`w-6 h-6 rounded-full transition ${active ? 'ring-[3px] ring-white scale-110' : 'ring-1 ring-black/20 hover:scale-110'}`}
+      className={`w-7 h-7 rounded-full transition ${active ? 'ring-[3px] ring-white scale-110' : 'ring-1 ring-black/20 hover:scale-110'}`}
       style={{ background: color }}
     />
   );
@@ -135,7 +147,7 @@ function Swatch({ color, active, onClick }: { color: string; active: boolean; on
 
 function Arrow({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="w-6 h-6 rounded-full hover:bg-white/20 font-bold">
+    <button type="button" onClick={onClick} className="w-8 h-8 rounded-full hover:bg-white/20 font-bold">
       {children}
     </button>
   );

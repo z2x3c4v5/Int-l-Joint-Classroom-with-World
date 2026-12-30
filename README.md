@@ -112,6 +112,10 @@ npm run build
 
 ## Vercel deployment
 
+The UI language follows the visitor's IP (Korea → Korean, elsewhere → English)
+through `api/country.js`, which needs Vercel. On other hosts it falls back to
+the device time zone. The 한|EN button always wins.
+
 `vercel.json` is included at the project root so React Router's client-side
 routes (`/teacher`, `/preview`, etc.) work after refresh. Just import the repo
 and add the env vars from `.env.example`.

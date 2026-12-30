@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import Icon, { type IconName } from '../Icon';
+import DeviceCheck from './DeviceCheck';
 import { getSprite, SPRITE_H, SPRITE_W, type Look } from '../../game/sprites';
 import {
   CLASS_EMOJIS,
@@ -31,6 +33,8 @@ export interface Poster {
 export interface ClassViewProps {
   role: 'student' | 'teacher';
   title: string;
+  /** Class code, shown big to the teacher so students can join. */
+  code: string;
   myUid: string;
   state: ClassState;
   members: Member[];
@@ -65,6 +69,7 @@ export interface ClassViewProps {
 }
 
 const EMO_MS = 4000;
+const INTRO_MS = 4000;
 const PHASES: ClassPhase[] = ['lobby', 'pairs', 'present'];
 
 /**
@@ -205,8 +210,8 @@ function PersonTile({ member, name, media, isMe, turn }: { member?: Member; name
         <span className="bg-black/70 text-white text-sm font-bold rounded-lg px-2 py-1 max-w-full truncate">
           {name}
           {isMe && ` (${t('class.me')})`}
-          {media && !media.micOn && ' 🔇'}
         </span>
+        {media && !media.micOn && <span className="bg-intl text-white rounded-lg p-1"><Icon name="micOff" size={16} /></span>}
         {member && <CountryTag m={member} />}
       </div>
     </div>
@@ -216,19 +221,22 @@ function PersonTile({ member, name, media, isMe, turn }: { member?: Member; name
 function Seat({ m, now, isMe, small }: { m: Member; now: number; isMe: boolean; small: boolean }) {
   const emo = m.emo && m.emoTs && now - m.emoTs < EMO_MS ? m.emo : m.hand ? '✋' : null;
   return (
-    <li className={`relative flex flex-col items-center ${small ? 'w-16' : 'w-20'}`}>
+    <li className={`relative flex flex-col items-center ${small ? 'w-[4.5rem]' : 'w-24'}`}>
       {emo && (
         <span key={`${emo}${m.emoTs}`} className="gc-pop absolute -top-2 right-1 z-10 bg-white rounded-full w-8 h-8 grid place-items-center text-lg shadow">
           {emo}
         </span>
       )}
-      <Character look={m.look} height={small ? 52 : 70} />
-      <span
-        className={`-mt-1 max-w-full truncate rounded px-1.5 py-0.5 text-xs font-bold ${
-          isMe ? 'bg-sun text-ink' : m.country === 'KR' ? 'bg-kr text-white' : 'bg-intl text-white'
-        }`}
-      >
-        {m.name}
+      <Character look={m.look} height={small ? 56 : 76} />
+      {/* Their desk, with a name plate in the country's colour. */}
+      <span className="relative -mt-3 w-full rounded-md bg-frame border-b-4 border-[#8f5f30] px-1 py-1 flex justify-center">
+        <span
+          className={`max-w-full truncate rounded px-1.5 text-xs leading-5 font-bold ${
+            isMe ? 'bg-sun text-ink' : m.country === 'KR' ? 'bg-kr text-white' : 'bg-intl text-white'
+          }`}
+        >
+          {m.name}
+        </span>
       </span>
     </li>
   );
@@ -255,13 +263,13 @@ function Hall(p: ClassViewProps & { phase: ClassPhase }) {
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <section className="flex-[3] min-h-0 px-3 sm:px-6 pt-3 sm:pt-5 bg-wall">
-        <div className="h-full max-w-6xl mx-auto bg-board text-white border-[6px] border-frame rounded-lg p-2 sm:p-4 flex gap-2 sm:gap-4">
+        <div className="h-full max-w-6xl mx-auto bg-board text-white border-[6px] border-frame rounded-lg p-2 sm:p-4 flex flex-col sm:flex-row gap-2 sm:gap-4">
           {phase === 'present' && people.length > 0 ? (
             <>
-              {big && <div className="relative flex-[3] min-w-0 bg-black/40 rounded-lg overflow-hidden">{big}</div>}
+              {big && <div className="relative flex-[3] min-w-0 min-h-0 bg-black/40 rounded-lg overflow-hidden">{big}</div>}
               <div
-                className={`flex-1 min-w-0 grid gap-2 sm:gap-4 ${
-                  big ? 'grid-cols-1 auto-rows-fr' : people.length === 1 ? 'grid-cols-1' : 'grid-cols-2 auto-rows-fr'
+                className={`${big ? 'flex-[2] sm:flex-1' : 'flex-1'} min-w-0 min-h-0 grid gap-2 sm:gap-4 ${
+                  big ? 'grid-flow-col sm:grid-flow-row auto-cols-fr auto-rows-fr' : people.length === 1 ? 'grid-cols-1' : 'grid-cols-2 auto-rows-fr'
                 }`}
               >
                 {people.map(({ uid, m }) => (
@@ -270,7 +278,8 @@ function Hall(p: ClassViewProps & { phase: ClassPhase }) {
               </div>
             </>
           ) : (
-            <div className="flex-1 min-w-0 flex flex-col items-center justify-center text-center gap-2 px-2">
+            <div className="flex-1 min-w-0 min-h-0 overflow-y-auto flex flex-col md:flex-row items-center justify-evenly gap-4 px-2">
+              <div className="text-center md:text-left">
               <p className="text-2xl sm:text-4xl font-extrabold text-balance">
                 {phase === 'present'
                   ? t('class.nextUp')
@@ -283,6 +292,24 @@ function Hall(p: ClassViewProps & { phase: ClassPhase }) {
               <p className="text-white/80 sm:text-lg text-balance">
                 {phase === 'present' ? t('class.wantStage') : late ? t('class.lateSub') : t(p.role === 'teacher' ? 'class.t.lobbySub' : 'class.lobbySub')}
               </p>
+              {phase === 'lobby' && p.role === 'student' && (
+                <ol className="mt-5 hidden sm:flex flex-col gap-2 text-left">
+                  {(['class.step1', 'class.step2', 'class.step3'] as const).map((k, i) => (
+                    <li key={k} className="flex items-center gap-3 font-bold text-lg">
+                      <span className="w-8 h-8 rounded-full bg-sun text-ink grid place-items-center">{i + 1}</span>
+                      {t(k)}
+                    </li>
+                  ))}
+                </ol>
+              )}
+              </div>
+              {phase !== 'present' && !late && p.role === 'student' && <DeviceCheck />}
+              {phase === 'lobby' && p.role === 'teacher' && (
+                <div className="text-center bg-white text-ink rounded-xl px-6 py-4">
+                  <p className="font-bold text-sm">{t('class.joinAt')}</p>
+                  <p className="text-3xl sm:text-4xl font-extrabold tracking-wide break-all">{p.code}</p>
+                </div>
+              )}
             </div>
           )}
           {teacherMedia && (
@@ -293,7 +320,11 @@ function Hall(p: ClassViewProps & { phase: ClassPhase }) {
         </div>
       </section>
       <section className="flex-[2] min-h-0 gc-floor border-t-8 border-frame mt-3 overflow-y-auto">
-        <p className="text-center text-sm font-bold pt-2">{t('class.inClass', { n: members.length })}</p>
+        <div className="flex items-center justify-center gap-2 text-sm font-bold pt-2">
+          {t('class.inClass', { n: members.length })}
+          <span className="rounded px-2 bg-kr text-white">{t('class.country.KR')} {members.filter((m) => m.country === 'KR').length}</span>
+          <span className="rounded px-2 bg-intl text-white">{t('class.country.INTL')} {members.filter((m) => m.country !== 'KR').length}</span>
+        </div>
         <ul className="flex flex-wrap justify-center gap-x-2 gap-y-3 px-4 pt-3 pb-4 max-w-6xl mx-auto">
           {seated.map((m) => (
             <Seat key={m.uid} m={m} now={p.now} isMe={m.uid === p.myUid} small={members.length > 12} />
@@ -323,8 +354,26 @@ function TalkRoom(p: ClassViewProps & { uids: string[] }) {
   // Partner first, me last, like any video call.
   const order = [...uids].sort((a, b) => Number(a === p.myUid) - Number(b === p.myUid));
 
+  const partners = uids.filter((u) => u !== p.myUid).map((u) => p.members.find((m) => m.uid === u));
+  const intro = p.role === 'student' && now - state.startedAt < INTRO_MS;
+
   return (
-    <div className="flex-1 min-h-0 flex flex-col gap-3 p-3 sm:p-5 max-w-6xl w-full mx-auto">
+    <div className="relative flex-1 min-h-0">
+      {intro && (
+        <div role="status" className="absolute inset-0 z-20 bg-sun flex flex-col items-center justify-center gap-4 text-center p-4">
+          <p className="text-2xl font-bold">{t('class.partnerIs')}</p>
+          <div className="gc-rise flex justify-center gap-8">
+            {partners.map((m, i) => (
+              <div key={m?.uid ?? i} className="flex flex-col items-center gap-3">
+                {m && <Character look={m.look} height={168} />}
+                <p className="text-4xl sm:text-5xl font-extrabold">{m?.name ?? t('class.away')}</p>
+                {m && <CountryTag m={m} />}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="h-full flex flex-col gap-3 p-3 sm:p-5 max-w-6xl w-full mx-auto">
       <div
         className="flex-1 min-h-0 grid gap-3"
         style={{ gridTemplateColumns: `repeat(${order.length + (teacherHere ? 1 : 0)}, minmax(0, 1fr))` }}
@@ -351,7 +400,17 @@ function TalkRoom(p: ClassViewProps & { uids: string[] }) {
             {t('class.timeLeft')} {clock(left)}
           </span>
         </div>
-        <p lang="en" className="text-xl sm:text-3xl font-extrabold leading-snug mt-2 text-balance">{card.q}</p>
+        <div className="mt-3 flex gap-1.5" aria-hidden>
+          {topic.cards.map((c, k) => (
+            <span key={c.q} className="flex-1 h-2 rounded-full bg-white/20 overflow-hidden">
+              <span
+                className="block h-full bg-sun rounded-full"
+                style={{ width: `${k < i ? 100 : k > i ? 0 : Math.min(100, Math.max(4, 100 - (nextIn / slot) * 100))}%` }}
+              />
+            </span>
+          ))}
+        </div>
+        <p lang="en" className="text-xl sm:text-3xl font-extrabold leading-snug mt-3 text-balance">{card.q}</p>
         {lang === 'ko' && <p className="text-white/80 mt-0.5">{card.ko}</p>}
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
           <span className="bg-sun text-ink rounded-lg px-3 py-1.5 font-extrabold">
@@ -367,13 +426,14 @@ function TalkRoom(p: ClassViewProps & { uids: string[] }) {
           <span className="tabular-nums">{last ? t('class.last') : t('class.next', { t: clock(nextIn) })}</span>
         </div>
       </section>
+      </div>
     </div>
   );
 }
 
 /* ─────────────  toolbar  ───────────── */
 
-function Tool({ icon, label, on, warn, disabled, compact, onClick }: { icon: string; label: string; on?: boolean; compact?: boolean; warn?: boolean; disabled?: boolean; onClick: () => void }) {
+function Tool({ icon, label, on, warn, disabled, compact, onClick }: { icon: IconName; label: string; on?: boolean; compact?: boolean; warn?: boolean; disabled?: boolean; onClick: () => void }) {
   return (
     <button
       onClick={onClick}
@@ -385,7 +445,7 @@ function Tool({ icon, label, on, warn, disabled, compact, onClick }: { icon: str
         warn ? 'bg-intl text-white' : on ? 'bg-sun text-ink' : 'bg-ink/8 hover:bg-ink/15'
       }`}
     >
-      <span className="text-lg" aria-hidden>{icon}</span>
+      <Icon name={icon} />
       <span className={compact ? 'hidden sm:inline' : ''}>{label}</span>
     </button>
   );
@@ -426,17 +486,17 @@ function Toolbar(p: ClassViewProps & { phase: ClassPhase; inTalk: boolean }) {
       {onStage && <p className="text-center font-bold pb-2">{t('class.onStage')}</p>}
       {student && !p.inTalk && status && <p className="text-center text-sm pb-2">{status}</p>}
       <div className="flex flex-wrap items-center justify-center gap-2">
-        {p.needsTapForSound && <Tool icon="🔊" label={t('hud.tapAudio')} on onClick={p.onSound} />}
+        {p.needsTapForSound && <Tool icon="sound" label={t('hud.tapAudio')} on onClick={p.onSound} />}
         {talking && (
           <>
-            <Tool icon={p.micOn ? '🎤' : '🔇'} label={t('class.mic')} warn={p.canTalk && !p.micOn} disabled={!p.canTalk} onClick={p.onMic} />
-            <Tool icon="📷" label={t('class.cam')} warn={p.canTalk && !p.camOn} disabled={!p.canTalk} onClick={p.onCam} />
+            <Tool icon={!p.canTalk || p.micOn ? 'mic' : 'micOff'} label={t('class.mic')} warn={p.canTalk && !p.micOn} disabled={!p.canTalk} onClick={p.onMic} />
+            <Tool icon={!p.canTalk || p.camOn ? 'cam' : 'camOff'} label={t('class.cam')} warn={p.canTalk && !p.camOn} disabled={!p.canTalk} onClick={p.onCam} />
           </>
         )}
-        {(!student || onStage) && <Tool icon="🖥" label={t('hud.share')} on={p.screenOn} disabled={!p.canTalk} onClick={p.onShare} />}
+        {(!student || onStage) && <Tool icon="screen" label={t('hud.share')} on={p.screenOn} disabled={!p.canTalk} onClick={p.onShare} />}
         {student && !onStage && (
           <Tool
-            icon="✋"
+            icon="hand"
             label={p.inTalk ? t(me?.hand ? 'class.called' : 'class.callTeacher') : t(me?.hand ? 'class.handDown' : 'class.hand')}
             on={!!me?.hand}
             onClick={() => p.onHand(!me?.hand)}
@@ -444,7 +504,7 @@ function Toolbar(p: ClassViewProps & { phase: ClassPhase; inTalk: boolean }) {
         )}
         {student && !p.inTalk && (
           <>
-            <Tool compact icon="🖼" label={uploading ? t('class.uploading') : t(poster ? 'class.posterChange' : 'class.poster')} disabled={uploading} onClick={() => fileRef.current?.click()} />
+            <Tool compact icon="picture" label={uploading ? t('class.uploading') : t(poster ? 'class.posterChange' : 'class.poster')} disabled={uploading} onClick={() => fileRef.current?.click()} />
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={pick} />
             <div className={onStage ? 'hidden' : 'flex'}>
               {CLASS_EMOJIS.map((e) => (
@@ -455,7 +515,7 @@ function Toolbar(p: ClassViewProps & { phase: ClassPhase; inTalk: boolean }) {
             </div>
           </>
         )}
-        <Tool compact icon="📶" label={t(p.saver ? 'class.saverOn' : 'class.saver')} on={p.saver} onClick={p.onSaver} />
+        <Tool compact icon="signal" label={t(p.saver ? 'class.saverOn' : 'class.saver')} on={p.saver} onClick={p.onSaver} />
       </div>
     </footer>
   );
@@ -476,7 +536,7 @@ function RoomGrid(p: ClassViewProps) {
       <ul className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
         {rooms.map(({ g, people, help }) => (
           <li key={g.id} className={`bg-white rounded-xl p-3 ${help ? 'ring-4 ring-sun' : ''}`}>
-            {help && <p className="font-extrabold text-sm mb-1">✋ {t('class.t.needsHelp')}</p>}
+            {help && <p className="font-extrabold text-sm mb-1 flex items-center gap-1"><Icon name="hand" size={18} /> {t('class.t.needsHelp')}</p>}
             <div className="flex justify-around items-end">
               {people.map((m, i) => (
                 <div key={g.uids[i]} className="flex flex-col items-center min-w-0">
@@ -594,7 +654,7 @@ function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
                   >
                     <span className="truncate">{m.name}</span>
                     <CountryTag m={m} />
-                    <span className="ml-auto">{p.posters[m.uid] && '🖼'} {!!m.hand && '✋'}</span>
+                    <span className="ml-auto flex gap-1.5">{p.posters[m.uid] && <Icon name="picture" size={18} />}{!!m.hand && <Icon name="hand" size={18} />}</span>
                   </button>
                 </li>
               );

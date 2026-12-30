@@ -113,6 +113,7 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
     <ClassView
       role={isTeacher ? 'teacher' : 'student'}
       title={title}
+      code={sessionCode}
       myUid={isTeacher ? '' : uid ?? ''}
       state={state}
       members={cls.members}

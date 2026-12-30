@@ -30,3 +30,12 @@ html, body { font-family: Pretendard, "Noto Sans KR", system-ui, sans-serif; }
   background-image: repeating-linear-gradient(to bottom, transparent 0 34px, var(--color-floor-line) 34px 36px);
 }
 @media (prefers-reduced-motion: reduce) { .gc-pop { animation: none; } }
+
+/* A wall, a skirting board and a wood floor: the backdrop of every entry screen. */
+.gc-hall {
+  background: linear-gradient(to bottom, var(--color-wall) 0 58%, var(--color-frame) 58% calc(58% + 8px), var(--color-floor) calc(58% + 8px));
+}
+.gc-rise { animation: gc-rise 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+@keyframes gc-rise { from { transform: translateY(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .gc-rise { animation: none; } }
+:focus-visible { outline: 3px solid var(--color-kr); outline-offset: 2px; }

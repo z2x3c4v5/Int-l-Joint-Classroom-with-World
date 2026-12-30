@@ -8,15 +8,16 @@ export type Lang = 'ko' | 'en';
  */
 const STRINGS = {
   // common
+  'app.title': { ko: '글로벌 영어 교실', en: 'Global Classroom' },
   'lang.toggle': { ko: 'English', en: '한국어' },
   'common.you': { ko: '나', en: 'you' },
   'common.cancel': { ko: '취소', en: 'Cancel' },
   'common.close': { ko: '닫기', en: 'Close' },
 
   // entry
-  'entry.badge': { ko: '🌏 글로벌 영어 교실', en: '🌏 GLOBAL ENGLISH CLASSROOM' },
-  'entry.title': { ko: '학교에 온 걸 환영해요!', en: 'Welcome to school!' },
+  'entry.title': { ko: '세계 친구를 만나러 가요!', en: 'Meet friends around the world!' },
   'entry.sub': { ko: '반 코드와 이름을 입력하고 입장하세요.', en: 'Type your class code and name, then walk in.' },
+  'entry.dress': { ko: '캐릭터 꾸미기', en: 'Change my look' },
   'entry.code': { ko: '반 코드', en: 'Class code' },
   'entry.name': { ko: '내 이름', en: 'My name' },
   'entry.namePh': { ko: '민수, Mary, Hiroshi…', en: 'Mary, Hiroshi, 민수…' },
@@ -27,8 +28,8 @@ const STRINGS = {
   'entry.overseas': { ko: '🌐 해외', en: '🌐 Overseas' },
   'entry.topic': { ko: '이야기하고 싶은 주제 (선택)', en: 'Topic (optional)' },
   'entry.topicPh': { ko: '음식, 스포츠, K-pop, 학교…', en: 'food, sports, K-pop, school…' },
-  'entry.enter': { ko: '🚪 학교 입장하기', en: '🚪 Enter the school' },
-  'entry.findPartner': { ko: '✨ 짝꿍 찾기', en: '✨ Find my partner' },
+  'entry.enter': { ko: '학교 입장하기', en: 'Enter the school' },
+  'entry.findPartner': { ko: '짝꿍 찾기', en: 'Find my partner' },
   'entry.joining': { ko: '입장 중…', en: 'Joining…' },
   'entry.note': {
     ko: '카메라·마이크는 입장한 뒤에 켜져요. 가까이 있는 친구(또는 같은 책상)만 보고 들을 수 있어요.',
@@ -38,13 +39,12 @@ const STRINGS = {
   'entry.errName': { ko: '이름은 2~16자로 입력하세요.', en: 'Please enter a 2–16 character name.' },
   'entry.errNoClass': { ko: '없는 반 코드예요. 선생님께 확인하세요.', en: 'That class code does not exist. Ask your teacher.' },
   'entry.errClosed': { ko: '아직 수업이 열리지 않았어요. 선생님께 말씀드리세요.', en: 'Class is not open yet. Ask your teacher to start it.' },
-  'avatar.title': { ko: '내 캐릭터', en: 'MY CHARACTER' },
   'avatar.skin': { ko: '피부', en: 'Skin' },
   'avatar.hair': { ko: '머리', en: 'Hair' },
   'avatar.color': { ko: '머리색', en: 'Color' },
   'avatar.top': { ko: '상의', en: 'Top' },
   'avatar.pants': { ko: '하의', en: 'Pants' },
-  'avatar.random': { ko: '🎲 랜덤', en: '🎲 Random' },
+  'avatar.random': { ko: '랜덤으로 바꾸기', en: 'Surprise me' },
   'hair.0': { ko: '짧은', en: 'Short' },
   'hair.1': { ko: '긴', en: 'Long' },
   'hair.2': { ko: '삐죽', en: 'Spiky' },
@@ -137,11 +137,24 @@ const STRINGS = {
   'pair.shareStop': { ko: '🛑 공유 중지', en: '🛑 Stop sharing' },
   'pair.share': { ko: '🖥 내 화면 공유', en: '🖥 Share my screen' },
 
+  // camera check
+  'check.start': { ko: '카메라·마이크 확인하기', en: 'Check camera & mic' },
+  'check.why': { ko: '미리 확인해 두세요. 나만 보여요.', en: 'Try it now. Only you can see this.' },
+  'check.failed': { ko: '카메라나 마이크를 켤 수 없어요. 브라우저 주소창에서 허용해 주세요.', en: "We can't open your camera or mic. Allow them in the address bar." },
+  'check.say': { ko: '“Hello!” 하고 말해 보세요', en: 'Say “Hello!”' },
+  'check.good': { ko: '잘 보이고 잘 들려요!', en: 'You look and sound great!' },
+  'check.stop': { ko: '카메라 끄기', en: 'Turn off' },
+
   // class mode
+  'class.step1': { ko: '짝을 만나요', en: 'Meet your partner' },
+  'class.step2': { ko: '질문 카드로 이야기해요', en: 'Talk with question cards' },
+  'class.step3': { ko: '무대에서 발표해요', en: 'Present on stage' },
+  'class.partnerIs': { ko: '나의 짝은', en: 'Your partner is' },
+  'class.joinAt': { ko: '학생은 이 코드로 들어와요', en: 'Students join with this code' },
   'class.phase.lobby': { ko: '모이기', en: 'Gather' },
   'class.phase.pairs': { ko: '1:1 대화', en: '1:1 talk' },
   'class.phase.present': { ko: '발표', en: 'Show time' },
-  'class.found': { ko: '🎓 선생님과 함께하는 수업을 찾았어요 ✓', en: '🎓 Teacher-led class found ✓' },
+  'class.found': { ko: '선생님과 함께하는 수업을 찾았어요 ✓', en: 'Teacher-led class found ✓' },
   'class.note': { ko: '카메라와 마이크는 짝과 대화하거나 발표할 때만 켜져요.', en: 'Your camera and mic turn on only when you talk with a partner or present.' },
   'class.join': { ko: '수업 들어가기', en: 'Join the class' },
   'class.country.KR': { ko: '한국', en: 'Korea' },
@@ -208,31 +221,36 @@ const STRINGS = {
   'class.t.run': { ko: '수업 진행하기', en: 'Run class' },
 
   // teacher
-  'teacher.modeClass': { ko: '🎓 수업 진행', en: '🎓 Led class' },
-  'teacher.title': { ko: '👩‍🏫 선생님 화면', en: '👩‍🏫 Teacher Panel' },
+  'teacher.modeClass': { ko: '수업 진행', en: 'Led class' },
+  'teacher.title': { ko: '선생님 화면', en: 'Teacher' },
   'teacher.passcode': { ko: '선생님 비밀번호', en: 'Teacher passcode' },
   'teacher.unlock': { ko: '열기', en: 'Unlock' },
-  'teacher.passNote': { ko: '비밀번호는 모든 작업마다 서버에서 확인해요.', en: 'The passcode is checked server-side on every action.' },
-  'teacher.sessions': { ko: '📚 수업 목록', en: '📚 Sessions' },
-  'teacher.codePh': { ko: '반 코드 (예: DEOKCHEON-1)', en: 'Code (e.g. DEOKCHEON-1)' },
+  'teacher.new': { ko: '새 수업 만들기', en: 'New class' },
+  'teacher.modeClassSub': { ko: '선생님이 이끄는 1:1 대화와 발표', en: 'You lead 1:1 talks and presentations' },
+  'teacher.modeFreeSub': { ko: '캐릭터로 돌아다니는 자유 활동', en: 'Students walk around freely' },
+  'teacher.modeMatchSub': { ko: 'AI가 짝을 찾아 대화를 도와요', en: 'AI finds partners and coaches them' },
+  'teacher.shareCode': { ko: '학생에게 알려 줄 반 코드', en: 'Class code for students' },
+  'teacher.sessions': { ko: '수업 목록', en: 'My classes' },
+  'teacher.codePh': { ko: '반 코드 (비우면 자동)', en: 'Code (blank = automatic)' },
   'teacher.titlePh': { ko: '수업 이름 (선택)', en: 'Title (optional)' },
-  'teacher.modeFree': { ko: '🗺 학교 맵', en: '🗺 School map' },
-  'teacher.modeMatch': { ko: '🤝 AI 1:1 매칭', en: '🤝 AI 1:1 match' },
-  'teacher.create': { ko: '+ 수업 만들기', en: '+ Create session' },
+  'teacher.modeFree': { ko: '학교 맵', en: 'School map' },
+  'teacher.modeMatch': { ko: 'AI 1:1 매칭', en: 'AI 1:1 match' },
+  'teacher.create': { ko: '수업 만들기', en: 'Create class' },
   'teacher.errCode': { ko: '반 코드: 영문 대문자·숫자·- 3~16자', en: 'Code: 3–16 of A–Z 0–9 -' },
-  'teacher.live': { ko: '● 진행 중', en: '● live' },
-  'teacher.closed': { ko: '○ 닫힘', en: '○ closed' },
-  'teacher.none': { ko: '아직 수업이 없어요. 위에서 만들어 보세요.', en: 'No sessions yet. Create one above.' },
-  'teacher.pick': { ko: '왼쪽에서 수업을 고르세요.', en: 'Pick a session on the left.' },
+  'teacher.live': { ko: '진행 중', en: 'Open' },
+  'teacher.closed': { ko: '닫힘', en: 'Closed' },
+  'teacher.none': { ko: '아직 수업이 없어요. 새 수업을 만들어 보세요.', en: 'No classes yet. Create your first one.' },
   'teacher.closeSession': { ko: '수업 닫기', en: 'Close session' },
   'teacher.openSession': { ko: '수업 열기', en: 'Open session' },
   'teacher.copy': { ko: '학생 주소 복사', en: 'Copy student URL' },
   'teacher.copied': { ko: '복사됨 ✓', en: 'Copied ✓' },
-  'teacher.queue': { ko: '올린 자료 검토', en: 'Moderation queue' },
+  'teacher.queue': { ko: '학생이 올린 자료', en: 'Student uploads' },
   'teacher.approve': { ko: '승인', en: 'Approve' },
   'teacher.reject': { ko: '거절', en: 'Reject' },
   'teacher.noUploads': { ko: '아직 올린 자료가 없어요.', en: 'No uploads yet in this session.' },
-  'teacher.status': { ko: '상태', en: 'Status' },
+  'teacher.st.pending': { ko: '확인 중', en: 'Waiting' },
+  'teacher.st.approved': { ko: '승인됨', en: 'Approved' },
+  'teacher.st.rejected': { ko: '거절됨', en: 'Rejected' },
   'teacher.empty': { ko: '비어 있음', en: 'empty' },
 } as const;
 
@@ -241,38 +259,72 @@ export type StringKey = keyof typeof STRINGS;
 interface Ctx {
   lang: Lang;
   setLang: (l: Lang) => void;
+  /** Where the visitor is connecting from: Korean IP or not. */
+  inKorea: boolean;
   t: (key: StringKey, vars?: Record<string, string | number>) => string;
 }
 
 const LangContext = createContext<Ctx | null>(null);
-const KEY = 'gc.lang';
+// Only a language the visitor picked by hand is stored, never the automatic one.
+const KEY = 'gc.lang.choice';
 
-function initialLang(): Lang {
+function savedChoice(): Lang | null {
   try {
     const s = localStorage.getItem(KEY);
-    if (s === 'ko' || s === 'en') return s;
+    return s === 'ko' || s === 'en' ? s : null;
   } catch {
-    /* storage blocked */
+    return null; // storage blocked
   }
-  return typeof navigator !== 'undefined' && navigator.language?.startsWith('ko') ? 'ko' : 'en';
+}
+
+/** First guess, shown until the IP lookup answers (and if it never does). */
+function inKoreaByClock(): boolean {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Seoul';
+  } catch {
+    return false;
+  }
+}
+
+/** Country of the visitor's IP, from api/country.js. Null = couldn't tell. */
+async function countryByIp(): Promise<string | null> {
+  try {
+    const res = await fetch('/api/country', { signal: AbortSignal.timeout(4000) });
+    const code = ((await res.json()) as { country?: unknown }).country;
+    return typeof code === 'string' && /^[A-Z]{2}$/.test(code) ? code : null;
+  } catch {
+    return null; // local dev, or a host without the endpoint
+  }
 }
 
 export function LangProvider({ children }: { children: ReactNode }) {
-  const [lang, setLang] = useState<Lang>(initialLang);
+  const [inKorea, setInKorea] = useState(inKoreaByClock);
+  const [choice, setChoice] = useState<Lang | null>(savedChoice);
+  // Korean IP → Korean, anywhere else → English, unless they pressed 한|EN.
+  const lang: Lang = choice ?? (inKorea ? 'ko' : 'en');
+
+  useEffect(() => {
+    void countryByIp().then((c) => c && setInKorea(c === 'KR'));
+  }, []);
   useEffect(() => {
     document.documentElement.lang = lang;
+    document.title = STRINGS['app.title'][lang];
+  }, [lang]);
+
+  function setLang(l: Lang) {
+    setChoice(l);
     try {
-      localStorage.setItem(KEY, lang);
+      localStorage.setItem(KEY, l);
     } catch {
       /* storage blocked */
     }
-  }, [lang]);
+  }
   const t = (key: StringKey, vars?: Record<string, string | number>) => {
     let s: string = STRINGS[key]?.[lang] ?? key;
     if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
     return s;
   };
-  return <LangContext.Provider value={{ lang, setLang, t }}>{children}</LangContext.Provider>;
+  return <LangContext.Provider value={{ lang, setLang, inKorea, t }}>{children}</LangContext.Provider>;
 }
 
 export function useI18n(): Ctx {

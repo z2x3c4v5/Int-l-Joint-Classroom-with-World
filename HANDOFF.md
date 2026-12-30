@@ -93,7 +93,7 @@ OpenAI(gpt-4o-mini) 조합으로 동시 70명까지 안정. 월 비용 약 5만 
   - 복도·교실의 빈 공간 = 거리 기반 대화(LiveKit 룸 `pa-hall` 또는 교실 id, 벽 너머는 안 들림)
   - 책상 구역 = 그 책상 전용 LiveKit 룸, 정확히 2명이면 그 책상의 AI 튜터(부엉이)가 진행
 - **AI 튜터 발표 듣기**: 튜터 창 "🎤 발표하기" → 브라우저 음성인식(Web Speech, en-US) → `feedback` 액션으로 칭찬/교정/후속질문. 음성인식 미지원 브라우저는 입력창으로 대체
-- **한/영 전환**: `src/lib/i18n.tsx`에 모든 UI 문구(ko/en). `LangToggle` 버튼, localStorage 저장. 튜터는 영어로 말하고, 한국어 모드면 help/feedback에 💡 한국어 한 줄 추가
+- **언어 자동 선택**: 한국 IP면 한국어, 그 외 영어. `api/country.js`(Vercel Edge, `x-vercel-ip-country`)를 `src/lib/i18n.tsx`가 호출. 응답이 없으면(로컬, Firebase Hosting) 기기 시간대(Asia/Seoul)로 판단. `한|EN`을 직접 누르면 그 선택(`gc.lang.choice`)이 우선. 입장 화면의 한국/해외도 같은 값으로 미리 선택됨. 튜터는 영어로 말하고, 한국어 모드면 help/feedback에 💡 한국어 한 줄 추가
 
 ### 수업 진행 모드 (mode: 'class', 기본값)
 - 흐름: 모이기(lobby) → 1:1 대화(pairs) → 발표(present). 세션 문서의 `class` 맵 하나를 모두가 구독해 동시에 이동

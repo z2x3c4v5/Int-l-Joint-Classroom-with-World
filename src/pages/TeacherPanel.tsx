@@ -3,11 +3,18 @@ import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, ensureSignedIn, functions } from '../lib/firebase';
 import { isValidSessionCode, normaliseSessionCode } from '../lib/session';
-import { LangToggle, useI18n } from '../lib/i18n';
+import { LangToggle, useI18n, type StringKey } from '../lib/i18n';
 
 const ClassMode = lazy(() => import('./ClassMode'));
 
 const MODE_LABEL = { class: 'teacher.modeClass', free: 'teacher.modeFree', match: 'teacher.modeMatch' } as const;
+const MODE_SUB = { class: 'teacher.modeClassSub', free: 'teacher.modeFreeSub', match: 'teacher.modeMatchSub' } as const;
+
+/** Easy to read out loud: no 0/O or 1/I. */
+function randomCode() {
+  const pick = (from: string, n: number) => Array.from({ length: n }, () => from[Math.floor(Math.random() * from.length)]).join('');
+  return `${pick('ABCDEFGHJKLMNPQRSTUVWXYZ', 4)}-${pick('23456789', 3)}`;
+}
 
 interface SessionRow {
   id: string;
@@ -25,7 +32,6 @@ interface ObjectDoc {
   ownerName?: string;
   status?: 'pending' | 'approved' | 'rejected';
   updatedAt?: { toMillis(): number };
-  safeSearch?: { adult?: string; violence?: string; racy?: string };
 }
 
 export default function TeacherPanel() {
@@ -54,9 +60,11 @@ export default function TeacherPanel() {
       .then(() => {
         if (cancelled) return;
         const q = query(collection(db, 'sessions'), orderBy('createdAt', 'desc'));
-        unsub = onSnapshot(q, (snap) =>
-          setSessions(snap.docs.map((d) => ({ ...(d.data() as SessionRow), id: d.id }))),
-        );
+        unsub = onSnapshot(q, (snap) => {
+          setSessions(snap.docs.map((d) => ({ ...(d.data() as SessionRow), id: d.id })));
+          // Open on the latest class instead of an empty page.
+          setSelected((cur) => cur ?? snap.docs[0]?.id ?? null);
+        });
       })
       .catch(console.error);
     return () => {
@@ -79,7 +87,7 @@ export default function TeacherPanel() {
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    const code = normaliseSessionCode(newCode);
+    const code = normaliseSessionCode(newCode) || randomCode();
     if (!isValidSessionCode(code)) return setError(t('teacher.errCode'));
     setBusy(true);
     try {
@@ -115,30 +123,32 @@ export default function TeacherPanel() {
     return `${window.location.origin}/?code=${encodeURIComponent(code)}`;
   }
 
+  const field = 'w-full h-12 px-3 rounded-xl bg-white border-2 border-ink/20 focus:border-board outline-none';
+
   if (!unlocked) {
     return (
-      <div className="min-h-screen flex items-center justify-center px-4 bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-500">
+      <div className="min-h-dvh relative gc-hall text-ink break-keep flex items-center justify-center p-4">
         <LangToggle className="absolute top-4 right-4" />
         <form
-          className="bg-white text-slate-800 p-8 rounded-[28px] shadow-2xl max-w-sm w-full"
+          className="gc-rise w-full max-w-sm bg-board text-white border-[6px] border-frame rounded-2xl p-6 sm:p-8"
           onSubmit={(e) => {
             e.preventDefault();
             setUnlocked(true);
           }}
         >
-          <h2 className="text-2xl font-extrabold mb-4">{t('teacher.title')}</h2>
+          <h1 className="text-3xl font-extrabold mb-5">{t('teacher.title')}</h1>
+          <label htmlFor="teacher-pass" className="font-bold">{t('teacher.passcode')}</label>
           <input
+            id="teacher-pass"
             type="password"
             value={passcode}
             onChange={(e) => setPasscode(e.target.value)}
-            placeholder={t('teacher.passcode')}
-            className="w-full px-4 py-3 rounded-2xl bg-slate-100 border-2 border-transparent focus:border-indigo-400 focus:bg-white outline-none mb-3"
+            className={`${field} mt-1.5 mb-4 text-ink`}
             autoFocus
           />
-          <button className="w-full bg-indigo-600 hover:bg-indigo-500 text-white py-3 rounded-2xl font-bold">
+          <button disabled={!passcode} className="w-full h-14 rounded-xl bg-sun text-ink hover:brightness-95 disabled:opacity-50 font-extrabold text-lg">
             {t('teacher.unlock')}
           </button>
-          <p className="text-[11px] text-slate-400 mt-3">{t('teacher.passNote')}</p>
         </form>
       </div>
     );
@@ -160,172 +170,170 @@ export default function TeacherPanel() {
     );
   }
 
+  const plain = 'h-12 px-4 rounded-xl font-bold bg-ink/8 hover:bg-ink/15';
+
   return (
-    <div className="min-h-screen flex bg-slate-100 text-slate-800">
-      <aside className="w-80 bg-white border-r border-slate-200 flex flex-col">
-        <div className="p-4 border-b border-slate-100">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="font-extrabold text-lg">{t('teacher.sessions')}</h2>
-            <LangToggle className="shadow-none ring-1 ring-slate-200" />
-          </div>
-          <form onSubmit={handleCreate} className="space-y-2">
+    <div className="min-h-dvh bg-wall text-ink break-keep">
+      <header className="h-14 px-4 sm:px-6 bg-board text-white flex items-center justify-between">
+        <h1 className="font-extrabold text-lg">{t('teacher.title')}</h1>
+        <LangToggle className="shadow-none" />
+      </header>
+      {error && <p role="alert" className="bg-intl text-white font-bold text-center px-4 py-2">{error}</p>}
+
+      <div className="max-w-6xl mx-auto p-4 sm:p-6 grid gap-6 lg:grid-cols-[1fr_21rem] items-start">
+        <main className="space-y-6 min-w-0">
+          {selected ? (
+            <>
+              <section className="bg-board text-white border-[6px] border-frame rounded-2xl p-5 sm:p-8">
+                <h2 className="text-2xl sm:text-3xl font-extrabold text-balance">{current?.title && current.title !== selected ? current.title : t(MODE_LABEL[current?.mode ?? 'free'])}</h2>
+                <p className="mt-1 text-white/80">
+                  {t(MODE_LABEL[current?.mode ?? 'free'])} · {current?.active ? t('teacher.live') : t('teacher.closed')}
+                </p>
+                <div className="mt-6 grid gap-6 sm:grid-cols-[1fr_auto] items-end">
+                  <div className="min-w-0">
+                    <p className="font-bold text-white/80">{t('teacher.shareCode')}</p>
+                    <p className="text-4xl sm:text-5xl font-extrabold tracking-wide break-all">{selected}</p>
+                    <a href={studentUrl(selected)} target="_blank" rel="noreferrer" className="text-sm underline break-all text-white/80">
+                      {studentUrl(selected)}
+                    </a>
+                  </div>
+                  {current?.mode === 'class' && current.active && (
+                    <button onClick={() => setLive(true)} className="h-16 px-8 rounded-xl bg-sun hover:brightness-95 text-ink text-xl font-extrabold">
+                      {t('class.t.run')}
+                    </button>
+                  )}
+                </div>
+                <div className="mt-5 flex flex-wrap gap-2">
+                  <button
+                    onClick={() => {
+                      navigator.clipboard.writeText(studentUrl(selected)).then(() => {
+                        setCopied(true);
+                        setTimeout(() => setCopied(false), 1500);
+                      });
+                    }}
+                    className="h-12 px-4 rounded-xl font-bold bg-white text-ink hover:bg-wall"
+                  >
+                    {copied ? t('teacher.copied') : t('teacher.copy')}
+                  </button>
+                  <button onClick={() => toggleActive(selected, !current?.active)} className="h-12 px-4 rounded-xl font-bold bg-white/15 hover:bg-white/25">
+                    {current?.active ? t('teacher.closeSession') : t('teacher.openSession')}
+                  </button>
+                </div>
+              </section>
+
+              <section>
+                <h3 className="text-xl font-extrabold mb-3">{t('teacher.queue')}</h3>
+                {docs.length === 0 && <p className="text-ink/75">{t('teacher.noUploads')}</p>}
+                <ul className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">
+                  {docs.map((d) => (
+                    <li key={d.id} className="bg-white border-2 border-ink/10 rounded-xl overflow-hidden">
+                      {d.type === 'slides' && d.slidesUrl ? (
+                        <iframe
+                          src={d.slidesUrl}
+                          title={d.id}
+                          className="w-full h-40 bg-black"
+                          sandbox="allow-scripts allow-same-origin allow-popups"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : d.imageUrl ? (
+                        <img src={d.imageUrl} alt="" className="w-full h-40 object-contain bg-ink" />
+                      ) : (
+                        <div className="h-40 grid place-items-center">{t('teacher.empty')}</div>
+                      )}
+                      <div className="p-3">
+                        <div className="flex items-center justify-between gap-2 font-bold">
+                          <span className="truncate">{t('board.by', { name: d.ownerName ?? '?' })}</span>
+                          <span
+                            className={`text-sm rounded px-2 shrink-0 ${
+                              d.status === 'approved' ? 'bg-board text-white' : d.status === 'rejected' ? 'bg-intl text-white' : 'bg-sun'
+                            }`}
+                          >
+                            {t(`teacher.st.${d.status ?? 'pending'}` as StringKey)}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 mt-3">
+                          <button disabled={d.status === 'approved'} onClick={() => moderate(d.id, 'approved')} className={`${plain} disabled:opacity-40`}>
+                            {t('teacher.approve')}
+                          </button>
+                          <button disabled={d.status === 'rejected'} onClick={() => moderate(d.id, 'rejected')} className={`${plain} disabled:opacity-40`}>
+                            {t('teacher.reject')}
+                          </button>
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </>
+          ) : (
+            <p className="text-lg bg-white border-2 border-ink/10 rounded-2xl p-6">{t('teacher.none')}</p>
+          )}
+        </main>
+
+        <aside className="space-y-6 min-w-0">
+          <form onSubmit={handleCreate} className="bg-white border-2 border-ink/10 rounded-2xl p-4 space-y-3">
+            <h2 className="text-xl font-extrabold">{t('teacher.new')}</h2>
             <input
               type="text"
-              value={newCode}
-              onChange={(e) => setNewCode(e.target.value.toUpperCase())}
-              placeholder={t('teacher.codePh')}
-              className="w-full px-3 py-2 rounded-xl bg-slate-100 font-mono text-sm outline-none focus:ring-2 ring-indigo-300"
-            />
-            <input
-              type="text"
+              aria-label={t('teacher.titlePh')}
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
               placeholder={t('teacher.titlePh')}
-              className="w-full px-3 py-2 rounded-xl bg-slate-100 text-sm outline-none focus:ring-2 ring-indigo-300"
+              className={field}
             />
-            <div className="grid grid-cols-3 gap-1.5">
+            <input
+              type="text"
+              aria-label={t('teacher.codePh')}
+              value={newCode}
+              onChange={(e) => setNewCode(e.target.value.toUpperCase())}
+              placeholder={t('teacher.codePh')}
+              className={field}
+            />
+            <div className="space-y-1.5">
               {(['class', 'free', 'match'] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
+                  aria-pressed={newMode === m}
                   onClick={() => setNewMode(m)}
-                  className={`py-2 rounded-xl text-xs font-bold transition ${
-                    newMode === m ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
+                  className={`w-full text-left px-3 py-2 rounded-xl ${newMode === m ? 'bg-board text-white' : 'bg-ink/8 hover:bg-ink/15'}`}
                 >
-                  {t(MODE_LABEL[m])}
+                  <span className="block font-bold">{t(MODE_LABEL[m])}</span>
+                  <span className="block text-sm opacity-85">{t(MODE_SUB[m])}</span>
                 </button>
               ))}
             </div>
-            <button
-              disabled={busy}
-              className="w-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-white py-2.5 rounded-xl text-sm font-bold"
-            >
+            <button disabled={busy} className="w-full h-12 rounded-xl bg-sun hover:brightness-95 disabled:opacity-40 font-extrabold">
               {busy ? '…' : t('teacher.create')}
             </button>
           </form>
-          {error && <p className="text-rose-600 text-xs mt-2">{error}</p>}
-        </div>
-        <div className="flex-1 overflow-auto p-2 space-y-1">
-          {sessions.map((s) => (
-            <button
-              key={s.id}
-              onClick={() => setSelected(s.id)}
-              className={`w-full text-left px-3 py-2.5 rounded-xl transition ${
-                selected === s.id ? 'bg-indigo-50 ring-2 ring-indigo-200' : 'hover:bg-slate-50'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-sm font-bold">{s.id}</span>
-                <span className={`text-[10px] font-bold ${s.active ? 'text-emerald-600' : 'text-slate-400'}`}>
-                  {s.active ? t('teacher.live') : t('teacher.closed')}
-                </span>
-              </div>
-              <div className="text-xs text-slate-500 truncate flex items-center gap-1">
-                <span className="truncate">{s.title ?? s.id}</span>
-                <span className="text-[9px] bg-slate-100 px-1.5 py-0.5 rounded-full ml-auto shrink-0">
-                  {t(MODE_LABEL[s.mode ?? 'free'])}
-                </span>
-              </div>
-            </button>
-          ))}
-          {sessions.length === 0 && <p className="text-slate-400 text-xs text-center mt-6 px-3">{t('teacher.none')}</p>}
-        </div>
-      </aside>
 
-      <main className="flex-1 p-6 overflow-auto">
-        {!selected ? (
-          <p className="text-slate-400">{t('teacher.pick')}</p>
-        ) : (
-          <>
-            <header className="bg-white rounded-3xl shadow-sm p-5 flex items-center justify-between mb-5 flex-wrap gap-3">
-              <div className="min-w-0">
-                <h2 className="text-2xl font-extrabold">
-                  {current?.title ?? selected} <span className="text-slate-400 font-mono text-base">[{selected}]</span>
-                </h2>
-                <a href={studentUrl(selected)} target="_blank" rel="noreferrer" className="text-indigo-600 text-xs underline break-all">
-                  {studentUrl(selected)}
-                </a>
-              </div>
-              <div className="flex gap-2 flex-wrap">
-                {current?.mode === 'class' && current.active && (
-                  <button onClick={() => setLive(true)} className="bg-sun hover:brightness-95 text-ink px-4 py-2 rounded-xl text-sm font-extrabold">
-                    {t('class.t.run')}
-                  </button>
-                )}
-                <button
-                  onClick={() => toggleActive(selected, !current?.active)}
-                  className="bg-slate-100 hover:bg-slate-200 px-4 py-2 rounded-xl text-sm font-bold"
-                >
-                  {current?.active ? t('teacher.closeSession') : t('teacher.openSession')}
-                </button>
-                <button
-                  onClick={() => {
-                    navigator.clipboard.writeText(studentUrl(selected)).then(() => {
-                      setCopied(true);
-                      setTimeout(() => setCopied(false), 1500);
-                    });
-                  }}
-                  className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm font-bold"
-                >
-                  {copied ? t('teacher.copied') : t('teacher.copy')}
-                </button>
-              </div>
-            </header>
-
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-3">{t('teacher.queue')}</h3>
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-              {docs.map((d) => (
-                <div key={d.id} className="bg-white rounded-2xl overflow-hidden shadow-sm">
-                  {d.type === 'slides' && d.slidesUrl ? (
-                    <iframe
-                      src={d.slidesUrl}
-                      title={d.id}
-                      className="w-full h-40 bg-black"
-                      sandbox="allow-scripts allow-same-origin allow-popups"
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : d.imageUrl ? (
-                    <img src={d.imageUrl} alt="" className="w-full h-40 object-cover bg-black" />
-                  ) : (
-                    <div className="h-40 flex items-center justify-center text-slate-400">{t('teacher.empty')}</div>
-                  )}
-                  <div className="p-3 text-xs space-y-1">
-                    <div className="font-mono text-slate-400 truncate">
-                      {d.id} · <span className="text-slate-600">{d.type ?? 'image'}</span>
-                    </div>
-                    <div>{t('board.by', { name: d.ownerName ?? '?' })}</div>
-                    <div>
-                      {t('teacher.status')}:{' '}
-                      <span
-                        className={`font-bold ${
-                          d.status === 'approved' ? 'text-emerald-600' : d.status === 'rejected' ? 'text-rose-600' : 'text-amber-600'
-                        }`}
-                      >
-                        {d.status}
+          {sessions.length > 0 && (
+            <nav aria-label={t('teacher.sessions')}>
+              <h2 className="text-xl font-extrabold mb-2">{t('teacher.sessions')}</h2>
+              <ul className="space-y-1.5 max-h-[50vh] overflow-y-auto">
+                {sessions.map((x) => (
+                  <li key={x.id}>
+                    <button
+                      onClick={() => setSelected(x.id)}
+                      aria-current={selected === x.id}
+                      className={`w-full text-left px-3 py-2.5 rounded-xl border-2 ${selected === x.id ? 'bg-white border-board' : 'bg-white/60 border-transparent hover:bg-white'}`}
+                    >
+                      <span className="flex justify-between gap-2 font-bold">
+                        <span className="truncate">{x.title ?? x.id}</span>
+                        <span className={`text-sm shrink-0 ${x.active ? 'text-board' : 'text-ink/60'}`}>
+                          {x.active ? t('teacher.live') : t('teacher.closed')}
+                        </span>
                       </span>
-                    </div>
-                    {d.safeSearch && (
-                      <div className="text-slate-400">
-                        adult:{d.safeSearch.adult} · violence:{d.safeSearch.violence} · racy:{d.safeSearch.racy}
-                      </div>
-                    )}
-                    <div className="flex gap-1.5 pt-1">
-                      <button onClick={() => moderate(d.id, 'approved')} className="flex-1 bg-emerald-500 hover:bg-emerald-400 text-white font-bold py-1.5 rounded-lg">
-                        {t('teacher.approve')}
-                      </button>
-                      <button onClick={() => moderate(d.id, 'rejected')} className="flex-1 bg-rose-500 hover:bg-rose-400 text-white font-bold py-1.5 rounded-lg">
-                        {t('teacher.reject')}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-              {docs.length === 0 && <p className="text-slate-400 text-xs">{t('teacher.noUploads')}</p>}
-            </div>
-          </>
-        )}
-      </main>
+                      <span className="block text-sm text-ink/70 truncate">{x.id} · {t(MODE_LABEL[x.mode ?? 'free'])}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
+        </aside>
+      </div>
     </div>
   );
 }
