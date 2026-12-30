@@ -1,9 +1,8 @@
-import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { deleteDoc, doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { storage, db, auth } from './firebase';
+import { db, auth } from './firebase';
 
 const MAX_DIM = 1280;
-const JPEG_QUALITY = 0.85;
+const JPEG_QUALITY = 0.8;
 
 async function downscale(file: File): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
@@ -27,9 +26,8 @@ async function downscale(file: File): Promise<Blob> {
 /** Shrinks and stores an image; returns its address. */
 export async function uploadImageFile(sessionCode: string, objectId: string, file: File) {
   const path = `presentations/${sessionCode}/${objectId}/${Date.now()}.jpg`;
-  const sref = storageRef(storage, path);
-  await uploadBytes(sref, await downscale(file), { contentType: 'image/jpeg' });
-  return { path, url: await getDownloadURL(sref) };
+  const [{ store }, blob] = await Promise.all([import('./storage'), downscale(file)]);
+  return { path, url: await store(path, blob) };
 }
 
 export async function uploadPresentationImage(

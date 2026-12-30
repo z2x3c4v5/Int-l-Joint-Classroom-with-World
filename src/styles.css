@@ -19,7 +19,10 @@
   --color-intl: #d63a22;
 }
 
-html, body { font-family: Pretendard, "Noto Sans KR", system-ui, sans-serif; }
+/* Only the letters this app uses, see scripts/font.py. Fetched last (main.tsx adds gc-font). */
+@font-face { font-family: "GC Sans"; src: url("/fonts/ui.woff2") format("woff2"); font-weight: 400 800; font-display: swap; }
+html, body { font-family: "Noto Sans KR", system-ui, sans-serif; }
+.gc-font body { font-family: "GC Sans", "Noto Sans KR", system-ui, sans-serif; }
 
 @keyframes gc-drift {
   from { transform: translate(-6%, -4%); }

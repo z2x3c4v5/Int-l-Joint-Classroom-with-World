@@ -22,7 +22,7 @@ Firebase services needed: **Authentication, Firestore, Functions, Storage**
 2. **Build → Authentication → Get started → Sign-in method →** enable
    **Anonymous**.
 3. **Build → Firestore Database → Create database →** Production mode → pick a
-   location (e.g. `asia-northeast3` Seoul) → Enable.
+   location (`asia-southeast1` Singapore, the same place as the server functions) → Enable.
 4. **Build → Storage → Get started** (accept defaults).
 4b. **Build → Realtime Database → Create database** (locked mode). Copy its
    URL into `VITE_FB_DATABASE_URL`.

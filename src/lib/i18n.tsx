@@ -297,6 +297,8 @@ const STRINGS = {
   'class.onStage': { ko: '지금 무대에 있어요. 모두가 보고 있어요!', en: 'You are on stage. Everyone can see you!' },
   'class.nextUp': { ko: '다음 발표자를 기다리고 있어요', en: 'Waiting for the next presenter' },
   'class.wantStage': { ko: '발표하고 싶으면 손을 들어요.', en: 'Raise your hand if you want to present.' },
+  'class.weak': { ko: '인터넷이 느려서 소리만 이어 가고 있어요.', en: 'Slow connection: keeping the sound only.' },
+  'class.weakBack': { ko: '얼굴 다시 보기', en: 'Show faces again' },
   'class.offline': { ko: '인터넷이 끊겼어요. 다시 연결하고 있어요…', en: 'Connection lost. Reconnecting…' },
   'class.away': { ko: '자리 비움', en: 'Away' },
   'class.closedTitle': { ko: '수업이 끝났어요', en: 'Class is over' },
@@ -535,7 +537,7 @@ function inKoreaByClock(): boolean {
 async function countryByIp(): Promise<string | null> {
   const project = import.meta.env.VITE_FB_PROJECT_ID;
   if (!project) return null;
-  const region = import.meta.env.VITE_FB_REGION ?? 'us-central1';
+  const region = import.meta.env.VITE_FB_REGION ?? 'asia-southeast1';
   const url =
     import.meta.env.VITE_FB_EMULATOR === '1'
       ? `http://127.0.0.1:5001/${project}/${region}/country`

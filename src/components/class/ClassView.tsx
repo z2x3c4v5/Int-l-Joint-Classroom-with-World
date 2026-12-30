@@ -78,6 +78,8 @@ export interface ClassViewProps {
   camOn: boolean;
   screenOn: boolean;
   saver: boolean;
+  /** Switched on by the app because the line is weak. */
+  autoSaver?: boolean;
   needsTapForSound: boolean;
   onMic: () => void;
   onCam: () => void;
@@ -151,6 +153,11 @@ export default function ClassView(p: ClassViewProps) {
         </button>
       </header>
       {!p.online && <Banner tone="bad">{t('class.offline')}</Banner>}
+      {p.autoSaver && p.saver && (
+        <Banner>
+          {t('class.weak')} <button onClick={p.onSaver} className="ml-2 min-h-9 px-3 rounded-lg bg-ink text-white font-bold">{t('class.weakBack')}</button>
+        </Banner>
+      )}
       {p.state.notice && <Banner>{p.state.notice}</Banner>}
 
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row">

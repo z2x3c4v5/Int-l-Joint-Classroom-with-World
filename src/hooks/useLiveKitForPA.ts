@@ -1,16 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  AudioPresets,
+  ConnectionQuality,
+  VideoPreset,
   Room,
   RoomEvent,
   Track,
-  VideoPresets,
   DisconnectReason,
+  type LocalTrack,
   type RemoteParticipant,
   type RemoteTrack,
   type RemoteTrackPublication,
 } from 'livekit-client';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../lib/firebase';
+
+/** Faces for led classes: smooth enough to talk to, light enough for school Wi-Fi. */
+const FACE = new VideoPreset(640, 360, 300_000, 15);
+const SMALL_FACE = new VideoPreset(320, 180, 110_000, 15);
+const WEAK_MS = 12_000;
 
 const LIVEKIT_URL = import.meta.env.VITE_LIVEKIT_URL as string;
 
@@ -80,6 +88,8 @@ export function useLiveKitForPA(
   // Per-person volume (0–1) for hallway distance fading.
   const volumesRef = useRef<Record<string, number>>({});
   const [canPlayAudio, setCanPlayAudio] = useState(true);
+  // The line has been too weak for a while, even at the lowest picture quality.
+  const [weak, setWeak] = useState(false);
   // Identities currently talking (includes the local participant).
   const [speakers, setSpeakers] = useState<Set<string>>(new Set());
 
@@ -96,6 +106,7 @@ export function useLiveKitForPA(
     let cancelled = false;
     let joined: Room | null = null;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let weakTimer: ReturnType<typeof setTimeout> | undefined;
     proximityRef.current = proximity;
     const sounds = new WeakMap<RemoteTrack, HTMLAudioElement>();
 
@@ -107,7 +118,29 @@ export function useLiveKitForPA(
 
     async function joinNew(targetPa: string) {
       setConnecting(true);
+      let devices: Promise<PromiseSettledResult<LocalTrack[]>[]> | null = null;
+      const release = () => void devices?.then((all) => all.forEach((d) => d.status === 'fulfilled' && d.value.forEach((t) => t.stop())));
       try {
+        const r = new Room({
+          // Small face tiles need no extra-sharp picture on a high-density screen.
+          adaptiveStream: light ? { pixelDensity: 1 } : true,
+          dynacast: true,
+          publishDefaults: light
+            ? { simulcast: true, videoSimulcastLayers: [SMALL_FACE], videoEncoding: FACE.encoding, audioPreset: AudioPresets.speech }
+            : { simulcast: true },
+          ...(light ? { videoCaptureDefaults: { resolution: { ...FACE.resolution, frameRate: 15 } } } : {}),
+          // Route audio through Web Audio so per-person volume works
+          // everywhere, including iOS Safari (which ignores element.volume).
+          webAudioMix: true,
+        });
+        joined = r;
+        // Cameras are slow to start, so start them while the call is being set up. A denied/missing
+        // camera or mic must not block the room: try each device on its own.
+        const wantCam = wantRef.current.cam && receiveVideoRef.current;
+        const wantMic = wantRef.current.mic;
+        const me = r.localParticipant;
+        if (publish) devices = Promise.allSettled([wantCam ? me.createTracks({ video: true }) : [], wantMic ? me.createTracks({ audio: true }) : []]);
+
         const getToken = httpsCallable<
           { sessionCode: string; paId: string; name: string; passcode?: string },
           { token: string }
@@ -118,20 +151,11 @@ export function useLiveKitForPA(
           name: displayName,
           ...(passcode ? { passcode } : {}),
         });
-        if (cancelled) return;
+        if (cancelled) {
+          release();
+          return;
+        }
 
-        const r = new Room({
-          adaptiveStream: true,
-          dynacast: true,
-          publishDefaults: light
-            ? { simulcast: true, videoSimulcastLayers: [VideoPresets.h180], videoEncoding: VideoPresets.h360.encoding }
-            : { simulcast: true },
-          ...(light ? { videoCaptureDefaults: { resolution: VideoPresets.h360.resolution } } : {}),
-          // Route audio through Web Audio so per-person volume works
-          // everywhere, including iOS Safari (which ignores element.volume).
-          webAudioMix: true,
-        });
-        joined = r;
         r.on(RoomEvent.Disconnected, (reason) => {
           // Same student in a second tab: stay out instead of fighting over the seat.
           if (cancelled || reason === DisconnectReason.DUPLICATE_IDENTITY) return;
@@ -139,6 +163,14 @@ export function useLiveKitForPA(
           rejoinSoon();
         });
         r.on(RoomEvent.AudioPlaybackStatusChanged, () => setCanPlayAudio(r.canPlaybackAudio));
+        r.on(RoomEvent.ConnectionQualityChanged, (q, who) => {
+          if (cancelled || !who.isLocal) return;
+          if (q !== ConnectionQuality.Poor && q !== ConnectionQuality.Lost) {
+            clearTimeout(weakTimer);
+            weakTimer = undefined;
+            setWeak(false);
+          } else weakTimer ??= setTimeout(() => setWeak(true), WEAK_MS);
+        });
         r.on(RoomEvent.ActiveSpeakersChanged, (list) => {
           if (cancelled) return;
           setSpeakers((prev) => {
@@ -202,6 +234,7 @@ export function useLiveKitForPA(
 
         await r.connect(LIVEKIT_URL, res.data.token, { autoSubscribe: !proximityRef.current });
         if (cancelled) {
+          release();
           await r.disconnect();
           return;
         }
@@ -217,24 +250,21 @@ export function useLiveKitForPA(
         }
         // People already in the room don't fire TrackPublished — sync them now.
         r.remoteParticipants.forEach(applySubscriptions);
-        // A denied/missing camera or mic must not block the room: the student
-        // can still see and hear others. Try each device on its own.
-        const wantCam = wantRef.current.cam && receiveVideoRef.current;
-        const [cam, mic] = await Promise.allSettled([
-          r.localParticipant.setCameraEnabled(wantCam),
-          r.localParticipant.setMicrophoneEnabled(wantRef.current.mic),
-        ]);
+        const [cam, mic] = await devices!;
         // They may have walked out while the permission prompt was open.
         if (cancelled) {
+          release();
           await r.disconnect();
           return;
         }
+        await Promise.all([cam, mic].flatMap((d) => (d.status === 'fulfilled' ? d.value.map((t) => me.publishTrack(t)) : [])));
         setCamOn(wantCam && cam.status === 'fulfilled');
-        setMicOn(wantRef.current.mic && mic.status === 'fulfilled');
+        setMicOn(wantMic && mic.status === 'fulfilled');
         if (cam.status === 'rejected') console.warn('Camera unavailable', cam.reason);
         if (mic.status === 'rejected') console.warn('Microphone unavailable', mic.reason);
         setRoom(r);
       } catch (err) {
+        release();
         if (!cancelled) {
           console.error('LiveKit join failed', err);
           rejoinSoon();
@@ -318,6 +348,7 @@ export function useLiveKitForPA(
       setScreenOn(false);
       setSpeakers(new Set());
       setConnecting(false);
+      setWeak(false);
     }
 
     void joinNew(paId);
@@ -327,6 +358,7 @@ export function useLiveKitForPA(
     return () => {
       cancelled = true;
       clearTimeout(retry);
+      clearTimeout(weakTimer);
       void joined?.disconnect();
       resetState();
     };
@@ -427,5 +459,6 @@ export function useLiveKitForPA(
     canPlayAudio,
     startAudio,
     speakers,
+    weak,
   };
 }

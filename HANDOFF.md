@@ -225,6 +225,14 @@ firebase deploy --only firestore:rules,storage:rules,database,functions
 - **A/V 시작**: 첫 키 입력/탭 또는 "Turn on camera & mic" 버튼 뒤에만 연결 (브라우저 제스처 정책).
 - **PPT 직접 임베드 불가**: Google Slides 링크 또는 PDF 변환 필요.
 
+- **서버 위치**: functions는 싱가포르(`asia-southeast1`). `.env`의 `VITE_FB_REGION`과
+  `functions/src/index.ts`의 `REGION`이 같아야 함. 예전 `.env`에 `us-central1`이 있으면 고칠 것.
+  Realtime Database는 만들 때 싱가포르로 고르면 됨 (나중에 못 바꿈).
+- **첫 화면을 가볍게**: `App.tsx`·`NicknameEntry.tsx`에서 Firebase를 직접 import하지 않기
+  (`import()`로만). 어기면 첫 화면이 다시 2배 느려짐. 수치는 README "Light and steady".
+- **글꼴**: `public/fonts/ui.woff2`에는 앱에 쓰는 글자만 있음. 한국어 문구를 많이 추가하면
+  `scripts/font.py` 다시 실행 (안 해도 기기 글꼴로 보일 뿐 깨지지 않음).
+
 ## 9. 작업 시 체크리스트
 
 - 코드 변경 후 항상 `npx tsc --noEmit -p .` 양쪽(client/functions) 통과 확인

@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
-import { ensureSignedIn, signInWithNickname } from '../lib/firebase';
-import { fetchSession, isValidSessionCode, normaliseSessionCode } from '../lib/session';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { isValidSessionCode, normaliseSessionCode } from '../lib/session';
 import type { SessionMode } from '../lib/session';
 import type { Country } from '../lib/matchmaking';
-import AvatarPicker from './AvatarPicker';
 import Sky from './Sky';
 import { decodeLook, encodeLook, randomLook, type Look } from '../game/sprites';
 import { LangToggle, useI18n } from '../lib/i18n';
+
+// Only the walk-around map has characters.
+const AvatarPicker = lazy(() => import('./AvatarPicker'));
 
 export interface JoinPayload {
   nickname: string;
@@ -72,6 +73,7 @@ export default function NicknameEntry({ onJoined }: Props) {
     let id: ReturnType<typeof setTimeout>;
     async function look(tries: number) {
       try {
+        const { ensureSignedIn, fetchSession } = await import('../lib/door');
         await ensureSignedIn();
         const s = await fetchSession(cleanCode);
         if (!cancelled) setResolvedMode(s?.mode ?? null);
@@ -89,6 +91,11 @@ export default function NicknameEntry({ onJoined }: Props) {
     };
   }, [code]);
 
+  // Fetch the classroom while they are still typing their name.
+  useEffect(() => {
+    if (resolvedMode === 'class') void import('../pages/ClassMode').catch(() => {});
+  }, [resolvedMode]);
+
   async function handleJoin(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -105,6 +112,7 @@ export default function NicknameEntry({ onJoined }: Props) {
     }
     setBusy(true);
     try {
+      const { ensureSignedIn, fetchSession, signInWithNickname } = await import('../lib/door');
       await ensureSignedIn();
       const session = await fetchSession(cleanCode);
       if (!session) {
@@ -157,7 +165,9 @@ export default function NicknameEntry({ onJoined }: Props) {
       >
         {dressUp && (
           <div className="bg-board text-white rounded-2xl p-4 sm:p-5">
-            <AvatarPicker look={look} onChange={setLook} name={nickname.trim() || t('common.you')} />
+            <Suspense>
+              <AvatarPicker look={look} onChange={setLook} name={nickname.trim() || t('common.you')} />
+            </Suspense>
           </div>
         )}
 

@@ -108,8 +108,8 @@ cd functions && npm install && cd ..
 
 # 2. Create Firebase project (once, in the Firebase console)
 #    - Enable Anonymous Authentication
-#    - Create a Firestore database (production mode)
-#    - Create a Realtime Database
+#    - Create a Firestore database (production mode) in asia-southeast1
+#    - Create a Realtime Database in asia-southeast1 (Singapore), next to the functions
 #    - Enable Storage
 #    - Upgrade to Blaze plan (free tier still applies)
 #    - Enable Cloud Vision API in Google Cloud Console
@@ -169,6 +169,28 @@ and stores nothing. No answer → device time zone. The 한|EN button always win
   invocations
 * Vision SafeSearch: 1,000 calls/month free
 * AI: a fraction of a cent per request with the default small models
+
+## Light and steady
+
+Measured with a tablet-like CPU (4x slower) on a 1.6 Mbps, 150 ms line, local servers:
+
+| | before | now |
+|---|---|---|
+| Downloaded until the entry form shows | 239 KB | 91 KB |
+| Time until the entry form shows | 2.1 s | 1.1 s |
+| Teacher's "start" → both faces moving | 3.1 s | 2.2 s |
+| 1:1 call, sending / receiving | 644 / 529 kbps | 465 / 347 kbps |
+
+* The entry form does not need Firebase; that, the classroom and the font are
+  fetched behind it. Do not import `lib/firebase`, `lib/door` or `lib/storage`
+  from `App.tsx` or `NicknameEntry.tsx` other than with `import()`.
+* Faces are 360p at 15 fps. Weak line for 12 s → sound only, by itself, with a
+  button to bring the faces back. Dropped line → rejoins by itself.
+* The slides of a room are loaded before they are needed.
+* The functions run in Singapore (`REGION`, `VITE_FB_REGION`). While a teacher
+  has the class open, the page keeps the functions awake. For no cold starts at
+  all set `minInstances: 1` on them (small monthly cost).
+* The font holds only the letters used: `scripts/font.py`.
 
 ## Security notes
 

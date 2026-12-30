@@ -7,7 +7,7 @@ import { useLiveKitForPA } from '../hooks/useLiveKitForPA';
 import { useSaid, useShow } from '../hooks/useShow';
 import { useHelps, useInterpreter } from '../hooks/useTalkHelp';
 import { usePresentationObjects } from '../hooks/usePresentationObjects';
-import { functions } from '../lib/firebase';
+import { functions, keepAwake } from '../lib/firebase';
 import { cardNow, isWaiting, livePhase, tableGroups, type ClassAction, type ClassCountry, type Picture, type TalkCard } from '../lib/classMode';
 import { HINTS_PER_ROUND, STUCK_MS } from '../../functions/src/help';
 import { liveStep, startPage, turnOf, type AskCard, type ReportRow } from '../../functions/src/show';
@@ -73,6 +73,30 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
     passcode,
   });
 
+  // Last resort on a weak line: keep the voices, drop the faces. Coming back is the pupil's tap,
+  // because sound alone always looks like a good line.
+  const [autoSaver, setAutoSaver] = useState(false);
+  const retryAt = useRef(0);
+  // Never switch on a camera that the pupil had switched off.
+  const camWasOff = useRef(false);
+  useEffect(() => {
+    if (!lk.weak || isTeacher || saver || Date.now() < retryAt.current) return;
+    setAutoSaver(true);
+    setSaver(true);
+    camWasOff.current = !lk.camOn;
+    if (lk.camOn) lk.toggleCam().catch(console.error);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lk.weak]);
+  function switchSaver(next: boolean) {
+    setSaver(next);
+    setAutoSaver(false);
+    retryAt.current = Date.now() + 60_000;
+    // Sending video costs as much as receiving it, so stop both.
+    if (publish && lk.room && next === lk.camOn && !(autoSaver && camWasOff.current)) lk.toggleCam().catch(console.error);
+  }
+
+  useEffect(() => (isTeacher ? keepAwake(['classControl', 'mintLiveKitToken', 'showTalk', 'takeSeat']) : undefined), [isTeacher]);
+
   useEffect(() => {
     if (!visitOk) setVisiting(null);
   }, [visitOk]);
@@ -92,6 +116,23 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
     if (page !== null) cls.setPage(page);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presenting, myTalk, step]);
+
+  // Fetch the slides of my room at once, so that no page turn waits for the network.
+  const roomSlides = phase === 'show' && mine ? mine.uids.flatMap((u) => visiblePages(decks[u]).map((p) => p.url)).join('\n') : '';
+  useEffect(() => {
+    let stop = false;
+    void (async () => {
+      for (const url of roomSlides.split('\n').filter(Boolean)) {
+        if (stop) return;
+        const img = new Image();
+        img.src = url;
+        await img.decode().catch(() => {});
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [roomSlides]);
 
   // A raised hand belongs to the moment it was raised in.
   useEffect(() => {
@@ -244,15 +285,14 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
       camOn={lk.camOn}
       screenOn={lk.screenOn}
       saver={saver}
+      autoSaver={autoSaver}
       needsTapForSound={!!lk.room && !lk.canPlayAudio}
       onMic={() => lk.toggleMic().catch(console.error)}
       onCam={() => lk.toggleCam().catch(console.error)}
       onShare={() => void lk.toggleScreen()}
       onSaver={() => {
         const next = !saver;
-        setSaver(next);
-        // Sending video costs as much as receiving it, so stop both.
-        if (publish && lk.room && next === lk.camOn) lk.toggleCam().catch(console.error);
+        switchSaver(next);
         try {
           localStorage.setItem(SAVER_KEY, next ? '1' : '0');
         } catch {

@@ -22,6 +22,10 @@ const LIVEKIT_API_KEY = defineSecret('LIVEKIT_API_KEY');
 const LIVEKIT_API_SECRET = defineSecret('LIVEKIT_API_SECRET');
 const TEACHER_PASSCODE = defineSecret('TEACHER_PASSCODE');
 
+// Singapore: near Korea and South-East Asia, and where the Asian Realtime Database lives.
+// Must match VITE_FB_REGION. (The image check below has to run where the Storage bucket is.)
+const REGION = 'asia-southeast1';
+
 const SESSION_RE = /^[A-Z0-9-]{3,16}$/;
 // Private Areas (pa-*), auto-matched pairs (pair-*) and class mode (stage-main,
 // grp-*, zone-*) share one token issuer. Each prefix only works in its own session mode.
@@ -62,7 +66,7 @@ async function roomAccess(
 }
 
 export const mintLiveKitToken = onCall(
-  { secrets: [LIVEKIT_API_KEY, LIVEKIT_API_SECRET, TEACHER_PASSCODE], region: 'us-central1' },
+  { secrets: [LIVEKIT_API_KEY, LIVEKIT_API_SECRET, TEACHER_PASSCODE], region: REGION },
   async (req) => {
     if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
     const { sessionCode, paId, name, passcode } = req.data as {
@@ -161,7 +165,7 @@ function checkTeacher(passcode: string | undefined) {
 }
 
 export const createSession = onCall(
-  { secrets: [TEACHER_PASSCODE], region: 'us-central1' },
+  { secrets: [TEACHER_PASSCODE], region: REGION },
   async (req) => {
     if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
     const { code, title, mode, passcode } = req.data as {
@@ -190,7 +194,7 @@ export const createSession = onCall(
 );
 
 export const setSessionActive = onCall(
-  { secrets: [TEACHER_PASSCODE], region: 'us-central1' },
+  { secrets: [TEACHER_PASSCODE], region: REGION },
   async (req) => {
     if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
     const { code, active, passcode } = req.data as {
@@ -206,7 +210,7 @@ export const setSessionActive = onCall(
 );
 
 export const moderateObject = onCall(
-  { secrets: [TEACHER_PASSCODE], region: 'us-central1' },
+  { secrets: [TEACHER_PASSCODE], region: REGION },
   async (req) => {
     if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
     const { code, objectId, status, passcode } = req.data as {
@@ -297,7 +301,7 @@ function parsePictures(raw: unknown): Picture[] {
 const newGroupId = () => `grp-${getFirestore().collection('_ids').doc().id.slice(0, 12).toLowerCase()}`;
 
 export const classControl = onCall(
-  { secrets: [TEACHER_PASSCODE], region: 'us-central1' },
+  { secrets: [TEACHER_PASSCODE], region: REGION },
   async (req) => {
     if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
     const d = req.data as {
@@ -532,7 +536,7 @@ async function syncShow(code: string, cls: ClassState | null, extended: boolean,
  * What a pupil may do while pairs present: move their own pair on, choose how
  * to ask, give stickers. No free text and no AI behind it.
  */
-export const showTalk = onCall({ region: 'us-central1' }, async (req) => {
+export const showTalk = onCall({ region: REGION }, async (req) => {
   if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
   const uid = req.auth.uid;
   const d = req.data as { code?: string; kind?: string; step?: number; how?: string; k?: number; to?: string; stickers?: unknown };
@@ -561,7 +565,7 @@ export const showTalk = onCall({ region: 'us-central1' }, async (req) => {
  * keeps the seats, so a table can't be overfilled when ten children tap at
  * once, and nobody can listen in without being visible at that table.
  */
-export const takeSeat = onCall({ region: 'us-central1' }, async (req) => {
+export const takeSeat = onCall({ region: REGION }, async (req) => {
   if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
   const uid = req.auth.uid;
   const { code, table } = req.data as { code?: string; table?: number | null };
@@ -630,7 +634,7 @@ async function hintFor(card: { q: string; starter: string }): Promise<HintLine[]
  * Pupils' only door to the AI. They send no text: a hint is about the question
  * card the server knows they are on, and interpreting lasts one short turn.
  */
-export const talkHelp = onCall({ secrets: [OPENAI_API_KEY], region: 'us-central1', timeoutSeconds: 60 }, async (req) => {
+export const talkHelp = onCall({ secrets: [OPENAI_API_KEY], region: REGION, timeoutSeconds: 60 }, async (req) => {
   if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
   const uid = req.auth.uid;
   const { code, kind } = req.data as { code?: string; kind?: string };
@@ -697,7 +701,7 @@ export const talkHelp = onCall({ secrets: [OPENAI_API_KEY], region: 'us-central1
  * cards. Pupils never talk to it, and it is told counts, never names.
  */
 export const teacherAi = onCall(
-  { secrets: [TEACHER_PASSCODE, OPENAI_API_KEY], region: 'us-central1', timeoutSeconds: 60 },
+  { secrets: [TEACHER_PASSCODE, OPENAI_API_KEY], region: REGION, timeoutSeconds: 60 },
   async (req) => {
     if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
     const d = req.data as { code?: string; passcode?: string; kind?: string; text?: string; url?: string; uid?: string };
@@ -827,7 +831,7 @@ function classStatus(
 /* ─────────────────────────  Visitor's country  ───────────────────────── */
 
 /** Picks the first screen's language. The address is looked up and forgotten. */
-export const country = onRequest({ region: 'us-central1', cors: true }, (req, res) => {
+export const country = onRequest({ region: REGION, cors: true }, (req, res) => {
   const ip = String(req.headers['x-forwarded-for'] ?? '').split(',')[0];
   res.set('Cache-Control', 'private, no-store').json({ country: countryOf(ip) });
 });
@@ -844,7 +848,7 @@ export const country = onRequest({ region: 'us-central1', cors: true }, (req, re
  * race-free, prevents two students stealing the same partner.
  */
 export const matchPlayers = onDocumentCreated(
-  { document: 'sessions/{code}/queue/{uid}', region: 'us-central1' },
+  { document: 'sessions/{code}/queue/{uid}', region: REGION },
   async (event) => {
     const code = event.params.code as string;
     const newUid = event.params.uid as string;
@@ -1007,7 +1011,7 @@ function parseTutorRequest(d: TutorRequest) {
 /* ─────────────────────────  AI tutor: match mode  ───────────────────────── */
 
 export const facilitatorTurn = onCall(
-  { secrets: [OPENAI_API_KEY], region: 'us-central1', timeoutSeconds: 60 },
+  { secrets: [OPENAI_API_KEY], region: REGION, timeoutSeconds: 60 },
   async (req) => {
     if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
     const data = req.data as TutorRequest & { code?: string; pairId?: string };
@@ -1073,7 +1077,7 @@ const ROOM_THEMES: Record<string, { name: string; theme: string }> = {
 };
 
 export const roomFacilitatorTurn = onCall(
-  { secrets: [OPENAI_API_KEY], region: 'us-central1', timeoutSeconds: 60 },
+  { secrets: [OPENAI_API_KEY], region: REGION, timeoutSeconds: 60 },
   async (req) => {
     if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
     const data = req.data as TutorRequest & { code?: string; paId?: string };
@@ -1156,7 +1160,7 @@ export const roomFacilitatorTurn = onCall(
 
 /* ─────────────────────────  Pair lifecycle  ───────────────────────── */
 
-export const endPair = onCall({ region: 'us-central1' }, async (req) => {
+export const endPair = onCall({ region: REGION }, async (req) => {
   if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
   const { code, pairId, requeue } = req.data as {
     code?: string;
