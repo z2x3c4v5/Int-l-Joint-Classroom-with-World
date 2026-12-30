@@ -34,6 +34,10 @@ steps with buttons. It never acts alone; with the checkbox on, the plan moves
 on by the clock and pupils left alone are matched. It is sent head counts and
 room numbers, never names. "Basic plan" works without any AI key.
 
+**Waiting room**: pupils land here first and check their camera and mic, add
+slides and practise a greeting until the teacher presses start. No call is open
+yet, so waiting uses no LiveKit minutes (only the teacher's own connection does).
+
 **AI help for a stuck pair** (the teacher can switch each off). *Hints*: after 20
 seconds of silence, or at a tap, two example answers and a follow-up question
 for the card they are on; 3 per activity. *Interpreter*

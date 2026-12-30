@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import ClassView, { type PersonMedia } from '../components/class/ClassView';
 import { lookFromName } from '../game/sprites';
-import { CLASS_EMOJIS, EMPTY_CLASS, livePhase, tableGroups, type ClassAction, type ClassState, type Member } from '../lib/classMode';
+import { CLASS_EMOJIS, EMPTY_CLASS, isWaiting, livePhase, tableGroups, type ClassAction, type ClassState, type Member } from '../lib/classMode';
 import { basicPlan, type AiReply } from '../../functions/src/copilot';
 import { BUILTIN_PICTURES, pictureSrc } from '../lib/pictures';
 import { demoFace } from '../lib/demoFaces';
@@ -59,7 +59,8 @@ export default function ClassDemo() {
   const ko = lang === 'ko';
   const [role, setRole] = useState<'student' | 'teacher'>('student');
   const [state, setState] = useState<ClassState>({ ...EMPTY_CLASS, teacherUid: TEACHER });
-  const [members, setMembers] = useState<Member[]>(START);
+  const [everyone, setMembers] = useState<Member[]>(START);
+  const [waitFrom, setWaitFrom] = useState(Date.now());
   const [now, setNow] = useState(Date.now());
   const [visiting, setVisiting] = useState<string | null>(null);
   const [seats, setSeats] = useState<Record<string, number>>({});
@@ -67,6 +68,9 @@ export default function ClassDemo() {
   const [cam, setCam] = useState(true);
   const [saver, setSaver] = useState(false);
   const [decks, setDecks] = useState(DECKS);
+  // Classmates arrive one by one in the waiting room.
+  const waiting = isWaiting(state);
+  const members = waiting ? everyone.filter((_, i) => i === 0 || now - waitFrom > ((i * 5) % 14) * 700) : everyone;
   const met = useRef(new Set<string>());
   const ids = useRef(0);
 
@@ -158,7 +162,7 @@ export default function ClassDemo() {
     } else if (a.action === 'zones') {
       setSeats({});
       setState({
-        ...state, phase: 'zones', round: state.round + 1, pictures: a.pictures ?? state.pictures, tables: a.tables, cap: a.cap, locked: false,
+        ...state, phase: 'zones', waiting: false, round: state.round + 1, pictures: a.pictures ?? state.pictures, tables: a.tables, cap: a.cap, locked: false,
         custom: null, groups: [], presenters: [], notice: '', startedAt: t, endsAt: t + a.minutes * 60_000, plannedMs: a.minutes * 60_000,
       });
     } else if (a.action === 'pictures') setState({ ...state, pictures: a.pictures });
@@ -170,12 +174,12 @@ export default function ClassDemo() {
         : repairGroups(state.groups, members, met.current, newId);
       for (const g of groups) g.uids.forEach((x, i) => g.uids.slice(i + 1).forEach((y) => met.current.add(metKey(x, y))));
       setState(a.action !== 'round' ? { ...state, groups } : {
-        ...state, phase: 'pairs', round: state.round + 1, topicId: a.topicId, custom: a.custom ?? null, groups, presenters: [], notice: '',
+        ...state, phase: 'pairs', waiting: false, round: state.round + 1, topicId: a.topicId, custom: a.custom ?? null, groups, presenters: [], notice: '',
         startedAt: t, endsAt: t + a.minutes * 60_000, plannedMs: a.minutes * 60_000,
       });
-    } else if (a.action === 'lobby') setState({ ...state, phase: 'lobby', groups: [], presenters: [] });
+    } else if (a.action === 'lobby') setState({ ...state, phase: 'lobby', waiting: false, groups: [], presenters: [] });
     else if (a.action === 'extend') setState({ ...state, endsAt: Math.max(t, state.endsAt) + 60_000 });
-    else if (a.action === 'present') setState({ ...state, phase: 'present', groups: [], presenters: a.presenters });
+    else if (a.action === 'present') setState({ ...state, phase: 'present', waiting: false, groups: [], presenters: a.presenters });
     else if (a.action === 'notice') setState({ ...state, notice: a.notice });
     return true;
   }
@@ -212,7 +216,7 @@ export default function ClassDemo() {
     };
   });
   // The teacher is with the class, except while pupils talk among themselves.
-  if (!rooms.length || (role === 'teacher' && group)) {
+  if ((!rooms.length && !(waiting && role === 'student')) || (role === 'teacher' && group)) {
     media[TEACHER] = { videoEl: FACES.get(TEACHER)!, camOn: role === 'teacher' ? cam : !saver, micOn: true, speaking: phase === 'lobby', isLocal: role === 'teacher' };
   }
 
@@ -230,7 +234,11 @@ export default function ClassDemo() {
         {jump(ko ? '학생 화면' : 'Student', role === 'student', () => setRole('student'))}
         {jump(ko ? '선생님 화면' : 'Teacher', role === 'teacher', () => setRole('teacher'))}
         <span className="w-px h-5 bg-white/30 mx-2 shrink-0" />
-        {jump(ko ? '모이기' : 'Gather', phase === 'lobby', () => control({ action: 'lobby' }))}
+        {jump(ko ? '대기실' : 'Waiting room', waiting, () => {
+          setWaitFrom(Date.now());
+          setState({ ...EMPTY_CLASS, teacherUid: TEACHER });
+        })}
+        {jump(ko ? '모이기' : 'Gather', phase === 'lobby' && !waiting, () => control({ action: 'lobby' }))}
         {jump(ko ? '1:1 대화' : '1:1 talk', phase === 'pairs' && !stuckAt, () => {
           setStuckAt(0);
           void control({ action: 'round', topicId: 'food', minutes: 5 });

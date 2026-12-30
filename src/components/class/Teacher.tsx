@@ -4,7 +4,7 @@ import type { ClassViewProps, Room } from './ClassView';
 import { Character, CountryTag } from './People';
 import { PictureSetup } from './PictureTables';
 import Icon from '../Icon';
-import { TOPICS, cardNow, clock, tableGroups, type ClassAction, type ClassPhase } from '../../lib/classMode';
+import { TOPICS, cardNow, clock, isWaiting, tableGroups, type ClassAction, type ClassPhase } from '../../lib/classMode';
 import { pictureSrc } from '../../lib/pictures';
 import { useI18n } from '../../lib/i18n';
 import { findLonely } from '../../../functions/src/grouping';
@@ -109,6 +109,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
   const [minutes, setMinutes] = useState(5);
   const [notice, setNotice] = useState('');
   const [activity, setActivity] = useState<'pairs' | 'zones'>('pairs');
+  const waiting = isWaiting(state);
   const send = (a: ClassAction) => void p.onControl?.(a);
   const kr = members.filter((m) => m.country === 'KR').length;
   const online = new Set(members.map((m) => m.uid));
@@ -267,15 +268,16 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
 
       {tab === 'tabRun' && (phase === 'present' || phase === 'lobby') && (
         <div className="shrink-0 p-3 border-t border-ink/10 space-y-2">
+          {waiting && <button className={PRIMARY} disabled={busy} onClick={() => send({ action: 'lobby' })}>{t('lounge.t.open')}</button>}
           {phase === 'lobby' && activity === 'pairs' && (
             <>
-              <button className={PRIMARY} disabled={busy || members.length < 2} onClick={() => send({ action: 'round', topicId, minutes })}>
+              <button className={waiting ? PLAIN : PRIMARY} disabled={busy || members.length < 2} onClick={() => send({ action: 'round', topicId, minutes })}>
                 {state.round ? t('class.t.startNext', { n: state.round + 1 }) : t('class.t.start')}
               </button>
               {members.length < 2 && <p className="text-sm text-center">{t('class.t.need2')}</p>}
             </>
           )}
-          {phase === 'lobby' ? (
+          {waiting ? null : phase === 'lobby' ? (
             <button className={PLAIN} disabled={busy} onClick={() => send({ action: 'present', presenters: [] })}>{t('class.t.toStage')}</button>
           ) : (
             <div className="grid grid-cols-2 gap-2">

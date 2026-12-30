@@ -110,6 +110,7 @@ OpenAI 또는 Gemini 조합으로 동시 70명까지 안정. 월 비용 약 5만
 - 화면 규칙: 볼 것(발표자료·그림)이 가장 크게, 얼굴은 항상 그 오른쪽(세로 휴대폰은 아래), 버튼은 맨 아래. 배치는 `styles.css`의 `gc-split`/`gc-zone`/`gc-talk`, 발표 화면은 `Stage.tsx`, 얼굴 칸은 `People.tsx`
 - 로컬 전체 테스트: `VITE_FB_EMULATOR=1` + `firebase emulators:start` + `livekit-server --dev`
 
+- **대기실**: `class.waiting`(기본 true)이고 `phase === 'lobby'`일 때 학생은 `WaitingRoom.tsx`를 봄. 선생님의 `lobby`(수업 시작 버튼)·`round`·`zones`·`present` 중 무엇이든 실행되면 false가 되고 다시 돌아가지 않음. 대기 중 학생은 LiveKit에 접속하지 않음(출석은 RTDB). AI는 쓰지 않음
 - **막힌 짝 돕기**: `talkHelp`(학생용, 글을 받지 않음) 하나로 힌트·통역 처리. 횟수 규칙은 `functions/src/help.ts`, 기록은 RTDB `rooms/{code}/help/{방}`(서버만 쓰기, 새 활동 때 초기화). 질문 카드는 서버가 직접 계산(`functions/src/topics.ts`를 앱과 공유)
 - **20초 통역 (비용 때문에 현재 꺼 둠)**: `functions/src/help.ts`의 `VOICE_ENABLED`를 `true`로 바꾸고 다시 배포하면 버튼·스위치·서버가 함께 켜짐. `src/hooks/useTalkHelp.ts`. 각자의 브라우저가 자기 마이크만 OpenAI `gpt-realtime-translate`에 WebRTC로 보내고, 번역 글은 LiveKit 데이터로, 번역 음성은 `interpreter` 트랙으로 짝에게 전달. 진짜 키 대신 30초짜리 임시 키만 내려감. OpenAI 전용(`AI_PROVIDER=gemini`면 통역 불가), 모델 교체는 `AI_VOICE_MODEL`
 - 20초 뒤 끊는 것은 브라우저가 함. 임시 키로 연 연결은 서버가 강제로 끊지 못하므로, OpenAI 쪽 월 사용 한도를 꼭 설정할 것

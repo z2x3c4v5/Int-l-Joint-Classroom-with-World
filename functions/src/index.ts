@@ -237,6 +237,7 @@ export const moderateObject = onCall(
  */
 interface ClassState {
   phase: 'lobby' | 'pairs' | 'zones' | 'present';
+  waiting: boolean; // pupils stay in the waiting room until the first activity
   round: number;
   topicId: string;
   startedAt: number; // epoch ms, server clock
@@ -263,7 +264,7 @@ interface Picture {
 }
 
 const EMPTY_CLASS: ClassState = {
-  phase: 'lobby', round: 0, topicId: '', startedAt: 0, endsAt: 0, plannedMs: 0,
+  phase: 'lobby', waiting: true, round: 0, topicId: '', startedAt: 0, endsAt: 0, plannedMs: 0,
   groups: [], presenters: [], notice: '', teacherUid: '',
   custom: null, pictures: [], tables: 0, cap: 2, locked: false, aiHint: true, aiVoice: true,
 };
@@ -351,7 +352,7 @@ export const classControl = onCall(
         case 'hello': // teacher opened the console; claim the teacher seat
           break;
         case 'lobby':
-          next = { ...cur, phase: 'lobby', groups: [], presenters: [] };
+          next = { ...cur, phase: 'lobby', waiting: false, groups: [], presenters: [] };
           break;
         case 'round': {
           const minutes = Math.min(30, Math.max(1, Number(d.minutes) || 5));
@@ -360,7 +361,7 @@ export const classControl = onCall(
           const groups = makeGroups(members, met).map((uids) => ({ id: newGroupId(), uids }));
           if (!groups.length) throw new HttpsError('failed-precondition', 'Need at least 2 students.');
           next = {
-            ...cur, phase: 'pairs', round: cur.round + 1, topicId: d.topicId, custom, groups, presenters: [], notice: '',
+            ...cur, phase: 'pairs', waiting: false, round: cur.round + 1, topicId: d.topicId, custom, groups, presenters: [], notice: '',
             startedAt: now, endsAt: now + minutes * 60_000, plannedMs: minutes * 60_000,
           };
           break;
@@ -370,7 +371,7 @@ export const classControl = onCall(
           const pictures = d.pictures ? parsePictures(d.pictures) : cur.pictures;
           if (!pictures.length) throw new HttpsError('failed-precondition', 'Add a picture first.');
           next = {
-            ...cur, pictures, phase: 'zones', round: cur.round + 1, topicId: '', custom: null, groups: [], presenters: [], notice: '',
+            ...cur, pictures, phase: 'zones', waiting: false, round: cur.round + 1, topicId: '', custom: null, groups: [], presenters: [], notice: '',
             tables: Math.min(MAX_TABLES, Math.max(1, Math.round(Number(d.tables)) || pictures.length)),
             cap: Math.min(4, Math.max(2, Math.round(Number(d.cap)) || 2)), locked: false,
             startedAt: now, endsAt: now + minutes * 60_000, plannedMs: minutes * 60_000,
@@ -428,7 +429,7 @@ export const classControl = onCall(
         case 'present': {
           const list = Array.isArray(d.presenters) ? d.presenters : [];
           const presenters = list.filter((u): u is string => typeof u === 'string' && u.length < 129).slice(0, 4);
-          next = { ...cur, phase: 'present', groups: [], presenters };
+          next = { ...cur, phase: 'present', waiting: false, groups: [], presenters };
           break;
         }
         case 'notice':

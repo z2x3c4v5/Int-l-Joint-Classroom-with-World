@@ -11,6 +11,8 @@ export type ClassCountry = 'KR' | 'INTL';
 /** The whole lesson state: one map on the session doc, written only by the server. */
 export interface ClassState {
   phase: ClassPhase;
+  /** Before class: pupils are in the waiting room until the first activity. */
+  waiting: boolean;
   round: number;
   topicId: string;
   startedAt: number;
@@ -42,7 +44,7 @@ export interface Picture {
 }
 
 export const EMPTY_CLASS: ClassState = {
-  phase: 'lobby', round: 0, topicId: '', startedAt: 0, endsAt: 0, plannedMs: 0,
+  phase: 'lobby', waiting: true, round: 0, topicId: '', startedAt: 0, endsAt: 0, plannedMs: 0,
   groups: [], presenters: [], notice: '', teacherUid: '',
   custom: null, pictures: [], tables: 0, cap: 2, locked: false, aiHint: true, aiVoice: true,
 };
@@ -80,6 +82,9 @@ export const isTimed = (phase: ClassPhase) => phase === 'pairs' || phase === 'zo
 export function livePhase(s: ClassState, now: number): ClassPhase {
   return isTimed(s.phase) && now >= s.endsAt ? 'lobby' : s.phase;
 }
+
+/** The waiting room, before the teacher has opened the class. */
+export const isWaiting = (s: ClassState) => s.waiting && s.phase === 'lobby';
 
 export function clock(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));

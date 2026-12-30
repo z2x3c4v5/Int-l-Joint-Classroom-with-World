@@ -7,13 +7,15 @@ import { useI18n } from '../../lib/i18n';
  * dead microphones show up while waiting instead of eating talk time.
  * Everything stays in the browser; nobody else sees or hears it.
  */
-export default function DeviceCheck() {
+export default function DeviceCheck({ onGood }: { onGood?: () => void }) {
   const { t } = useI18n();
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [failed, setFailed] = useState(false);
   const [heard, setHeard] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
+  const goodRef = useRef(onGood);
+  goodRef.current = onGood;
   const aliveRef = useRef(true);
 
   useEffect(() => {
@@ -41,14 +43,18 @@ export default function DeviceCheck() {
     video.play().catch(() => {});
     const audio = new AudioContext();
     const meter = audio.createAnalyser();
-    meter.fftSize = 512;
+    // Longer than the 100 ms between looks, so a short word is never missed.
+    meter.fftSize = 8192;
     audio.createMediaStreamSource(stream).connect(meter);
     const data = new Uint8Array(meter.fftSize);
     const id = setInterval(() => {
       meter.getByteTimeDomainData(data);
       const level = Math.min(1, Math.max(...Array.from(data, (v) => Math.abs(v - 128))) / 60);
       if (barRef.current) barRef.current.style.width = `${Math.round(level * 100)}%`;
-      if (level > 0.25) setHeard(true);
+      if (level > 0.25) {
+        setHeard(true);
+        goodRef.current?.();
+      }
     }, 100);
     return () => {
       clearInterval(id);

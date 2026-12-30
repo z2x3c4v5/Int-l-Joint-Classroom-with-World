@@ -7,7 +7,7 @@ import { useLiveKitForPA } from '../hooks/useLiveKitForPA';
 import { useHelps, useInterpreter } from '../hooks/useTalkHelp';
 import { usePresentationObjects } from '../hooks/usePresentationObjects';
 import { functions } from '../lib/firebase';
-import { cardNow, livePhase, tableGroups, type ClassAction, type ClassCountry, type Picture, type TalkCard } from '../lib/classMode';
+import { cardNow, isWaiting, livePhase, tableGroups, type ClassAction, type ClassCountry, type Picture, type TalkCard } from '../lib/classMode';
 import { HINTS_PER_ROUND, STUCK_MS } from '../../functions/src/help';
 import type { AiReply } from '../../functions/src/copilot';
 import { removePresentationImage, uploadImageFile, uploadPresentationImage } from '../lib/uploadImage';
@@ -63,7 +63,8 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
   const roomId = isTeacher ? (visitOk ? visiting! : HALL) : mine?.id ?? HALL;
   const publish = isTeacher || !!mine || (phase === 'present' && !!uid && state.presenters.includes(uid));
 
-  const lk = useLiveKitForPA(sessionCode, cls.active ? roomId : null, name, {
+  // Pupils in the waiting room are not in a call: nobody is seen, no minutes are used.
+  const lk = useLiveKitForPA(sessionCode, cls.active && !(isWaiting(state) && !isTeacher) ? roomId : null, name, {
     publish,
     light: true,
     receiveVideo: !saver,

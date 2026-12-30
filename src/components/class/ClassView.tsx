@@ -5,11 +5,13 @@ import { Character, CountryTag, Crowd, PersonTile, type PersonMedia } from './Pe
 import Stage, { DeckDialog } from './Stage';
 import Icon, { type IconName } from '../Icon';
 import DeviceCheck from './DeviceCheck';
+import WaitingRoom from './WaitingRoom';
 import {
   CLASS_EMOJIS,
   clock,
   PICTURE_CARDS,
   currentCard,
+  isWaiting,
   livePhase,
   pictureCard,
   roundTopic,
@@ -104,6 +106,7 @@ export default function ClassView(p: ClassViewProps) {
   const { t } = useI18n();
   const phase = livePhase(p.state, p.now);
   const teacher = p.role === 'teacher';
+  const waiting = isWaiting(p.state);
   const myGroup = phase === 'pairs' ? p.state.groups.find((g) => g.uids.includes(p.myUid)) : undefined;
   const tables = phase === 'zones' ? tableGroups(p.state, p.seats, p.members) : [];
   const rooms: Room[] = phase === 'zones' ? tables.filter((g) => g.uids.length) : phase === 'pairs' ? p.state.groups : [];
@@ -117,7 +120,7 @@ export default function ClassView(p: ClassViewProps) {
     <div className="fixed inset-0 flex flex-col bg-board text-ink break-keep">
       <header className="flex items-center gap-2 sm:gap-3 px-3 sm:px-5 pt-[env(safe-area-inset-top)] min-h-14 short:min-h-11 shrink-0 text-white">
         <h1 className="font-extrabold truncate min-w-0 flex-1 md:flex-none md:max-w-[28vw]">{p.title}</h1>
-        <Steps phase={phase} />
+        <Steps phase={phase} waiting={waiting} />
         <div className="hidden md:block flex-1" />
         <button
           onClick={p.onSaver}
@@ -156,6 +159,8 @@ export default function ClassView(p: ClassViewProps) {
               decks={p.decks}
               onPage={p.onPage}
             />
+          ) : waiting && !teacher ? (
+            <WaitingRoom members={p.members} myUid={p.myUid} now={p.now} pages={p.decks[p.myUid] ?? []} onDeck={() => setDeckOpen(true)} />
           ) : (
             <Lobby {...p} phase={phase} />
           )}
@@ -188,15 +193,16 @@ function useDelayed(value: string | null, ms: number) {
 
 /* ─────────────  header  ───────────── */
 
-function Steps({ phase }: { phase: ClassPhase }) {
+function Steps({ phase, waiting }: { phase: ClassPhase; waiting: boolean }) {
   const { t } = useI18n();
   return (
     <ol className="flex items-center gap-1 text-sm">
+      {waiting && <li aria-current="step" className="px-3 py-1 rounded-full font-bold whitespace-nowrap bg-sun text-ink">{t('lounge.title')}</li>}
       {PHASES.map((x) => (
         <li
           key={x}
-          aria-current={x === phase ? 'step' : undefined}
-          className={`px-3 py-1 rounded-full font-bold whitespace-nowrap ${x === phase ? 'bg-sun text-ink' : 'text-white/75 hidden lg:block'}`}
+          aria-current={x === phase && !waiting ? 'step' : undefined}
+          className={`px-3 py-1 rounded-full font-bold whitespace-nowrap ${x === phase && !waiting ? 'bg-sun text-ink' : 'text-white/75 hidden lg:block'}`}
         >
           {t(`class.phase.${x}` as StringKey)}
         </li>
@@ -220,6 +226,7 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
   const { state, members, phase } = p;
   const student = p.role === 'student';
   const teacherMedia = state.teacherUid ? p.media[state.teacherUid] : undefined;
+  const waiting = isWaiting(state);
   const late = phase === 'pairs';
   const roundJustEnded = (state.phase === 'pairs' || state.phase === 'zones') && phase === 'lobby';
 
@@ -227,13 +234,13 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
     <div className="relative flex-1 min-h-0 flex flex-col px-2 sm:px-4 gap-2">
       {roundJustEnded && <Confetti key={state.round} />}
       <div className={`flex-1 min-h-0 grid gap-2 sm:gap-3 ${teacherMedia ? `wide:grid-cols-[3fr_2fr] wide:grid-rows-1 ${student ? 'grid-rows-[1fr_auto]' : 'sm:grid-cols-[1fr_1fr] max-sm:grid-rows-[1fr_auto]'}` : ''}`}>
-        {teacherMedia && <PersonTile name={t('class.teacher')} media={teacherMedia} />}
+        {teacherMedia && <PersonTile name={t('class.teacher')} media={teacherMedia} className={waiting ? 'max-sm:portrait:hidden' : ''} />}
         <div className="min-h-0 min-w-0 overflow-y-auto rounded-2xl bg-white p-4 sm:p-6 tight:py-3 flex flex-col justify-center gap-4 tight:gap-2">
           <div>
             <p className="text-2xl sm:text-3xl xl:text-4xl tight:text-xl font-extrabold text-balance">
-              {late ? t('class.lateTitle') : roundJustEnded ? t('class.roundDone', { n: state.round }) : t('class.lobbyTitle')}
+              {waiting ? t('lounge.t.title', { n: members.length }) : late ? t('class.lateTitle') : roundJustEnded ? t('class.roundDone', { n: state.round }) : t('class.lobbyTitle')}
             </p>
-            <p className="mt-1 text-ink/80 sm:text-lg tight:text-sm text-balance">{late ? t('class.lateSub') : t(student ? 'class.lobbySub' : 'class.t.lobbySub')}</p>
+            <p className="mt-1 text-ink/80 sm:text-lg tight:text-sm text-balance">{waiting ? t('lounge.t.sub') : late ? t('class.lateSub') : t(student ? 'class.lobbySub' : 'class.t.lobbySub')}</p>
           </div>
           {student && !late && <DeviceCheck />}
           {!student && <InviteCard code={p.code} />}
@@ -504,7 +511,7 @@ function Toolbar(p: ClassViewProps & { phase: ClassPhase; inTalk: boolean; onDec
             onClick={() => p.onHand(!me?.hand)}
           />
         )}
-        {student && !p.inTalk && p.phase !== 'zones' && <Tool icon="picture" label={t('deck.button')} onClick={p.onDeck} />}
+        {student && !p.inTalk && p.phase !== 'zones' && !isWaiting(p.state) && <Tool icon="picture" label={t('deck.button')} onClick={p.onDeck} />}
         {student && !p.inTalk && !onStage && (
           <div className="flex bg-white rounded-full px-1.5 h-13 tight:h-11 items-center max-sm:order-first max-sm:mx-[10vw] short:order-none short:mx-0">
             {CLASS_EMOJIS.map((e) => (
