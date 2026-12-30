@@ -10,10 +10,10 @@ import { usePresentationObjects } from '../hooks/usePresentationObjects';
 import { functions } from '../lib/firebase';
 import { cardNow, isWaiting, livePhase, tableGroups, type ClassAction, type ClassCountry, type Picture, type TalkCard } from '../lib/classMode';
 import { HINTS_PER_ROUND, STUCK_MS } from '../../functions/src/help';
-import { liveStep, turnOf, type AskCard, type ReportRow } from '../../functions/src/show';
+import { liveStep, startPage, turnOf, type AskCard, type ReportRow } from '../../functions/src/show';
 import type { AiReply } from '../../functions/src/copilot';
 import { removePresentationImage, uploadImageFile, uploadPresentationImage } from '../lib/uploadImage';
-import { decksFrom, filesToPages, MAX_PAGES, type DeckStep } from '../lib/deck';
+import { visiblePages, decksFrom, filesToPages, MAX_PAGES, type DeckStep } from '../lib/deck';
 import { useI18n } from '../lib/i18n';
 
 const HALL = 'stage-main';
@@ -81,14 +81,17 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
   const rec = mine && show.talks[mine.id];
   const step = rec ? liveStep(rec, now).step : -1;
   const turn = rec && turnOf(rec, step);
-  const myTalkStarts = turn?.kind === 'talk' && turn.n === 0 && turn.presenter === uid;
+  const myTalk = turn?.kind === 'talk' && turn.presenter === uid;
 
   // Every presentation starts on its first slide.
   const presenting = phase === 'present' && !!uid && state.presenters.includes(uid);
   useEffect(() => {
-    if (presenting || myTalkStarts) cls.setPage(0);
+    if (presenting) cls.setPage(0);
+    if (!rec || !myTalk) return;
+    const page = startPage(rec, step, (u) => visiblePages(decks[u]).length > 0, (u) => cls.members.find((m) => m.uid === u)?.page ?? 0);
+    if (page !== null) cls.setPage(page);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [presenting, myTalkStarts]);
+  }, [presenting, myTalk, step]);
 
   // A raised hand belongs to the moment it was raised in.
   useEffect(() => {

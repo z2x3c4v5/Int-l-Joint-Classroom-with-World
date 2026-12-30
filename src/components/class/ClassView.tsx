@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { InviteCard, RoomGrid, TeacherRail } from './Teacher';
 import PictureTables from './PictureTables';
-import { Character, CountryTag, Crowd, PersonTile, type PersonMedia } from './People';
+import { CountryTag, Crowd, Face, PersonTile, type PersonMedia } from './People';
 import Stage, { DeckDialog } from './Stage';
 import Icon, { type IconName } from '../Icon';
 import DeviceCheck from './DeviceCheck';
@@ -48,7 +48,7 @@ export interface ClassViewProps {
   onSeat: (table: number | null) => Promise<StringKey | null>;
   now: number;
   online: boolean;
-  /** Live camera/mic per person. Missing = show their character instead. */
+  /** Live camera/mic per person. Missing = show their initial instead. */
   media: Record<string, PersonMedia>;
   share: { name: string; videoEl: HTMLVideoElement } | null;
   /** Slides per student. */
@@ -105,7 +105,7 @@ const INTRO_MS = 4000;
 const AFTER_VOICE_MS = 8000;
 const HELP_BUTTON = 'min-h-12 tight:min-h-11 px-2 rounded-xl font-bold bg-board text-white hover:bg-board-deep disabled:bg-ink/10 disabled:text-ink/50 flex items-center justify-center gap-1.5 whitespace-nowrap text-sm sm:text-base';
 const PHASES: ClassPhase[] = ['lobby', 'pairs', 'zones', 'show', 'present'];
-/** Time to watch my character walk to the table before the picture opens. */
+/** Time to watch myself move to the table before the picture opens. */
 const WALK_MS = 900;
 
 /**
@@ -426,8 +426,8 @@ function TalkRoom(p: ClassViewProps & { room: Room; zone: boolean }) {
               const m = member(u);
               return (
                 <div key={u} className={`gc-stamp ${k % 2 ? 'gc-from-right' : 'gc-from-left'}`}>
-                  <div className={`w-40 sm:w-60 aspect-square flex items-end justify-center overflow-hidden ${m?.country === 'KR' ? 'bg-[#a8d0ff]' : 'bg-[#ffc4b3]'}`}>
-                    {m && <Character look={m.look} height="82%" bob />}
+                  <div className={`w-40 sm:w-60 aspect-square flex items-center justify-center overflow-hidden ${m?.country === 'KR' ? 'bg-[#a8d0ff]' : 'bg-[#ffc4b3]'}`}>
+                    {m && <Face m={m} size={96} />}
                   </div>
                   <p className="mt-2 text-ink text-2xl sm:text-3xl font-extrabold truncate max-w-40 sm:max-w-60">{nameOf(u)}</p>
                   {m && <CountryTag m={m} />}

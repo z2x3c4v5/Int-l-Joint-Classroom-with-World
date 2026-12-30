@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addMinute, chooseAsk, collect, eachMs, giveStickers, lastStep, liveStep, nextStep, parseAsks, parseDeck, parseReviews, reviewInput, turnOf, type ShowRecord } from './show';
+import { makeTeams } from './grouping';
+import { addMinute, chooseAsk, deckOwner, joinShow, newShow, startPage, collect, eachMs, giveStickers, lastStep, liveStep, nextStep, parseAsks, parseDeck, parseReviews, reviewInput, turnOf, type ShowRecord } from './show';
 
 const rec = (order: string[]): ShowRecord => ({
   order, people: Object.fromEntries(order.map((u, i) => [u, { name: `Name${u}`, country: i ? 'INTL' : 'KR' }])), each: 100_000, step: 0, from: 0,
@@ -67,4 +68,49 @@ test('the report counts, and the AI sees no names', () => {
   assert.deepEqual([b.own, b.said, b.stickers.fun, b.checks.voice], [1, 42, 1, 3]);
   assert.ok(!/Namea|Nameb|"uid"/.test(reviewInput(rows)));
   assert.deepEqual(parseReviews('{"reviews":[{"n":1,"text":"Good!"},{"n":7,"text":"x"}]}', rows), { b: 'Good!' });
+});
+
+const four = () => newShow(['k1', 'k2', 'i1', 'i2'], {}, 12 * 60_000, 0);
+
+test('two against two: everyone speaks once and asks once', () => {
+  const r = four();
+  assert.equal(lastStep(r), 8);
+  assert.equal(r.each, 330_000);
+  const turns = Array.from({ length: 8 }, (_, i) => turnOf(r, i)).filter((t) => t.kind !== 'stickers');
+  assert.deepEqual(turns.filter((t) => t.kind === 'talk').map((t) => t.kind === 'talk' && t.presenter), ['k1', 'k2', 'i1', 'i2']);
+  assert.deepEqual(turns.filter((t) => t.kind === 'ask').map((t) => t.kind === 'ask' && t.asker).sort(), ['i1', 'i2', 'k1', 'k2']);
+});
+
+test('a team shares slides: the second speaker goes on where the first stopped', () => {
+  const r = four();
+  const t = turnOf(r, 2);
+  const one = (u: string) => u === 'k1';
+  assert.ok(t.kind === 'talk' && deckOwner(t, one) === 'k1' && deckOwner(t, () => true) === 'k2');
+  assert.equal(startPage(r, 2, one, () => 3), 3);
+  assert.equal(startPage(r, 2, () => true, () => 3), 0);
+  assert.equal(startPage(r, 0, one, () => 3), 0);
+  assert.equal(startPage(rec(['a', 'b']), 2, () => true, () => 3), null);
+});
+
+test('stickers go to the other team, together', () => {
+  assert.equal(giveStickers(four(), 'k1', 'k2', ['fun']), null);
+  const s = giveStickers(four(), 'k1', 'i2', ['fun'])!.stickers!;
+  assert.deepEqual([s.i1.k1, s.i2.k1], [['fun'], ['fun']]);
+});
+
+test('a latecomer joins the smaller team', () => {
+  const r = joinShow(joinShow(four(), ['x'], {}), ['y'], {});
+  assert.deepEqual(r.teams, [['k1', 'k2', 'x'], ['i1', 'i2', 'y']]);
+  assert.equal(r.order.length, 6);
+});
+
+test('teams are two pupils of one country against two of the other; nobody is left out', () => {
+  const kr = (u: string) => u.startsWith('k');
+  for (let n = 2; n <= 9; n++) for (let m = 1; m <= 9; m++) {
+    const all = [...Array.from({ length: n }, (_, i) => `k${i}`), ...Array.from({ length: m }, (_, i) => `i${i}`)];
+    const groups = makeTeams(all.map((uid) => ({ uid, country: kr(uid) ? 'KR' : 'INTL' })), new Set());
+    assert.deepEqual(groups.flat().sort(), [...all].sort());
+    assert.ok(groups.every((g) => g.length >= 2 && g.length <= 4));
+    if (n === m) for (const g of groups.filter((x) => x.length === 4)) assert.ok(kr(g[0]) === kr(g[1]) && kr(g[2]) === kr(g[3]) && kr(g[0]) !== kr(g[2]));
+  }
 });

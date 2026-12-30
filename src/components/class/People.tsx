@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { getSprite, SPRITE_H, SPRITE_W, type Look } from '../../game/sprites';
 import type { Member } from '../../lib/classMode';
 import { useI18n, type StringKey } from '../../lib/i18n';
 import Icon from '../Icon';
@@ -15,29 +14,16 @@ export interface PersonMedia {
   isLocal?: boolean;
 }
 
-export function Character({ look, height, bob }: { look: Look; height: number | string; bob?: boolean }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const key = JSON.stringify(look);
-  useEffect(() => {
-    const ctx = ref.current!.getContext('2d')!;
-    ctx.clearRect(0, 0, SPRITE_W, SPRITE_H);
-    ctx.drawImage(getSprite(look, 'down', 0), 0, 0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+/** A pupil without a camera picture: the first letter of the name, nothing to dress up or play with. */
+export function Face({ m, size }: { m: Pick<Member, 'name' | 'country'>; size: number }) {
   return (
-    <canvas
-      ref={ref}
-      width={SPRITE_W}
-      height={SPRITE_H}
+    <span
       aria-hidden
-      className={bob ? 'gc-bob' : ''}
-      style={{
-        height,
-        aspectRatio: `${SPRITE_W} / ${SPRITE_H}`,
-        imageRendering: 'pixelated',
-        animationDelay: `-${look.hairColor * 0.3 + look.shirt * 0.17}s`,
-      }}
-    />
+      style={{ width: size, height: size, fontSize: size * 0.45 }}
+      className={`shrink-0 rounded-full grid place-items-center font-extrabold leading-none text-white border-2 border-white ${m.country === 'KR' ? 'bg-kr' : 'bg-intl'}`}
+    >
+      {[...m.name][0]?.toUpperCase()}
+    </span>
   );
 }
 
@@ -79,7 +65,7 @@ export function Video({ el, mirror, fit = 'cover' }: { el: HTMLElement; mirror?:
   return <div ref={ref} className="absolute inset-0" />;
 }
 
-/** One person on camera; falls back to their character when there is no picture. */
+/** One person on camera; falls back to their initial when there is no picture. */
 export function PersonTile({
   member, name, media, isMe, className = '',
 }: {
@@ -101,8 +87,8 @@ export function PersonTile({
       {showVideo ? (
         <Video el={media.videoEl!} mirror={media.isLocal} />
       ) : (
-        <div className="absolute inset-0 flex items-end justify-center">
-          {member ? <Character look={member.look} height="72%" /> : <span className="m-auto text-white/70"><Icon name="camOff" size={36} /></span>}
+        <div className="absolute inset-0 grid place-items-center">
+          {member ? <Face m={member} size={64} /> : <span className="text-white/70"><Icon name="camOff" size={36} /></span>}
         </div>
       )}
       <div className="absolute left-1.5 bottom-1.5 right-1.5 flex items-center gap-1 min-w-0">
@@ -131,7 +117,7 @@ export function Crowd({ members, myUid, now, line }: { members: Member[]; myUid:
         {members.map((m) => (
           <li key={m.uid} className="relative shrink-0 w-16 flex flex-col items-center">
             <Emote m={m} now={now} />
-            <Character look={m.look} height={line ? 40 : 56} bob />
+            <Face m={m} size={line ? 32 : 44} />
             <span className={`max-w-full truncate rounded-full px-2 text-xs leading-5 font-bold ${m.uid === myUid ? 'bg-sun text-ink' : m.country === 'KR' ? 'bg-white text-kr' : 'bg-white text-intl'}`}>
               {m.name}
             </span>

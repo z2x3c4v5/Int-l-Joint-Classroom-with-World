@@ -54,7 +54,9 @@ html, body { font-family: Pretendard, "Noto Sans KR", system-ui, sans-serif; }
   .gc-cams { align-content: start; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
+  .gc-cams-many { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gc-zone { grid-template: "main letter cams" minmax(0, 1fr) / minmax(0, 1.1fr) minmax(0, 1fr) 8.5rem; }
+  .gc-zone:has(.gc-cams-many) { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 11.5rem; }
 }
 
 /* The question arrives as a letter in an air mail envelope. */
@@ -82,14 +84,12 @@ html, body { font-family: Pretendard, "Noto Sans KR", system-ui, sans-serif; }
 @keyframes gc-from-left { from { transform: translateX(-60vw); } }
 .gc-from-right { animation: gc-from-right 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.1) backwards; }
 @keyframes gc-from-right { from { transform: translateX(60vw); } }
-.gc-bob { animation: gc-bob 2.4s ease-in-out infinite; }
-@keyframes gc-bob { 50% { transform: translateY(-3px); } }
 .gc-float { animation: gc-float 4s ease-out forwards; }
 @keyframes gc-float { 0% { transform: scale(0.4); opacity: 0; } 8% { transform: scale(1.15); opacity: 1; } 75% { transform: translateY(-10px); opacity: 1; } 100% { transform: translateY(-26px); opacity: 0; } }
 .gc-paper { position: absolute; top: -16px; width: 9px; height: 14px; animation: gc-paper 2.8s ease-in forwards; }
 @keyframes gc-paper { to { transform: translate(var(--dx), 70vh) rotate(var(--r)); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .gc-rise, .gc-slide, .gc-open, .gc-from-left, .gc-from-right, .gc-bob { animation: none; }
+  .gc-rise, .gc-slide, .gc-open, .gc-from-left, .gc-from-right { animation: none; }
   .gc-float { animation: none; }
   .gc-paper { display: none; }
 }

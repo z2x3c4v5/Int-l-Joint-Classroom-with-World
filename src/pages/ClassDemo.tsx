@@ -8,10 +8,10 @@ import { demoFace } from '../lib/demoFaces';
 import { filesToPages, MAX_PAGES, type DeckPage } from '../lib/deck';
 import { cardNow } from '../lib/classMode';
 import { BASIC_LINES, NO_HELP, takeHint, takeVoice, type HintLine, type RoomHelp } from '../../functions/src/help';
-import { addMinute, basicReview, chooseAsk, collect, eachMs, giveStickers, liveStep, nextStep, turnOf, type AskCard, type Checks, type ShowRecord } from '../../functions/src/show';
+import { addMinute, basicReview, chooseAsk, collect, giveStickers, liveStep, newShow, nextStep, startPage, turnOf, type AskCard, type Checks, type ShowRecord } from '../../functions/src/show';
 import type { ApprovedAsks, ShowMove } from '../hooks/useShow';
 import { deckKey, visiblePages } from '../lib/deck';
-import { makeGroups, metKey, repairGroups } from '../../functions/src/grouping';
+import { makeGroups, makeTeams, metKey, repairGroups } from '../../functions/src/grouping';
 import { useI18n } from '../lib/i18n';
 
 /**
@@ -68,8 +68,7 @@ const ASKS: Record<string, { about: string; asks: AskCard[] }> = {
   ] },
 };
 
-const FACES = new Map(START.map((m, i) => [m.uid, demoFace(m.look, i)]));
-FACES.set(TEACHER, demoFace(START[1].look, 2, true));
+const FACES = new Map([...START.map((m) => m.uid), TEACHER].map((u, i) => [u, demoFace(i)]));
 
 export default function ClassDemo() {
   const { lang } = useI18n();
@@ -167,13 +166,15 @@ export default function ClassDemo() {
   useEffect(() => {
     if (!myRec || !at || !myShow) return;
     const turn = turnOf(myRec, at.step);
-    if (turn.kind === 'talk' && turn.n === 0) setMembers((l) => l.map((m) => (m.uid === turn.presenter ? { ...m, page: 0 } : m)));
+    const start = startPage(myRec, at.step, (u) => visiblePages(decks[u]).length > 0, (u) => members.find((m) => m.uid === u)?.page ?? 0);
+    if (turn.kind === 'talk' && start !== null) setMembers((l) => l.map((m) => (m.uid === turn.presenter ? { ...m, page: start } : m)));
     const later = (ms: number, f: (r: ShowRecord) => ShowRecord | null) => setTimeout(() => patchRec(myShow.id, f), ms);
     const ids: ReturnType<typeof setTimeout>[] = [];
     if (turn.kind === 'stickers') for (const u of myRec.order) { if (u !== ME) ids.push(later(2500, (r) => giveStickers(r, u, ME, ['clear', 'fun']))); }
     else if (turn.kind === 'ask' && turn.asker !== ME) ids.push(later(2500, (r) => chooseAsk(r, turn.asker, at.step, 'read', turn.n, Date.now())));
+    if (turn.kind === 'ask' && turn.asker !== ME && !turn.team.includes(ME)) ids.push(later(9000, (r) => nextStep(r, at.step, Date.now())));
     else if (turn.kind === 'talk' && turn.presenter !== ME) {
-      ids.push(setTimeout(() => setMembers((l) => l.map((m) => (m.uid === turn.presenter ? { ...m, page: turn.n + 1 } : m))), 5000));
+      ids.push(setTimeout(() => setMembers((l) => l.map((m) => (m.uid === turn.presenter ? { ...m, page: (m.page ?? 0) + 1 } : m))), 5000));
       ids.push(later(10_000, (r) => nextStep(r, at.step, Date.now())));
     }
     return () => ids.forEach(clearTimeout);
@@ -207,17 +208,21 @@ export default function ClassDemo() {
       setSeats(Object.fromEntries(list.flatMap((g) => g.uids.map((u) => [u, Number(g.id)]))));
       setState({ ...state, tables: Math.max(state.tables, ...list.map((g) => Number(g.id) + 1)) });
     } else if (a.action === 'show') {
-      const groups = makeGroups(everyone, met.current).map((uids) => ({ id: newId(), uids }));
+      let list = (a.team ? makeTeams : makeGroups)(everyone, met.current);
+      // 14 pupils leave one pair over; that should not be me.
+      while (a.team && list.find((g) => g.includes(ME))!.length < 4) list = makeTeams(everyone, met.current);
+      const groups = list.map((uids) => ({ id: newId(), uids }));
       // Mary has slides, so she is my partner here; I go first.
       const mine = groups.find((g) => g.uids.includes(ME))!;
-      const other = mine.uids.find((u) => u !== ME)!;
+      const foreign = (u: string) => everyone.find((x) => x.uid === u)?.country === 'INTL';
+      const other = mine.uids.find(foreign)!;
       if (!mine.uids.includes(MARY)) for (const g of groups) g.uids = g.uids.map((u) => (u === MARY ? other : u === other ? MARY : u));
-      mine.uids.sort((x) => (x === ME ? -1 : 1));
+      const rank = (u: string) => (u === ME ? 0 : u === MARY ? 2 : foreign(u) ? 3 : 1);
+      mine.uids.sort((x, y) => rank(x) - rank(y));
       const endsAt = t + a.minutes * 60_000;
-      setTalks((all) => ({ ...all, ...Object.fromEntries(groups.map((g) => [g.id, {
-        order: g.uids, step: 0, from: t, each: eachMs(a.minutes * 60_000, g.uids.length),
-        people: Object.fromEntries(g.uids.map((u) => { const m = everyone.find((x) => x.uid === u)!; return [u, { name: m.name, country: m.country }]; })),
-      }])) }));
+      setTalks((all) => ({ ...all, ...Object.fromEntries(groups.map((g) => [g.id, newShow(
+        g.uids, Object.fromEntries(g.uids.map((u) => { const m = everyone.find((x) => x.uid === u)!; return [u, { name: m.name, country: m.country }]; })), a.minutes * 60_000, t,
+      )])) }));
       setState({ ...state, phase: 'show', waiting: false, round: state.round + 1, topicId: '', custom: null, groups, presenters: [], notice: '', startedAt: t, endsAt, plannedMs: a.minutes * 60_000 });
     } else if (a.action === 'cards') {
       setAsks((all) => ({ ...all, [a.uid]: { cards: a.cards, key: a.key } }));
@@ -318,7 +323,8 @@ export default function ClassDemo() {
           setStuckAt(Date.now());
           void control({ action: 'round', topicId: 'food', minutes: 5 }).then(() => setState((s) => ({ ...s, aiHint: true })));
         })}
-        {jump(ko ? '짝 발표' : 'Pair talks', phase === 'show', () => void control({ action: 'show', minutes: 12 }))}
+        {jump(ko ? '1:1 발표' : '1:1 talks', phase === 'show' && !myRec?.teams, () => void control({ action: 'show', minutes: 12 }))}
+        {jump(ko ? '2:2 발표' : '2:2 talks', !!myRec?.teams, () => void control({ action: 'show', minutes: 12, team: true }))}
         {jump(ko ? '그림 테이블' : 'Picture tables', phase === 'zones', () => void control({ action: 'zones', minutes: 5, tables: 8, cap: 2, pictures: state.pictures.length ? state.pictures : BUILTIN_PICTURES }))}
         {jump(ko ? '친구 발표 보기' : "Friend's talk", phase === 'present' && !state.presenters.includes(ME), () => void control({ action: 'present', presenters: [MARY] }))}
         {jump(ko ? '내가 발표하기' : 'My talk', phase === 'present' && state.presenters.includes(ME), () => {

@@ -111,9 +111,11 @@ OpenAI 또는 Gemini 조합으로 동시 70명까지 안정. 월 비용 약 5만
 - 로컬 전체 테스트: `VITE_FB_EMULATOR=1` + `firebase emulators:start` + `livekit-server --dev`
 
 - **대기실**: `class.waiting`(기본 true)이고 `phase === 'lobby'`일 때 학생은 `WaitingRoom.tsx`를 봄. 선생님의 `lobby`(수업 시작 버튼)·`round`·`zones`·`present` 중 무엇이든 실행되면 false가 되고 다시 돌아가지 않음. 대기 중 학생은 LiveKit에 접속하지 않음(출석은 RTDB). AI는 쓰지 않음
+- **캐릭터 없음**: 수업 진행 모드에서는 픽셀 캐릭터를 쓰지 않음. 카메라가 없으면 이름 첫 글자(`Face`)만 보임. 캐릭터와 꾸미기는 자유(ZEP식) 모드에만 남아 있음
 - **짝 발표** (`phase: 'show'`): 규칙은 모두 `functions/src/show.ts`(시험 `show.test.ts`)이고 서버·앱·체험판이 함께 씀. 화면은 `ShowRoom.tsx`(학생)·`ShowTeacher.tsx`(선생님 "발표" 탭)·`useShow.ts`
   - 한 사람마다 발표 35% → 질문 15% → 발표 35% → 질문 15%, 마지막 1분은 스티커. 단계는 시계로 저절로 넘어가고, 학생이 버튼을 누르면 빨리 넘어감(`showTalk`: `next`/`ask`/`stickers`, 자유 글 없음)
   - RTDB `rooms/{code}/`: `talks/{방}`(진행 상태와 기록), `cards/{uid}`(승인한 질문만), `notes/{uid}`(자료 요약·선생님 체크, 학생은 못 읽음), `reports/{uid}`(보낸 총평, 본인만 읽음), `said/{uid}`(말한 시간 초, 본인만 쓰기). 서버 시작마다 지우지 않고 쌓이므로 학기 말에 수업 데이터를 지울 것
+  - **2:2**: `classControl`의 `show`에 `team: true`. `makeTeams`(grouping.ts)가 1:1 짝 두 쌍을 합쳐 같은 나라끼리 한 팀으로 묶음(uids 앞 둘·뒤 둘). 팀원이 번갈아 발표하고 질문하며, 한 명만 자료를 올려도 팀이 같이 씀(`deckOwner`, `startPage`). 4로 나누어떨어지지 않으면 남은 학생은 1:1이나 셋이서 함
   - `said`는 학생 브라우저가 세는 참고용 숫자라 성적 근거로 쓰지 말 것
   - AI 호출은 선생님이 누를 때만: `teacherAi`의 `kind: 'deck'`(승인된 자료 그림), `'reviews'`(번호와 횟수만). `'report'`는 AI 없이 기록만 돌려줌. 이름·uid·목소리는 보내지 않음. 선생님은 자료에 이름·얼굴이 없다고 체크해야 분석할 수 있음
 - **막힌 짝 돕기** (초등학생이라 기본값 꺼짐, 선생님이 켬): `talkHelp`(학생용, 글을 받지 않음) 하나로 힌트·통역 처리. 횟수 규칙은 `functions/src/help.ts`, 기록은 RTDB `rooms/{code}/help/{방}`(서버만 쓰기, 새 활동 때 초기화). 질문 카드는 서버가 직접 계산(`functions/src/topics.ts`를 앱과 공유)

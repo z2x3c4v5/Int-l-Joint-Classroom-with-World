@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Character, Emote } from './People';
+import { Emote, Face } from './People';
 import DeviceCheck from './DeviceCheck';
 import Icon, { type IconName } from '../Icon';
 import type { ClassCountry, Member } from '../../lib/classMode';
@@ -111,7 +111,7 @@ function School({ country, members, myUid, now }: { country: ClassCountry; membe
         {here.map((m) => (
           <li key={m.uid} className="gc-rise relative shrink-0 w-15 flex flex-col items-center">
             <Emote m={m} now={now} />
-            <Character look={m.look} height={56} bob />
+            <Face m={m} size={44} />
             <span className={`max-w-full truncate rounded-full px-2 text-xs leading-5 font-bold ${m.uid === myUid ? 'bg-sun' : 'bg-white'}`}>{m.name}</span>
           </li>
         ))}

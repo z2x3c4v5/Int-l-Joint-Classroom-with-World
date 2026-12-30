@@ -8,11 +8,11 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getDatabase } from 'firebase-admin/database';
 import { AccessToken } from 'livekit-server-sdk';
 import { ImageAnnotatorClient } from '@google-cloud/vision';
-import { makeGroups, metKey, repairGroups, type Group, type GroupMember } from './grouping';
+import { makeGroups, makeTeams, metKey, repairGroups, type Group, type GroupMember } from './grouping';
 import { aiChat, OPENAI_API_KEY, voiceSecret } from './ai';
 import { BASIC_LINES, HINT_PROMPT, parseHint, takeHint, takeVoice, targetFor, type HintLine, type Refusal, type RoomHelp, VOICE_ENABLED } from './help';
 import { cardNow } from './topics';
-import { addMinute, basicReview, chooseAsk, CHECKS, collect, DECK_PROMPT, eachMs, giveStickers, nextStep, parseAsks, parseDeck, parseReviews, REVIEW_PROMPT, reviewInput, type Checks, type ReportRow, type ShowRecord } from './show';
+import { addMinute, basicReview, chooseAsk, CHECKS, collect, DECK_PROMPT, giveStickers, joinShow, newShow, nextStep, parseAsks, parseDeck, parseReviews, REVIEW_PROMPT, reviewInput, type Checks, type ReportRow, type ShowRecord } from './show';
 import { COPILOT_PROMPT, parseCards, parseCustom, parseJson, parseReply, type Card, type CustomTopic } from './copilot';
 import { countryOf } from './country';
 
@@ -315,6 +315,7 @@ export const classControl = onCall(
       locked?: boolean;
       aiHint?: boolean;
       aiVoice?: boolean;
+      team?: boolean;
       uid?: string;
       cards?: unknown;
       about?: string;
@@ -378,7 +379,7 @@ export const classControl = onCall(
         }
         case 'show': {
           const minutes = Math.min(30, Math.max(6, Number(d.minutes) || 12));
-          const groups = makeGroups(members, met).map((uids) => ({ id: newGroupId(), uids }));
+          const groups = (d.team === true ? makeTeams : makeGroups)(members, met).map((uids) => ({ id: newGroupId(), uids }));
           if (!groups.length) throw new HttpsError('failed-precondition', 'Need at least 2 students.');
           next = {
             ...cur, phase: 'show', waiting: false, round: cur.round + 1, topicId: '', custom: null, groups, presenters: [], notice: '',
@@ -513,10 +514,7 @@ async function syncShow(code: string, cls: ClassState | null, extended: boolean,
       const old = (await ref.get()).val() as ShowRecord | null;
       if (!old) {
         const now = Date.now();
-        await ref.set({
-          order: g.uids, people: Object.fromEntries(g.uids.map((u) => [u, person(u)])),
-          each: eachMs(cls.endsAt - now, g.uids.length), step: 0, from: now,
-        } satisfies ShowRecord);
+        await ref.set(newShow(g.uids, Object.fromEntries(g.uids.map((u) => [u, person(u)])), cls.endsAt - now, now));
         return;
       }
       const joined = g.uids.filter((u) => !old.order.includes(u));
@@ -524,7 +522,7 @@ async function syncShow(code: string, cls: ClassState | null, extended: boolean,
       await ref.transaction((cur: ShowRecord | null) => {
         if (!cur) return cur;
         if (extended) return addMinute(cur, Date.now());
-        return { ...cur, order: [...cur.order, ...joined], people: { ...cur.people, ...Object.fromEntries(joined.map((u) => [u, person(u)])) } };
+        return joinShow(cur, joined, Object.fromEntries(joined.map((u) => [u, person(u)])));
       });
     }),
   );

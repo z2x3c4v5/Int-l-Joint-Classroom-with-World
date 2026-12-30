@@ -3,12 +3,12 @@ import { clock, tablesFor, type ClassAction, type ClassState, type Member, type 
 import { BUILTIN_PICTURES, pictureSrc } from '../../lib/pictures';
 import { useI18n, type StringKey } from '../../lib/i18n';
 import Icon from '../Icon';
-import { Character, Emote } from './People';
+import { Emote, Face } from './People';
 
 type Spot = { x: number; y: number };
 
 /**
- * Makes a character walk from wherever it stood last to wherever it is drawn
+ * Makes a name badge glide from wherever it stood last to wherever it is drawn
  * now. Positions are relative to the floor, so scrolling is not "walking".
  */
 function Walker({ uid, floor, spots, children }: { uid: string; floor: RefObject<HTMLDivElement | null>; spots: Map<string, Spot>; children: ReactNode }) {
@@ -73,7 +73,7 @@ export default function PictureTables({
     <Walker key={m.uid} uid={m.uid} floor={floor} spots={spots}>
       <div className="flex flex-col items-center w-14">
         <Emote m={m} now={now} />
-        <Character look={m.look} height={48} bob />
+        <Face m={m} size={36} />
         <span className={`max-w-full truncate rounded-full px-2 text-xs leading-5 font-bold ${m.uid === myUid ? 'bg-sun text-ink' : m.country === 'KR' ? 'bg-white text-kr' : 'bg-white text-intl'}`}>
           {m.name}
         </span>

@@ -1,8 +1,8 @@
 import { parseJson } from './copilot';
 
 /**
- * Pair presentations: each pupil presents their slides to the partner and is
- * stopped twice for a question. Pure rules, shared by the server, the app and
+ * Pair presentations: each pupil (or, two against two, each team) presents
+ * slides to the other side and is stopped twice for a question. Pure rules, shared by the server, the app and
  * the demo. Pupils never talk to the AI: it reads slides the teacher has
  * checked, and pupils only ever see questions the teacher has approved.
  */
@@ -17,10 +17,12 @@ export interface AskCard {
 }
 
 export interface ShowRecord {
-  /** Who presents, in this order. */
+  /** Everyone in the room; alone, they present in this order. */
   order: string[];
+  /** Two against two: the teams, in the order they present. */
+  teams?: string[][];
   people: Record<string, { name: string; country: 'KR' | 'INTL' }>;
-  /** Time for one presenter, questions included. */
+  /** Time for one presenter or team, questions included. */
   each: number;
   step: number;
   from: number;
@@ -37,8 +39,22 @@ export const STICKER_MS = 60_000;
 export const STICKERS = ['clear', 'fun', 'new'] as const;
 export const CHECKS = ['voice', 'content', 'attitude'] as const;
 
-export const lastStep = (r: ShowRecord) => r.order.length * PARTS.length;
+export const teamsOf = (r: ShowRecord): string[][] => r.teams ?? r.order.map((u) => [u]);
+export const lastStep = (r: ShowRecord) => teamsOf(r).length * PARTS.length;
 export const eachMs = (total: number, presenters: number) => Math.max(60_000, Math.floor((total - STICKER_MS) / Math.max(1, presenters)));
+
+/** A room of four starts as two teams (see makeTeams). */
+export function newShow(uids: string[], people: ShowRecord['people'], total: number, now: number): ShowRecord {
+  const teams = uids.length === 4 ? [uids.slice(0, 2), uids.slice(2)] : undefined;
+  return { order: uids, ...(teams && { teams }), people, each: eachMs(total, teams?.length ?? uids.length), step: 0, from: now };
+}
+
+/** Latecomers present after the others, or join the smaller team. */
+export function joinShow(r: ShowRecord, uids: string[], people: ShowRecord['people']): ShowRecord {
+  const teams = r.teams?.map((t) => [...t]);
+  if (teams) for (const u of uids) teams.reduce((a, b) => (b.length < a.length ? b : a)).push(u);
+  return { ...r, order: [...r.order, ...uids], ...(teams && { teams }), people: { ...r.people, ...people } };
+}
 
 /** Where the pair is now. Steps nobody ended by hand end by the clock. */
 export function liveStep(r: ShowRecord, now: number): { step: number; from: number; until: number } {
@@ -53,7 +69,7 @@ export function liveStep(r: ShowRecord, now: number): { step: number; from: numb
 }
 
 export type Turn =
-  | { kind: 'talk' | 'ask'; presenter: string; asker: string; /** First or second stop. */ n: number }
+  | { kind: 'talk' | 'ask'; presenter: string; /** The presenter and, two against two, the teammate. */ team: string[]; asker: string; /** First or second stop. */ n: number }
   | { kind: 'stickers' };
 
 export function turnOf(r: ShowRecord, step: number): Turn {
@@ -61,8 +77,27 @@ export function turnOf(r: ShowRecord, step: number): Turn {
   const i = Math.floor(step / PARTS.length);
   const part = step % PARTS.length;
   const n = part >> 1;
-  const listeners = r.order.filter((_, k) => k !== i);
-  return { kind: part % 2 ? 'ask' : 'talk', presenter: r.order[i], asker: listeners[n % Math.max(1, listeners.length)] ?? '', n };
+  const team = teamsOf(r)[i];
+  const listeners = r.order.filter((u) => !team.includes(u));
+  // Teammates take turns to speak. From the other end for questions, so that a third teammate has a part too.
+  const ask = r.teams ? listeners.length - 1 - n : n;
+  const len = Math.max(1, listeners.length);
+  return { kind: part % 2 ? 'ask' : 'talk', presenter: team[n % team.length], team, asker: listeners[((ask % len) + len) % len] ?? '', n };
+}
+
+/** Whose slides are on: the speaker's own, or the teammate's if only they brought some. */
+export const deckOwner = (turn: { presenter: string; team: string[] }, has: (uid: string) => boolean) =>
+  has(turn.presenter) ? turn.presenter : turn.team.find(has) ?? turn.presenter;
+
+/** The page a speaker starts on; null = stay where I am. */
+export function startPage(r: ShowRecord, step: number, has: (uid: string) => boolean, pageOf: (uid: string) => number): number | null {
+  const turn = turnOf(r, step);
+  if (turn.kind !== 'talk') return null;
+  if (!turn.n) return 0;
+  const before = turnOf(r, step - 2);
+  if (before.kind === 'stickers' || before.presenter === turn.presenter) return null;
+  // The same slides go on where the teammate stopped.
+  return deckOwner(before, has) === deckOwner(turn, has) ? pageOf(before.presenter) : 0;
 }
 
 /** "Next" pressed at `step`; null when the pair has already moved on. */
@@ -80,7 +115,10 @@ export function chooseAsk(r: ShowRecord, uid: string, step: number, how: 'own' |
 export function giveStickers(r: ShowRecord, from: string, to: string, list: unknown): ShowRecord | null {
   if (from === to || !r.order.includes(from) || !r.order.includes(to) || !Array.isArray(list)) return null;
   const ok = STICKERS.filter((s) => list.includes(s));
-  return { ...r, stickers: { ...r.stickers, [to]: { ...r.stickers?.[to], [from]: ok } } };
+  // A team gets its stickers together, and not from itself.
+  const team = teamsOf(r).find((t) => t.includes(to))!;
+  if (team.includes(from)) return null;
+  return { ...r, stickers: { ...r.stickers, ...Object.fromEntries(team.map((u) => [u, { ...r.stickers?.[u], [from]: ok }])) } };
 }
 
 /** One more minute, for whatever the pair is doing. */

@@ -67,6 +67,28 @@ export function makeGroups(members: GroupMember[], met: Set<string>, rand: () =>
   return best;
 }
 
+/**
+ * Two against two for team presentations: two 1:1 pairs share a room, and the
+ * pupils of one country present together. The first two uids are one team, the
+ * last two the other. Whoever is left over presents 1:1 (or as a trio).
+ */
+export function makeTeams(members: GroupMember[], met: Set<string>, rand: () => number = Math.random): string[][] {
+  const country = new Map(members.map((m) => [m.uid, m.country]));
+  const mixed = (g: string[]) => country.get(g[0]) !== country.get(g[1]);
+  const groups = makeGroups(members, met, rand);
+  const pairs = groups.filter((g) => g.length === 2).sort((a, b) => Number(mixed(b)) - Number(mixed(a)));
+  const out = groups.filter((g) => g.length !== 2);
+  while (pairs.length >= 2) {
+    const [a, b] = pairs.splice(0, 2);
+    // Same country side by side, where both pairs have one pupil from each.
+    if (mixed(a) && mixed(b) && country.get(a[0]) !== country.get(b[0])) b.reverse();
+    const teams = [[a[0], b[0]], [a[1], b[1]]];
+    if (rand() < 0.5) teams.reverse();
+    out.push(teams.flat());
+  }
+  return [...out, ...pairs];
+}
+
 export interface Group {
   id: string;
   uids: string[];

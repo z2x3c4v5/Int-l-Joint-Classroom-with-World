@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ClassViewProps } from './ClassView';
-import { Character, CountryTag } from './People';
+import { CountryTag, Face } from './People';
 import { STICKER_ICON } from './ShowRoom';
 import Icon from '../Icon';
 import { clock, type ClassPhase } from '../../lib/classMode';
@@ -350,7 +350,7 @@ function ReportDialog(p: ClassViewProps & {
               return (
                 <li key={r.uid} className="rounded-2xl bg-ink/6 p-3 sm:p-4 grid gap-3 md:grid-cols-[13rem_15rem_1fr]">
                   <div>
-                    <p className="flex items-center gap-2 text-lg">{m && <Character look={m.look} height={40} />}<b className="truncate">{r.name}</b>{m && <CountryTag m={m} />}</p>
+                    <p className="flex items-center gap-2 text-lg">{m && <Face m={m} size={36} />}<b className="truncate">{r.name}</b>{m && <CountryTag m={m} />}</p>
                     <p className="text-sm mt-1">{t('sh.said', { t: clock(r.said * 1000) })}</p>
                     <p className="text-sm">{t('sh.askedN', { own: r.own, read: r.read })}</p>
                     <p className="flex gap-3 mt-1">

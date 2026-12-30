@@ -141,6 +141,8 @@ export default function NicknameEntry({ onJoined }: Props) {
 
   const isMatch = resolvedMode === 'match';
   const isClass = resolvedMode === 'class';
+  // Only the walk-around map has characters.
+  const dressUp = resolvedMode === 'free';
 
   const field =
     'mt-1.5 w-full h-14 px-4 rounded-xl bg-white border-2 border-ink/20 focus:border-board outline-none text-lg placeholder:text-ink/40';
@@ -151,11 +153,13 @@ export default function NicknameEntry({ onJoined }: Props) {
       <LangToggle className="absolute top-4 right-4 z-10" />
       <form
         onSubmit={handleJoin}
-        className="gc-rise w-full max-w-4xl mt-12 md:mt-0 relative bg-white rounded-3xl p-2 grid md:grid-cols-[20rem_1fr]"
+        className={`gc-rise w-full mt-12 md:mt-0 relative bg-white rounded-3xl p-2 grid ${dressUp ? 'max-w-4xl md:grid-cols-[20rem_1fr]' : 'max-w-xl'}`}
       >
-        <div className="bg-board text-white rounded-2xl p-4 sm:p-5">
-          <AvatarPicker look={look} onChange={setLook} name={nickname.trim() || t('common.you')} />
-        </div>
+        {dressUp && (
+          <div className="bg-board text-white rounded-2xl p-4 sm:p-5">
+            <AvatarPicker look={look} onChange={setLook} name={nickname.trim() || t('common.you')} />
+          </div>
+        )}
 
         <div className="p-5 sm:p-8 flex flex-col gap-4 sm:gap-5">
           <div>

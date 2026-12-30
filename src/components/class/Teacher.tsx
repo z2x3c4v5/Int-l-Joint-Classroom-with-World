@@ -2,7 +2,7 @@ import { useState } from 'react';
 import AiPanel from './AiPanel';
 import ShowTeacher from './ShowTeacher';
 import type { ClassViewProps, Room } from './ClassView';
-import { Character, CountryTag } from './People';
+import { CountryTag, Face } from './People';
 import { PictureSetup } from './PictureTables';
 import Icon from '../Icon';
 import { TOPICS, cardNow, clock, isWaiting, tableGroups, type ClassAction, type ClassPhase } from '../../lib/classMode';
@@ -81,7 +81,7 @@ export function RoomGrid(p: ClassViewProps & { rooms: Room[] }) {
               )}
               {people.map((m, i) => (
                 <div key={g.uids[i]} className="relative flex flex-col items-center min-w-0 pb-1.5">
-                  {m && <Character look={m.look} height={64} />}
+                  {m && <Face m={m} size={people.length > 3 ? 44 : 56} />}
                   <span className={`max-w-24 truncate rounded-full px-2 text-xs leading-5 font-bold bg-white ${!m ? 'text-ink/60' : m.country === 'KR' ? 'text-kr' : 'text-intl'}`}>{m?.name ?? t('class.away')}</span>
                 </div>
               ))}
@@ -104,7 +104,7 @@ function ShowLine({ rec, now }: { rec?: ShowRecord; now: number }) {
   const turn = turnOf(rec, liveStep(rec, now).step);
   if (turn.kind === 'stickers') return <>{t('show.st')}</>;
   const name = (u: string) => rec.people[u]?.name ?? '';
-  return <>{turn.kind === 'talk' ? t('show.whose', { name: name(turn.presenter) }) : t('show.asking', { name: name(turn.asker) })}</>;
+  return <>{turn.kind === 'talk' ? t('show.whose', { name: turn.team.map(name).join(' & ') }) : t('show.asking', { name: name(turn.asker) })}</>;
 }
 
 /* ─────────────  the side panel: one job per tab  ───────────── */
@@ -121,6 +121,8 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
   const [topicId, setTopicId] = useState(TOPICS[0].id);
   const [minutes, setMinutes] = useState(5);
   const [showMinutes, setShowMinutes] = useState(12);
+  const [team, setTeam] = useState(false);
+  const need = team ? 4 : 2;
   const unchecked = members.filter((m) => p.decks[m.uid]?.some((x) => x.status === 'pending')).length;
   const [notice, setNotice] = useState('');
   const [activity, setActivity] = useState<'pairs' | 'zones' | 'show'>('pairs');
@@ -206,6 +208,19 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
                 </div>
               </fieldset>
             )}
+            {activity === 'show' && (
+              <fieldset>
+                <legend className="font-bold mb-1.5">{t('sh.size')}</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {[false, true].map((x) => (
+                    <button key={String(x)} aria-pressed={x === team} onClick={() => setTeam(x)} className={`p-3 rounded-2xl text-left ${pick(x === team)}`}>
+                      <b className="block">{x ? '2:2' : '1:1'}</b>
+                      <span className="block text-xs leading-snug">{t(x ? 'sh.size2' : 'sh.size1')}</span>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             <fieldset>
               <legend className="font-bold mb-1.5">{t('class.t.minutes')}</legend>
               <div className="grid grid-cols-4 gap-1.5">
@@ -234,7 +249,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
                       onClick={() => send({ action: 'present', presenters: on ? state.presenters.filter((u) => u !== m.uid) : [...state.presenters, m.uid] })}
                       className="w-full min-h-14 p-1.5 pr-3 rounded-xl flex items-center gap-2.5 text-left disabled:opacity-50 hover:bg-ink/6"
                     >
-                      {deck[0] ? <img src={deck[0].url} alt="" className="w-18 h-11 rounded-lg object-cover bg-white" /> : <span className="w-18 h-11 grid place-items-center overflow-hidden"><Character look={m.look} height={40} /></span>}
+                      {deck[0] ? <img src={deck[0].url} alt="" className="w-18 h-11 rounded-lg object-cover bg-white" /> : <span className="w-18 h-11 grid place-items-center overflow-hidden"><Face m={m} size={36} /></span>}
                       <span className="flex-1 min-w-0">
                         <span className="flex items-center gap-1.5"><b className="truncate">{m.name}</b> <CountryTag m={m} /></span>
                         <span className="text-xs text-ink/75">{deck.length ? t('tc.pages', { n: deck.length }) : t('tc.noPages')}</span>
@@ -294,8 +309,8 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
           )}
           {phase === 'lobby' && activity === 'show' && (
             <>
-              <button className={waiting ? PLAIN : PRIMARY} disabled={busy || members.length < 2} onClick={() => send({ action: 'show', minutes: showMinutes })}>{t('sh.start')}</button>
-              <p className="text-sm text-center">{members.length < 2 ? t('class.t.need2') : t('sh.readyN', { n: members.filter((m) => p.asks[m.uid]).length, total: members.length })}</p>
+              <button className={waiting ? PLAIN : PRIMARY} disabled={busy || members.length < need} onClick={() => send({ action: 'show', minutes: showMinutes, team })}>{t(team ? 'sh.startTeam' : 'sh.start')}</button>
+              <p className="text-sm text-center">{members.length < need ? t(team ? 'sh.need4' : 'class.t.need2') : t('sh.readyN', { n: members.filter((m) => p.asks[m.uid]).length, total: members.length })}</p>
               {unchecked > 0 && <button className={`${PLAIN} text-intl`} onClick={() => setTab('tabShow')}>{t('sh.unchecked', { n: unchecked })}</button>}
             </>
           )}
@@ -334,7 +349,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
                 : t('tc.here');
               return (
                 <li key={m.uid} className="flex items-center gap-2.5 py-1.5">
-                  <Character look={m.look} height={44} />
+                  <Face m={m} size={36} />
                   <span className="flex-1 min-w-0">
                     <span className="flex items-center gap-1.5"><b className="truncate">{m.name}</b> <CountryTag m={m} /></span>
                     <span className="text-xs text-ink/75">{where}{!!p.decks[m.uid]?.length && ` · ${t('tc.pages', { n: p.decks[m.uid].length })}`}</span>

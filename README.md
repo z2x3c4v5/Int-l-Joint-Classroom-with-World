@@ -38,8 +38,8 @@ room numbers, never names. "Basic plan" works without any AI key.
 slides and practise a greeting until the teacher presses start. No call is open
 yet, so waiting uses no LiveKit minutes (only the teacher's own connection does).
 
-**Pair presentations** (짝 발표): each pupil presents their slides to the
-partner and is stopped twice for a question. Before class the teacher checks the
+**Pair presentations** (짝 발표), 1:1 or 2:2: each pupil (or team of two from
+one country) presents slides to the other side and is stopped twice for a question. Before class the teacher checks the
 slides, lets the AI write three questions per deck, edits and approves them. At a
 stop the listener chooses "I will ask my own question" (sees only the first
 words) or "I will read a question". Pairs then give each other stickers, and the

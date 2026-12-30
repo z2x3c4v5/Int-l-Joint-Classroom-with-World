@@ -6,7 +6,7 @@ import Icon, { type IconName } from '../Icon';
 import { clock } from '../../lib/classMode';
 import { visiblePages } from '../../lib/deck';
 import { useI18n } from '../../lib/i18n';
-import { BASIC_ASKS, STICKERS, lastStep, liveStep, turnOf } from '../../../functions/src/show';
+import { BASIC_ASKS, STICKERS, deckOwner, lastStep, liveStep, turnOf } from '../../../functions/src/show';
 
 const BIG = 'min-h-13 px-4 py-2 rounded-xl font-extrabold flex items-center justify-center gap-2 disabled:opacity-50';
 export const STICKER_ICON: Record<(typeof STICKERS)[number], IconName> = { clear: 'sound', fun: 'heart', new: 'spark' };
@@ -26,14 +26,17 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
   const member = (uid: string) => p.members.find((m) => m.uid === uid);
   const nameOf = (uid: string) => member(uid)?.name ?? rec?.people[uid]?.name ?? t('class.away');
   const tile = (uid: string, className = '') => (
-    <PersonTile key={uid} member={member(uid)} name={nameOf(uid)} media={p.media[uid]} isMe={uid === me} className={className} />
+    <PersonTile key={uid} member={member(uid)} name={rec?.teams && uid === me ? t('class.me') : nameOf(uid)} media={p.media[uid]} isMe={uid === me && !rec?.teams} className={className} />
   );
   const teacher = p.media[p.state.teacherUid] ? <PersonTile key="teacher" name={t('class.teacher')} media={p.media[p.state.teacherUid]} /> : null;
   if (!rec || !live) return <p className="m-auto text-white text-xl font-bold">{t('show.wait')}</p>;
 
   const turn = turnOf(rec, step);
   const presenter = turn.kind === 'stickers' ? '' : turn.presenter;
-  const pages = visiblePages(p.decks[presenter]);
+  const team = turn.kind === 'stickers' ? [] : turn.team;
+  const names = (uids: string[]) => uids.map(nameOf).join(' & ');
+  const owner = turn.kind === 'stickers' ? '' : deckOwner(turn, (u) => visiblePages(p.decks[u]).length > 0);
+  const pages = visiblePages(p.decks[owner]);
   const page = Math.min(pages.length - 1, Math.max(0, member(presenter)?.page ?? 0));
   const act = async (m: Parameters<typeof p.onShow>[0]) => {
     setBusy(true);
@@ -43,10 +46,12 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
   const next = (label: string, tone = 'bg-board text-white') => (
     <button disabled={busy} onClick={() => void act({ kind: 'next', step })} className={`${BIG} ${tone}`}>{label} <Icon name="next" size={20} /></button>
   );
-  const others = rec.order.filter((u) => u !== presenter);
+  const others = rec.order.filter((u) => !team.includes(u));
+  // Whom I give stickers to: one row per friend, or one for the whole other team.
+  const friends = rec.teams ? rec.teams.filter((x) => !x.includes(me)) : rec.order.filter((u) => u !== me).map((u) => [u]);
 
   const ask = rec.asks?.[`s${step}`];
-  const ready = p.asks[presenter]?.cards ?? [];
+  const ready = p.asks[owner]?.cards ?? [];
   const cards = BASIC_ASKS.map((c, i) => ready[i] ?? c);
   let body: ReactNode;
   if (turn.kind === 'stickers') {
@@ -54,11 +59,12 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
       <>
         <Title>{t('show.done')}</Title>
         {inRoom ? <p className="text-ink/75 tight:hidden">{t('show.giveSticker')}</p> : null}
-        {inRoom && rec.order.filter((u) => u !== me).map((u) => {
+        {inRoom && friends.map((f) => {
+          const u = f[0];
           const mine = rec.stickers?.[u]?.[me] ?? [];
           return (
             <div key={u} className="mt-2">
-              <p className="font-extrabold mb-1.5">{t('show.toFriend', { name: nameOf(u) })}</p>
+              <p className="font-extrabold mb-1.5">{t('show.toFriend', { name: names(f) })}</p>
               <div className="grid grid-cols-3 gap-2">
                 {STICKERS.map((s) => {
                   const on = mine.includes(s);
@@ -80,6 +86,11 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
         <Title>{t(turn.n ? 'show.youAgain' : 'show.you')}</Title>
         <Say label={t('class.sayIt')} en={turn.n ? 'Next, I want to show you ___.' : 'Hello! Today I will talk about ___.'} />
         {next(t('show.toAsk'))}
+      </>
+    ) : team.includes(me) ? (
+      <>
+        <Title>{t('show.mate', { name: nameOf(presenter) })}</Title>
+        <p className="sm:text-lg tight:text-sm text-ink/75">{t(turn.n ? 'show.mateDone' : 'show.mateNext')}</p>
       </>
     ) : (
       <>
@@ -119,16 +130,19 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
           </div>
         </>
       )
-    ) : presenter === me ? (
+    ) : team.includes(me) ? (
       <>
-        <Title>{t('show.answer', { name: nameOf(turn.asker) })}</Title>
+        <Title>{t(team.length > 1 ? 'show.answerTeam' : 'show.answer', { name: nameOf(turn.asker) })}</Title>
         {ask?.how === 'read' && <p lang="en" className="text-xl lg:text-2xl tight:text-base font-extrabold leading-tight">{card!.q}</p>}
         {ask?.how === 'read' && lang === 'ko' && <p className="text-ink/75 short:hidden">{card!.ko}</p>}
         <Say label={t('show.answerSay')} en={ask?.how === 'read' && card!.answer ? card!.answer : 'Good question! I think ___.'} />
         {next(t('show.answered'), 'bg-ink/8')}
       </>
     ) : (
-      <Title>{t('show.asking', { name: nameOf(turn.asker) })}</Title>
+      <>
+        <Title>{t('show.asking', { name: nameOf(turn.asker) })}</Title>
+        {rec.teams && inRoom && <p className="sm:text-lg tight:text-sm text-ink/75">{t('show.helpAsk')}</p>}
+      </>
     );
   }
 
@@ -136,15 +150,15 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
     <div className="gc-zone flex-1 min-h-0 px-2 sm:px-4">
       <div className="min-w-0 min-h-0 grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] *:[grid-area:auto]!" style={{ gridArea: 'main' }}>
         {turn.kind === 'stickers' ? (
-          <div className="min-h-0 grid grid-flow-col auto-cols-fr gap-2">{rec.order.filter((u) => u !== me || !inRoom).map((u) => tile(u))}</div>
+          <div className="min-h-0 grid grid-flow-col auto-cols-fr gap-2">{(inRoom ? friends.flat() : rec.order).map((u) => tile(u))}</div>
         ) : pages.length ? (
-          <SlideView key={presenter} low pages={pages} page={page} mine={presenter === me} onPage={p.onPage} />
-        ) : tile(presenter)}
+          <SlideView key={owner} low pages={pages} page={page} mine={presenter === me} onPage={p.onPage} />
+        ) : <div className="min-h-0 grid grid-flow-col auto-cols-fr gap-2">{team.map((u) => tile(u))}</div>}
       </div>
-      <div className="gc-cams" style={{ gridArea: 'cams' }}>
-        {turn.kind === 'stickers' ? inRoom && tile(me) : (
+      <div className={`gc-cams ${rec.teams ? 'gc-cams-many' : ''}`} style={{ gridArea: 'cams' }}>
+        {turn.kind === 'stickers' ? inRoom && rec.order.filter((u) => !friends.flat().includes(u)).map((u) => tile(u)) : (
           <>
-            {pages.length > 0 && tile(presenter)}
+            {pages.length > 0 && team.map((u) => tile(u))}
             {others.map((u) => tile(u))}
           </>
         )}
@@ -153,7 +167,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
       <section className="gc-letter min-w-0 min-h-0" style={{ gridArea: 'letter' }}>
         <div className="h-full overflow-y-auto bg-white rounded-lg p-3 sm:px-5 sm:py-4 tight:px-3 tight:py-1.5 flex flex-col gap-2.5 tight:gap-1.5">
           <div className="flex items-center justify-between gap-3 text-sm">
-            <span className="font-bold truncate">{turn.kind === 'stickers' ? t('class.phase.show') : t('show.whose', { name: nameOf(presenter) })}</span>
+            <span className="font-bold truncate">{turn.kind === 'stickers' ? t('class.phase.show') : t('show.whose', { name: names(team) })}</span>
             <span className={`font-extrabold tabular-nums whitespace-nowrap rounded-full px-3 py-1 text-white ${turn.kind === 'ask' ? 'bg-intl' : 'bg-ink'}`}>
               {clock((live.until === Infinity ? p.state.endsAt : live.until) - p.now)}
             </span>

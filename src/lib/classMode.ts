@@ -71,7 +71,7 @@ export type ClassAction =
   | { action: 'hello' | 'lobby' | 'repair' | 'extend' | 'autoseat' }
   | { action: 'round'; topicId: string; minutes: number; custom?: CustomTopic }
   | { action: 'zones'; minutes: number; tables: number; cap: number; pictures?: Picture[] }
-  | { action: 'show'; minutes: number }
+  | { action: 'show'; minutes: number; team?: boolean }
   | { action: 'cards'; uid: string; cards: AskCard[]; about: string; key: string }
   | { action: 'check'; uid: string; checks: Checks }
   | { action: 'review'; uid: string; text: string }
