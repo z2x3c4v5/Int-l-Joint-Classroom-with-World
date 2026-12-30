@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Track, type Room } from 'livekit-client';
 import { httpsCallable } from 'firebase/functions';
-import ClassView, { type PersonMedia, type Poster } from '../components/class/ClassView';
+import ClassView, { type PersonMedia } from '../components/class/ClassView';
 import { useClass } from '../hooks/useClass';
 import { useLiveKitForPA } from '../hooks/useLiveKitForPA';
 import { usePresentationObjects } from '../hooks/usePresentationObjects';
 import { functions } from '../lib/firebase';
 import { livePhase, tableGroups, type ClassAction, type ClassCountry, type Picture, type TalkCard } from '../lib/classMode';
 import type { AiReply } from '../../functions/src/copilot';
-import { uploadImageFile, uploadPresentationImage } from '../lib/uploadImage';
+import { removePresentationImage, uploadImageFile, uploadPresentationImage } from '../lib/uploadImage';
+import { decksFrom, filesToPages, MAX_PAGES } from '../lib/deck';
 import { useI18n } from '../lib/i18n';
 
 const HALL = 'stage-main';
@@ -33,6 +34,7 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
   const { state, now, uid } = cls;
   const phase = livePhase(state, now);
 
+  const decks = decksFrom(usePresentationObjects(sessionCode));
   const [visiting, setVisiting] = useState<string | null>(null);
   // My seat as I tapped it, until the server confirms: walking starts at once.
   const [tapped, setTapped] = useState<{ table: number | null; round: number } | null>(null);
@@ -69,6 +71,13 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
   useEffect(() => {
     if (!visitOk) setVisiting(null);
   }, [visitOk]);
+
+  // Every presentation starts on its first slide.
+  const presenting = phase === 'present' && !!uid && state.presenters.includes(uid);
+  useEffect(() => {
+    if (presenting) cls.setPage(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presenting]);
 
   // A raised hand belongs to the moment it was raised in.
   useEffect(() => {
@@ -114,6 +123,27 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
     }
   }
 
+  async function addPages(files: File[]) {
+    const mine = decks[uid ?? ''] ?? [];
+    const pages = await filesToPages(files, MAX_PAGES - mine.length);
+    const used = new Set(mine.map((p) => p.id));
+    let order = Math.max(0, ...mine.map((p) => p.order));
+    for (const page of pages) {
+      const id = Array.from({ length: MAX_PAGES }, (_, i) => `stage-${uid}-p${i}`).find((x) => !used.has(x));
+      if (!id) break;
+      used.add(id);
+      await uploadPresentationImage(sessionCode, id, page, name, ++order);
+    }
+  }
+
+  async function approve(ids: string[]) {
+    try {
+      await Promise.all(ids.map((objectId) => httpsCallable(functions, 'moderateObject')({ code: sessionCode, objectId, status: 'approved', passcode })));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed.');
+    }
+  }
+
   async function control(a: ClassAction): Promise<boolean> {
     if (!passcode) return false;
     setBusy(true);
@@ -143,12 +173,6 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
     media[uid] = { videoEl: localEl, micOn: lk.micOn, camOn: lk.camOn, speaking: lk.micOn && lk.speakers.has(uid), isLocal: true };
   }
 
-  const slots = usePresentationObjects(sessionCode);
-  const posters: Record<string, Poster> = {};
-  for (const [id, s] of Object.entries(slots)) {
-    if (id.startsWith('stage-') && s.imageUrl && s.status !== 'empty') posters[id.slice(6)] = { url: s.imageUrl, status: s.status };
-  }
-
   if (!cls.active) {
     return (
       <div className="fixed inset-0 bg-board text-white flex flex-col items-center justify-center gap-3 p-6 text-center">
@@ -173,7 +197,7 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
       online={cls.online}
       media={media}
       share={lk.screenShare}
-      posters={posters}
+      decks={decks}
       canTalk={!!lk.room && publish}
       micOn={lk.micOn}
       camOn={lk.camOn}
@@ -197,7 +221,10 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
       onSound={() => lk.startAudio().catch(console.error)}
       onHand={cls.setHand}
       onEmo={cls.sendEmo}
-      onPoster={(f) => uploadPresentationImage(sessionCode, `stage-${uid}`, f, name)}
+      onAddPages={addPages}
+      onRemovePage={(id) => removePresentationImage(sessionCode, id)}
+      onPage={cls.setPage}
+      onApprove={(ids) => void approve(ids)}
       onLeave={onLeave}
       busy={busy}
       error={error}

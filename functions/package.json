@@ -5,7 +5,7 @@
   "main": "lib/index.js",
   "scripts": {
     "build": "tsc",
-    "test": "tsc && node --test lib/grouping.test.js lib/copilot.test.js",
+    "test": "tsc && node --test lib/grouping.test.js lib/copilot.test.js lib/slides.test.js",
     "deploy": "firebase deploy --only functions"
   },
   "dependencies": {

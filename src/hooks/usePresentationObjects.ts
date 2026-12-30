@@ -9,6 +9,8 @@ export interface SlotState {
   ownerName: string | null;
   status: 'empty' | 'pending' | 'approved' | 'rejected';
   updatedAt: number | null;
+  /** Place in a student's deck. */
+  order: number;
 }
 
 /**
@@ -35,6 +37,7 @@ export function usePresentationObjects(sessionCode: string) {
           ownerName: d.ownerName ?? null,
           status: d.status ?? 'empty',
           updatedAt: d.updatedAt?.toMillis?.() ?? null,
+          order: typeof d.order === 'number' ? d.order : 0,
         };
       });
       setSlots(next);

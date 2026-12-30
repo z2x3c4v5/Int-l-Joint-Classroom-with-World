@@ -2,19 +2,21 @@
 
 /* A phone held sideways: wide but very little height. */
 @custom-variant short (@media (max-height: 520px) and (orientation: landscape));
+/* Little height either way: that, or an upright phone with browser bars. */
+@custom-variant tight (@media ((max-height: 520px) and (orientation: landscape)) or ((max-height: 740px) and (orientation: portrait) and (max-width: 600px)));
+@custom-variant wide (@media (min-aspect-ratio: 1/1));
 
-/* Class mode: a school hall. Chalkboard, wood floor, chalk-yellow for time and turns. */
+/* Air mail between two schools: blue and red, white paper, yellow for "your turn". */
 @theme {
-  --color-board: #1d4b40;
-  --color-board-deep: #153931;
-  --color-frame: #b9824a;
-  --color-floor: #ecd5ab;
-  --color-floor-line: #dcbf8c;
-  --color-wall: #fbf7ec;
-  --color-ink: #21302b;
+  --color-board: #1f4fd8;
+  --color-board-deep: #163a9f;
+  --color-frame: #ffffff;
+  --color-floor: #cfe3ff;
+  --color-wall: #ffffff;
+  --color-ink: #14204a;
   --color-sun: #ffcb3d;
-  --color-kr: #2c68d8;
-  --color-intl: #cf4a24;
+  --color-kr: #1f4fd8;
+  --color-intl: #d63a22;
 }
 
 html, body { font-family: Pretendard, "Noto Sans KR", system-ui, sans-serif; }
@@ -28,16 +30,47 @@ html, body { font-family: Pretendard, "Noto Sans KR", system-ui, sans-serif; }
 
 @keyframes gc-pop { from { transform: scale(0.4); opacity: 0; } }
 .gc-pop { animation: gc-pop 0.2s ease-out; }
-.gc-floor {
-  background-color: var(--color-floor);
-  background-image: repeating-linear-gradient(to bottom, transparent 0 34px, var(--color-floor-line) 34px 36px);
-}
+.gc-floor { background: #8fc1ff; }
 @media (prefers-reduced-motion: reduce) { .gc-pop { animation: none; } }
 
-/* A wall, a skirting board and a wood floor: the backdrop of every entry screen. */
-.gc-hall {
-  background: linear-gradient(to bottom, var(--color-wall) 0 58%, var(--color-frame) 58% calc(58% + 8px), var(--color-floor) calc(58% + 8px));
+/* The sky between two schools: the backdrop of the entry and teacher screens. */
+.gc-hall { background: linear-gradient(#1f4fd8, #5b9bff 60%, #a8d0ff); }
+
+/* What we look at, and faces beside it (below it on an upright screen). */
+.gc-split, .gc-zone, .gc-talk { display: grid; gap: 0.6rem; }
+.gc-split { grid-template: "main" minmax(0, 1fr) "cams" minmax(0, 24%) / minmax(0, 1fr); }
+.gc-split-big { grid-template: "main" minmax(0, 1fr) "cams" 5.5rem / minmax(0, 1fr); }
+.gc-zone { grid-template: "main" minmax(0, 1.1fr) "cams" minmax(0, 0.75fr) "letter" minmax(0, auto) / minmax(0, 1fr); }
+.gc-talk { grid-template: "cams" minmax(0, 1fr) "letter" minmax(0, auto) / minmax(0, 1fr); }
+.gc-cams { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.6rem; min-width: 0; min-height: 0; }
+@media (min-aspect-ratio: 1/1) {
+  .gc-split { grid-template: "main cams" minmax(0, 1fr) / minmax(0, 1fr) clamp(10rem, 24vw, 20rem); }
+  .gc-split-big { grid-template: "main cams" minmax(0, 1fr) / minmax(0, 1fr) clamp(6rem, 11vw, 10rem); }
+  .gc-zone { grid-template: "main cams" minmax(0, 1fr) "letter cams" minmax(0, auto) / minmax(0, 1fr) clamp(10rem, 24vw, 20rem); }
+  .gc-talk { grid-template: "cams letter" minmax(0, 1fr) / minmax(0, 1.35fr) minmax(0, 1fr); }
+  .gc-cams { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); }
+  /* Faces keep a camera's shape instead of stretching down the side. */
+  .gc-cams > * { max-height: 17rem; }
+  .gc-cams { align-content: start; }
 }
+@media (max-height: 520px) and (orientation: landscape) {
+  .gc-zone { grid-template: "main letter cams" minmax(0, 1fr) / minmax(0, 1.1fr) minmax(0, 1fr) 8.5rem; }
+}
+
+/* The question arrives as a letter in an air mail envelope. */
+.gc-letter {
+  padding: 9px;
+  border-radius: 1rem;
+  background: repeating-linear-gradient(135deg, #d63a22 0 16px, #fff 16px 28px, #5b9bff 28px 44px, #fff 44px 56px);
+}
+/* My partner arrives as a stamp: the holes are cut out of the paper's edge. */
+.gc-stamp {
+  padding: 18px;
+  background: #fff;
+  --hole: radial-gradient(circle, transparent 6px, #000 6.5px);
+  mask: conic-gradient(#000 0 0) center / calc(100% - 20px) calc(100% - 20px) no-repeat, var(--hole) -10px -10px / 20px 20px round;
+}
+
 .gc-rise { animation: gc-rise 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
 @keyframes gc-rise { from { transform: translateY(24px); opacity: 0; } }
 /* Small motion: transform and opacity only, so old tablets keep up. */

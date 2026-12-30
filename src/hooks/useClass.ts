@@ -18,6 +18,7 @@ function sanitize(uid: string, raw: unknown): Member | null {
     hand: typeof v.hand === 'number' ? v.hand : 0,
     emo: typeof v.emo === 'string' && CLASS_EMOJIS.includes(v.emo) ? v.emo : undefined,
     emoTs: typeof v.emoTs === 'number' ? v.emoTs : undefined,
+    page: typeof v.page === 'number' ? v.page : 0,
     talkAt: typeof v.talkAt === 'number' ? v.talkAt : undefined,
   };
 }
@@ -42,7 +43,7 @@ export function useClass(sessionCode: string, self: Self | null) {
   const [online, setOnline] = useState(true);
   const [now, setNow] = useState(Date.now());
   const offsetRef = useRef(0);
-  const extraRef = useRef<{ hand: number; emo?: string; emoTs?: number; talkAt?: number }>({ hand: 0 });
+  const extraRef = useRef<{ hand: number; emo?: string; emoTs?: number; talkAt?: number; page?: number }>({ hand: 0 });
   const seatedRef = useRef(false);
   const uid = auth.currentUser?.uid ?? null;
 
@@ -119,7 +120,7 @@ export function useClass(sessionCode: string, self: Self | null) {
     };
   }, [sessionCode, uid, name, country, look]);
 
-  function patch(p: { hand?: number; emo?: string; emoTs?: number; talkAt?: number }) {
+  function patch(p: { hand?: number; emo?: string; emoTs?: number; talkAt?: number; page?: number }) {
     if (!uid || !self) return;
     extraRef.current = { ...extraRef.current, ...p };
     // Not on the list yet: this goes along when the seat is taken.
@@ -136,6 +137,7 @@ export function useClass(sessionCode: string, self: Self | null) {
     online,
     now,
     setHand: (up: boolean) => patch({ hand: up ? Date.now() + offsetRef.current : 0 }),
+    setPage: (page: number) => patch({ page }),
     markTalk: () => patch({ talkAt: Date.now() + offsetRef.current }),
     sendEmo: (emo: string) => patch({ emo, emoTs: Date.now() + offsetRef.current }),
   };

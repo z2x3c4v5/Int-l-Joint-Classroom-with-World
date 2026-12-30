@@ -146,9 +146,6 @@ const STRINGS = {
   'check.stop': { ko: '카메라 끄기', en: 'Turn off' },
 
   // class mode
-  'class.step1': { ko: '짝을 만나요', en: 'Meet your partner' },
-  'class.step2': { ko: '질문 카드로 이야기해요', en: 'Talk with question cards' },
-  'class.step3': { ko: '무대에서 발표해요', en: 'Present on stage' },
   'class.partnerIs': { ko: '나의 짝은', en: 'Your partner is' },
   'class.joinAt': { ko: '학생은 이 코드로 들어와요', en: 'Students join with this code' },
   'class.phase.lobby': { ko: '모이기', en: 'Gather' },
@@ -181,8 +178,6 @@ const STRINGS = {
   'class.handDown': { ko: '손 내리기', en: 'Lower hand' },
   'class.saver': { ko: '느린 인터넷', en: 'Slow internet' },
   'class.saverOn': { ko: '소리만 받는 중', en: 'Sound only' },
-  'class.poster': { ko: '발표 그림 올리기', en: 'Add my picture' },
-  'class.posterChange': { ko: '발표 그림 바꾸기', en: 'Change my picture' },
   'class.posterWait': { ko: '그림을 확인하고 있어요', en: 'Checking your picture' },
   'class.posterNo': { ko: '이 그림은 쓸 수 없어요', en: 'This picture cannot be used' },
   'class.uploading': { ko: '올리는 중…', en: 'Uploading…' },
@@ -219,6 +214,22 @@ const STRINGS = {
   'class.t.clear': { ko: '지우기', en: 'Clear' },
   'class.t.roster': { ko: '출석 {n}명 · 한국 {kr} · 해외 {intl}', en: '{n} here · Korea {kr} · Overseas {intl}' },
   'class.t.run': { ko: '수업 진행하기', en: 'Run class' },
+
+  // presentation
+  'deck.title': { ko: '내 발표자료', en: 'My slides' },
+  'deck.how': { ko: '사진이나 PDF를 올리세요. 최대 10장이에요. PPT는 PDF로 저장해서 올려요.', en: 'Add pictures or a PDF, up to 10 pages. Save a PowerPoint as PDF first.' },
+  'deck.note': { ko: '발표할 때 화살표를 누르면 모두의 화면이 함께 넘어가요.', en: 'When you present, your arrows turn the page for everyone.' },
+  'deck.add': { ko: '사진 · PDF 올리기', en: 'Add pictures or PDF' },
+  'deck.button': { ko: '발표자료', en: 'My slides' },
+  'deck.remove': { ko: '{n}번 장 빼기', en: 'Remove page {n}' },
+  'deck.page': { ko: '발표자료 {n} / {total}', en: 'Slide {n} of {total}' },
+  'deck.prev': { ko: '이전 장', en: 'Previous page' },
+  'deck.next': { ko: '다음 장', en: 'Next page' },
+  'deck.big': { ko: '발표자료 크게 보기', en: 'Make slides bigger' },
+  'deck.small': { ko: '친구들도 함께 보기', en: 'Show classmates too' },
+  'deck.errType': { ko: '사진이나 PDF만 올릴 수 있어요.', en: 'Only pictures or PDF files work.' },
+  'deck.errUpload': { ko: '올리지 못했어요. 다시 해 보세요.', en: "That didn't upload. Please try again." },
+  'deck.approve': { ko: '{name} 발표자료 {n}장 승인', en: "Approve {n} of {name}'s slides" },
 
   // picture tables
   'class.phase.zones': { ko: '그림 테이블', en: 'Picture tables' },

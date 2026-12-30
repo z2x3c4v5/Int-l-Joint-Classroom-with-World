@@ -49,6 +49,8 @@ export interface Member {
   hand: number;
   emo?: string;
   emoTs?: number;
+  /** Which slide of their deck they are showing. */
+  page?: number;
   /** Last time this student was heard speaking. */
   talkAt?: number;
 }

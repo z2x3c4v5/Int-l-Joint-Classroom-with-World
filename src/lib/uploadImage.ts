@@ -1,5 +1,5 @@
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { deleteDoc, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { storage, db, auth } from './firebase';
 
 const MAX_DIM = 1280;
@@ -37,6 +37,7 @@ export async function uploadPresentationImage(
   objectId: string,
   file: File,
   ownerName: string,
+  order = 0,
 ) {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Not signed in');
@@ -48,6 +49,7 @@ export async function uploadPresentationImage(
     slidesUrl: null,
     ownerUid: uid,
     ownerName,
+    order,
     status: 'pending',
     updatedAt: serverTimestamp(),
   });
@@ -81,3 +83,7 @@ export async function attachSlidesUrl(
     updatedAt: serverTimestamp(),
   });
 }
+
+/** Takes one of my own pages out of my deck. */
+export const removePresentationImage = (sessionCode: string, objectId: string) =>
+  deleteDoc(doc(db, 'sessions', sessionCode, 'objects', objectId));

@@ -10,7 +10,7 @@ The teacher picks the mode when creating a session in `/teacher`.
 
 ### 🎓 Led class (default)
 The teacher moves the whole class from step to step; nobody wanders off.
-1. **Gather** – students sit in the hall and see only the teacher. Their own
+1. **Gather** – students see the teacher large, with the class below. Their own
    camera and mic are off.
 2. **1:1 talk** – one click pairs Korea with overseas and opens every private
    room at once. Shared timer, question cards, whose turn it is. Partners don't
@@ -23,6 +23,11 @@ The teacher moves the whole class from step to step; nobody wanders off.
    seats, so tables never overfill; the teacher can lock seats or seat everyone.
 4. **Show time** – the teacher puts up to 4 students on stage. Only they can
    send camera/mic (enforced in the LiveKit token).
+   Students upload up to 10 pages (pictures or a PDF); the presenter's arrows
+   turn the page on every screen. Each page is moderated on its own.
+
+Every screen follows one rule: what the class looks at is biggest, faces are to
+its right (below it on an upright phone), buttons are at the bottom.
 
 **AI class assistant** (teacher only): "plan 40 minutes about dinosaurs" becomes
 steps with buttons. It never acts alone; with the checkbox on, the plan moves

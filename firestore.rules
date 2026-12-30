@@ -15,8 +15,10 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/sessions/$(code)).data.active == true
           && request.resource.data.status == 'pending'
           && request.resource.data.ownerUid == request.auth.uid
-          // Class-mode posters (stage-{uid}) belong to one student only.
-          && (!objectId.matches('stage-.*') || objectId == 'stage-' + request.auth.uid)
+          // Class-mode slides (stage-{uid}-p0…p9) belong to one student only.
+          && (!objectId.matches('stage-.*')
+            || objectId == 'stage-' + request.auth.uid
+            || objectId.matches('stage-' + request.auth.uid + '-p[0-9]'))
           && (
             (request.resource.data.type == 'image'
               && request.resource.data.imageUrl is string)
@@ -24,7 +26,9 @@ service cloud.firestore {
               && request.resource.data.slidesUrl is string
               && request.resource.data.slidesUrl.matches('https://docs.google.com/presentation/.*'))
           );
-        allow delete: if false;
+        // Students may take back their own slides, nothing else.
+        allow delete: if request.auth != null
+          && objectId.matches('stage-' + request.auth.uid + '(-p[0-9])?');
       }
 
       // Match-mode queue: each student writes their own waiting entry, the

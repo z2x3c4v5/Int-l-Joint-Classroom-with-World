@@ -59,22 +59,22 @@ export default function DeviceCheck() {
 
   if (!stream) {
     return (
-      <div className="flex flex-col items-center gap-2 text-center">
-        <button onClick={start} className="h-12 px-5 rounded-xl bg-white text-ink font-extrabold flex items-center gap-2 hover:bg-wall">
+      <div className="flex flex-col items-start gap-2">
+        <button onClick={start} className="h-12 px-5 rounded-xl bg-board text-white font-extrabold flex items-center gap-2 hover:bg-board-deep">
           <Icon name="cam" /> {t('check.start')}
         </button>
-        <p className="text-sm text-white/80 max-w-64">{failed ? t('check.failed') : t('check.why')}</p>
+        <p className="text-sm text-ink/75">{failed ? t('check.failed') : t('check.why')}</p>
       </div>
     );
   }
   return (
     <div className="w-40 sm:w-56">
       <video ref={videoRef} muted playsInline className="w-full aspect-video object-cover rounded-lg bg-black -scale-x-100" />
-      <div className="mt-2 h-2.5 rounded-full bg-white/20 overflow-hidden">
-        <div ref={barRef} className="h-full bg-sun rounded-full" style={{ width: 0 }} />
+      <div className="mt-2 h-2.5 rounded-full bg-ink/12 overflow-hidden">
+        <div ref={barRef} className="h-full bg-board rounded-full" style={{ width: 0 }} />
       </div>
       <p className="mt-1.5 text-sm font-bold text-center">{heard ? t('check.good') : t('check.say')}</p>
-      <button onClick={() => setStream(null)} className="block mx-auto mt-1 text-sm underline text-white/80">{t('check.stop')}</button>
+      <button onClick={() => setStream(null)} className="block mx-auto mt-1 text-sm underline">{t('check.stop')}</button>
     </div>
   );
 }

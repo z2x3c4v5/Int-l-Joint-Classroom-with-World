@@ -1,3 +1,4 @@
+import Sky from '../components/Sky';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
@@ -128,9 +129,10 @@ export default function TeacherPanel() {
   if (!unlocked) {
     return (
       <div className="min-h-dvh relative gc-hall text-ink break-keep flex items-center justify-center p-4">
-        <LangToggle className="absolute top-4 right-4" />
+        <Sky />
+        <LangToggle className="absolute top-4 right-4 z-10" />
         <form
-          className="gc-rise w-full max-w-sm bg-board text-white border-[6px] border-frame rounded-2xl p-6 sm:p-8"
+          className="gc-rise relative w-full max-w-sm bg-white text-ink rounded-3xl p-6 sm:p-8"
           onSubmit={(e) => {
             e.preventDefault();
             setUnlocked(true);
@@ -173,7 +175,7 @@ export default function TeacherPanel() {
   const plain = 'h-12 px-4 rounded-xl font-bold bg-ink/8 hover:bg-ink/15';
 
   return (
-    <div className="min-h-dvh bg-wall text-ink break-keep">
+    <div className="min-h-dvh bg-floor text-ink break-keep">
       <header className="h-14 px-4 sm:px-6 bg-board text-white flex items-center justify-between">
         <h1 className="font-extrabold text-lg">{t('teacher.title')}</h1>
         <LangToggle className="shadow-none" />
@@ -184,7 +186,7 @@ export default function TeacherPanel() {
         <main className="space-y-6 min-w-0">
           {selected ? (
             <>
-              <section className="bg-board text-white border-[6px] border-frame rounded-2xl p-5 sm:p-8">
+              <section className="bg-board text-white rounded-3xl p-5 sm:p-8">
                 <h2 className="text-2xl sm:text-3xl font-extrabold text-balance">{current?.title && current.title !== selected ? current.title : t(MODE_LABEL[current?.mode ?? 'free'])}</h2>
                 <p className="mt-1 text-white/80">
                   {t(MODE_LABEL[current?.mode ?? 'free'])} · {current?.active ? t('teacher.live') : t('teacher.closed')}

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import AiPanel from './AiPanel';
 import PictureTables, { PictureSetup } from './PictureTables';
-import { Character, CountryTag, Emote } from './People';
+import { Character, CountryTag, Crowd, PersonTile, type PersonMedia } from './People';
+import Stage, { DeckDialog } from './Stage';
 import Icon, { type IconName } from '../Icon';
 import DeviceCheck from './DeviceCheck';
 import {
@@ -20,23 +21,13 @@ import {
   type Member,
   type Picture,
 } from '../../lib/classMode';
+import type { DeckPage } from '../../lib/deck';
 import { findLonely } from '../../../functions/src/grouping';
 import type { AiReply } from '../../../functions/src/copilot';
 import { pictureSrc } from '../../lib/pictures';
 import { LangToggle, useI18n, type StringKey } from '../../lib/i18n';
 
-export interface PersonMedia {
-  videoEl: HTMLVideoElement | null;
-  micOn: boolean;
-  camOn: boolean;
-  speaking: boolean;
-  isLocal?: boolean;
-}
-
-export interface Poster {
-  url: string;
-  status: 'pending' | 'approved' | 'rejected';
-}
+export type { PersonMedia };
 
 export interface ClassViewProps {
   role: 'student' | 'teacher';
@@ -55,7 +46,12 @@ export interface ClassViewProps {
   /** Live camera/mic per person. Missing = show their character instead. */
   media: Record<string, PersonMedia>;
   share: { name: string; videoEl: HTMLVideoElement } | null;
-  posters: Record<string, Poster>;
+  /** Slides per student. */
+  decks: Record<string, DeckPage[]>;
+  onAddPages: (files: File[]) => Promise<void>;
+  onRemovePage: (id: string) => Promise<void>;
+  /** I am presenting and turned to this page. */
+  onPage: (page: number) => void;
   /** A call is open and my mic/camera can be used. */
   canTalk: boolean;
   micOn: boolean;
@@ -70,7 +66,6 @@ export interface ClassViewProps {
   onSound: () => void;
   onHand: (up: boolean) => void;
   onEmo: (e: string) => void;
-  onPoster: (f: File) => Promise<void>;
   onLeave: () => void;
   /* teacher */
   busy?: boolean;
@@ -82,6 +77,8 @@ export interface ClassViewProps {
   onAsk?: (text: string) => Promise<AiReply>;
   /** Stores a picture for the tables and has the AI write its questions. */
   onAddPicture?: (f: File) => Promise<{ picture: Picture; aiFailed: boolean }>;
+  /** Lets the class see slides the automatic check hasn't cleared. */
+  onApprove?: (pageIds: string[]) => void;
 }
 
 const INTRO_MS = 4000;
@@ -92,6 +89,9 @@ const WALK_MS = 900;
 /**
  * Class mode, drawn from props only (no Firebase, no LiveKit), so the live
  * class and the offline demo share exactly the same screens.
+ *
+ * One rule for every screen: what we look at is biggest, faces are to its
+ * right (below it on an upright phone), buttons are at the bottom.
  */
 export default function ClassView(p: ClassViewProps) {
   const { t } = useI18n();
@@ -104,16 +104,26 @@ export default function ClassView(p: ClassViewProps) {
   const myTable = tables.find((g) => g.uids.includes(p.myUid));
   const arrived = useDelayed(myTable?.id ?? null, WALK_MS);
   const room = myGroup ?? visited ?? (myTable && arrived === myTable.id ? myTable : undefined);
+  const [deckOpen, setDeckOpen] = useState(false);
 
   return (
-    <div className="fixed inset-0 flex flex-col bg-wall text-ink break-keep">
-      <header className="flex items-center gap-2 sm:gap-4 px-3 sm:px-5 pt-[env(safe-area-inset-top)] min-h-14 short:min-h-10 shrink-0 bg-board text-white">
-        <h1 className="font-extrabold truncate min-w-0 flex-1 sm:flex-none sm:max-w-[30vw]">{p.title}</h1>
+    <div className="fixed inset-0 flex flex-col bg-board text-ink break-keep">
+      <header className="flex items-center gap-2 sm:gap-3 px-3 sm:px-5 pt-[env(safe-area-inset-top)] min-h-14 short:min-h-11 shrink-0 text-white">
+        <h1 className="font-extrabold truncate min-w-0 flex-1 md:flex-none md:max-w-[28vw]">{p.title}</h1>
         <Steps phase={phase} />
-        <div className="hidden sm:block flex-1" />
-        <LangToggle className="shadow-none" />
-        <button onClick={p.onLeave} className="h-9 px-3 rounded-lg text-sm font-bold bg-white/15 hover:bg-white/25">
-          {t('hud.leave')}
+        <div className="hidden md:block flex-1" />
+        <button
+          onClick={p.onSaver}
+          aria-pressed={p.saver}
+          aria-label={t(p.saver ? 'class.saverOn' : 'class.saver')}
+          title={t(p.saver ? 'class.saverOn' : 'class.saver')}
+          className={`h-10 min-w-10 px-2.5 rounded-full text-sm font-bold flex items-center justify-center gap-1.5 ${p.saver ? 'bg-sun text-ink' : 'bg-white/15 hover:bg-white/25'}`}
+        >
+          <Icon name="signal" size={18} /> <span className="hidden lg:inline">{t(p.saver ? 'class.saverOn' : 'class.saver')}</span>
+        </button>
+        <LangToggle className="shadow-none h-10" />
+        <button onClick={p.onLeave} aria-label={t('hud.leave')} title={t('hud.leave')} className="h-10 min-w-10 px-2.5 rounded-full text-sm font-bold bg-white/15 hover:bg-white/25 flex items-center justify-center gap-1.5">
+          <Icon name="leave" size={18} /> <span className="hidden sm:inline">{t('hud.leave')}</span>
         </button>
       </header>
       {!p.online && <Banner tone="bad">{t('class.offline')}</Banner>}
@@ -127,13 +137,26 @@ export default function ClassView(p: ClassViewProps) {
             <RoomGrid {...p} rooms={rooms} />
           ) : phase === 'zones' ? (
             <PictureTables state={p.state} tables={tables} members={p.members} myUid={p.myUid} now={p.now} onSeat={p.onSeat} />
+          ) : phase === 'present' ? (
+            <Stage
+              presenters={p.state.presenters}
+              members={p.members}
+              myUid={p.myUid}
+              now={p.now}
+              media={p.media}
+              teacherUid={p.state.teacherUid}
+              share={p.share}
+              decks={p.decks}
+              onPage={p.onPage}
+            />
           ) : (
-            <Hall {...p} phase={phase} />
+            <Lobby {...p} phase={phase} />
           )}
-          <Toolbar {...p} phase={phase} inTalk={!!room && !teacher} />
+          <Toolbar {...p} phase={phase} inTalk={!!room && !teacher} onDeck={() => setDeckOpen(true)} />
         </main>
         {teacher && <TeacherRail {...p} phase={phase} />}
       </div>
+      {deckOpen && <DeckDialog pages={p.decks[p.myUid] ?? []} onAdd={p.onAddPages} onRemove={p.onRemovePage} onClose={() => setDeckOpen(false)} />}
     </div>
   );
 }
@@ -166,9 +189,7 @@ function Steps({ phase }: { phase: ClassPhase }) {
         <li
           key={x}
           aria-current={x === phase ? 'step' : undefined}
-          className={`px-3 py-1 rounded-full font-bold whitespace-nowrap ${
-            x === phase ? 'bg-sun text-ink' : 'text-white/65 hidden md:block'
-          }`}
+          className={`px-3 py-1 rounded-full font-bold whitespace-nowrap ${x === phase ? 'bg-sun text-ink' : 'text-white/75 hidden lg:block'}`}
         >
           {t(`class.phase.${x}` as StringKey)}
         </li>
@@ -185,166 +206,48 @@ function Banner({ children, tone }: { children: ReactNode; tone?: 'bad' }) {
   );
 }
 
-/* ─────────────  people  ───────────── */
+/* ─────────────  gather  ───────────── */
 
-function Video({ el, mirror, fit = 'cover' }: { el: HTMLVideoElement; mirror?: boolean; fit?: 'cover' | 'contain' }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const node = ref.current!;
-    el.style.cssText = `width:100%;height:100%;object-fit:${fit};${mirror ? 'transform:scaleX(-1)' : ''}`;
-    node.appendChild(el);
-    // Moving a <video> in the page pauses it.
-    el.play().catch(() => {});
-    return () => {
-      if (el.parentNode === node) node.removeChild(el);
-    };
-  }, [el, mirror, fit]);
-  return <div ref={ref} className="absolute inset-0" />;
-}
-
-/** One person on camera; falls back to their character on a slow line. */
-function PersonTile({ member, name, media, isMe, turn, enter = '' }: { enter?: string; member?: Member; name: string; media?: PersonMedia; isMe?: boolean; turn?: boolean }) {
+function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
   const { t } = useI18n();
-  const showVideo = media?.videoEl && media.camOn;
+  const { state, members, phase } = p;
+  const student = p.role === 'student';
+  const teacherMedia = state.teacherUid ? p.media[state.teacherUid] : undefined;
+  const late = phase === 'pairs';
+  const roundJustEnded = (state.phase === 'pairs' || state.phase === 'zones') && phase === 'lobby';
+
   return (
-    <div
-      className={`${enter} relative min-h-0 min-w-0 h-full rounded-xl overflow-hidden bg-board-deep transition-shadow ${
-        media?.speaking ? 'ring-4 ring-emerald-400' : turn ? 'ring-4 ring-sun' : ''
-      }`}
-    >
-      {showVideo ? (
-        <Video el={media.videoEl!} mirror={media.isLocal} />
-      ) : (
-        <div className="absolute inset-0 flex items-center justify-center pb-6">
-          {member && <Character look={member.look} height={112} />}
+    <div className="relative flex-1 min-h-0 flex flex-col px-2 sm:px-4 gap-2">
+      {roundJustEnded && <Confetti key={state.round} />}
+      <div className={`flex-1 min-h-0 grid gap-2 sm:gap-3 ${teacherMedia ? 'wide:grid-cols-[3fr_2fr] grid-rows-[1fr_auto] wide:grid-rows-1' : ''}`}>
+        {teacherMedia && <PersonTile name={t('class.teacher')} media={teacherMedia} />}
+        <div className="min-h-0 min-w-0 overflow-y-auto rounded-2xl bg-white p-4 sm:p-6 tight:py-3 flex flex-col justify-center gap-4 tight:gap-2">
+          <div>
+            <p className="text-2xl sm:text-3xl xl:text-4xl tight:text-xl font-extrabold text-balance">
+              {late ? t('class.lateTitle') : roundJustEnded ? t('class.roundDone', { n: state.round }) : t('class.lobbyTitle')}
+            </p>
+            <p className="mt-1 text-ink/80 sm:text-lg tight:text-sm text-balance">{late ? t('class.lateSub') : t(student ? 'class.lobbySub' : 'class.t.lobbySub')}</p>
+          </div>
+          {student && !late && <DeviceCheck />}
+          {!student && (
+            <div>
+              <p className="font-bold">{t('class.joinAt')}</p>
+              <p className="text-2xl 2xl:text-4xl font-extrabold break-all text-board">{p.code}</p>
+            </div>
+          )}
         </div>
-      )}
-      <div className="absolute left-2 bottom-2 right-2 flex flex-wrap items-center gap-1 min-w-0">
-        <span className="bg-black/70 text-white text-sm font-bold rounded-lg px-2 py-1 max-w-full truncate">
-          {name}
-          {isMe && ` (${t('class.me')})`}
-        </span>
-        {media && !media.micOn && <span className="bg-intl text-white rounded-lg p-1"><Icon name="micOff" size={16} /></span>}
-        {member && <CountryTag m={member} />}
+      </div>
+      <div className="shrink-0 max-h-[38%] overflow-y-auto tight:hidden">
+        <Crowd members={members} myUid={p.myUid} now={p.now} />
+      </div>
+      <div className="shrink-0 hidden tight:block short:hidden">
+        <Crowd members={members} myUid={p.myUid} now={p.now} line />
       </div>
     </div>
   );
 }
 
-function Seat({ m, now, isMe, small }: { m: Member; now: number; isMe: boolean; small: boolean }) {
-  return (
-    <li className={`relative flex flex-col items-center ${small ? 'w-[4.5rem]' : 'w-24'}`}>
-      <Emote m={m} now={now} />
-      <Character look={m.look} height={small ? 56 : 76} bob />
-      {/* Their desk, with a name plate in the country's colour. */}
-      <span className="relative -mt-3 w-full rounded-md bg-frame border-b-4 border-[#8f5f30] px-1 py-1 flex justify-center">
-        <span
-          className={`max-w-full truncate rounded px-1.5 text-xs leading-5 font-bold ${
-            isMe ? 'bg-sun text-ink' : m.country === 'KR' ? 'bg-kr text-white' : 'bg-intl text-white'
-          }`}
-        >
-          {m.name}
-        </span>
-      </span>
-    </li>
-  );
-}
-
-/* ─────────────  hall: gather + show time  ───────────── */
-
-function Hall(p: ClassViewProps & { phase: ClassPhase }) {
-  const { t } = useI18n();
-  const { state, members, phase } = p;
-  const presenting = phase === 'present' ? state.presenters : [];
-  const people = presenting.map((uid) => ({ uid, m: members.find((x) => x.uid === uid) }));
-  const teacherMedia = state.teacherUid ? p.media[state.teacherUid] : undefined;
-  const poster = presenting
-    .map((u) => p.posters[u] && { ...p.posters[u], own: u === p.myUid })
-    .find((x) => x && (x.status === 'approved' || (x.status === 'pending' && (x.own || p.role === 'teacher'))));
-  const seated = members.filter((m) => !presenting.includes(m.uid));
-  const late = state.phase === 'pairs' && phase === 'pairs';
-  const roundJustEnded = (state.phase === 'pairs' || state.phase === 'zones') && phase === 'lobby';
-  const big = p.share ? <Video el={p.share.videoEl} fit="contain" /> : poster ? (
-    <img src={poster.url} alt="" className="absolute inset-0 w-full h-full object-contain" />
-  ) : null;
-
-  return (
-    <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
-      {roundJustEnded && <Confetti key={state.round} />}
-      <section className="flex-[3] min-h-0 px-3 sm:px-6 pt-3 sm:pt-5 bg-wall">
-        <div className="h-full max-w-6xl mx-auto bg-board text-white border-[6px] border-frame rounded-lg p-2 sm:p-4 flex flex-col sm:flex-row gap-2 sm:gap-4">
-          {phase === 'present' && people.length > 0 ? (
-            <>
-              {big && <div className="relative flex-[3] min-w-0 min-h-0 bg-black/40 rounded-lg overflow-hidden">{big}</div>}
-              <div
-                className={`${big ? 'flex-[2] sm:flex-1' : 'flex-1'} min-w-0 min-h-0 grid gap-2 sm:gap-4 ${
-                  big ? 'grid-flow-col sm:grid-flow-row auto-cols-fr auto-rows-fr' : people.length === 1 ? 'grid-cols-1' : 'grid-cols-2 auto-rows-fr'
-                }`}
-              >
-                {people.map(({ uid, m }) => (
-                  <PersonTile key={uid} enter="gc-rise" member={m} name={m?.name ?? t('class.away')} media={p.media[uid]} isMe={uid === p.myUid} />
-                ))}
-              </div>
-            </>
-          ) : (
-            <div className="flex-1 min-w-0 min-h-0 overflow-y-auto flex flex-col md:flex-row items-center justify-evenly gap-4 px-2">
-              <div className="text-center md:text-left">
-              <p className="text-2xl sm:text-4xl font-extrabold text-balance">
-                {phase === 'present'
-                  ? t('class.nextUp')
-                  : late
-                    ? t('class.lateTitle')
-                    : roundJustEnded
-                      ? t('class.roundDone', { n: state.round })
-                      : t('class.lobbyTitle')}
-              </p>
-              <p className="text-white/80 sm:text-lg text-balance">
-                {phase === 'present' ? t('class.wantStage') : late ? t('class.lateSub') : t(p.role === 'teacher' ? 'class.t.lobbySub' : 'class.lobbySub')}
-              </p>
-              {phase === 'lobby' && p.role === 'student' && (
-                <ol className="mt-5 hidden sm:flex short:hidden flex-col gap-2 text-left">
-                  {(['class.step1', 'class.step2', 'class.step3'] as const).map((k, i) => (
-                    <li key={k} className="flex items-center gap-3 font-bold text-lg">
-                      <span className="w-8 h-8 rounded-full bg-sun text-ink grid place-items-center">{i + 1}</span>
-                      {t(k)}
-                    </li>
-                  ))}
-                </ol>
-              )}
-              </div>
-              {phase !== 'present' && !late && p.role === 'student' && <DeviceCheck />}
-              {phase === 'lobby' && p.role === 'teacher' && (
-                <div className="text-center bg-white text-ink rounded-xl px-6 py-4">
-                  <p className="font-bold text-sm">{t('class.joinAt')}</p>
-                  <p className="text-3xl sm:text-4xl font-extrabold tracking-wide break-all">{p.code}</p>
-                </div>
-              )}
-            </div>
-          )}
-          {teacherMedia && (
-            <div className="w-24 sm:w-44 h-20 sm:h-32 shrink-0 self-end">
-              <PersonTile name={t('class.teacher')} media={teacherMedia} />
-            </div>
-          )}
-        </div>
-      </section>
-      <section className="flex-[2] min-h-0 gc-floor border-t-8 border-frame mt-3 overflow-y-auto short:hidden">
-        <div className="flex items-center justify-center gap-2 text-sm font-bold pt-2">
-          {t('class.inClass', { n: members.length })}
-          <span className="rounded px-2 bg-kr text-white">{t('class.country.KR')} {members.filter((m) => m.country === 'KR').length}</span>
-          <span className="rounded px-2 bg-intl text-white">{t('class.country.INTL')} {members.filter((m) => m.country !== 'KR').length}</span>
-        </div>
-        <ul className="flex flex-wrap justify-center gap-x-2 gap-y-3 px-4 pt-3 pb-4 max-w-6xl mx-auto">
-          {seated.map((m) => (
-            <Seat key={m.uid} m={m} now={p.now} isMe={m.uid === p.myUid} small={members.length > 12} />
-          ))}
-        </ul>
-      </section>
-    </div>
-  );
-}
-
-/* ─────────────  1:1 talk  ───────────── */
+/* ─────────────  1:1 talk and picture tables  ───────────── */
 
 function TalkRoom(p: ClassViewProps & { room: Room; zone: boolean }) {
   const { t, lang } = useI18n();
@@ -357,7 +260,8 @@ function TalkRoom(p: ClassViewProps & { room: Room; zone: boolean }) {
   const i = pace?.i ?? currentCard(state, now);
   const card = cards[i];
   const alone = uids.length < 2;
-  const nameOf = (uid: string) => p.members.find((m) => m.uid === uid)?.name ?? t('class.away');
+  const member = (uid: string) => p.members.find((m) => m.uid === uid);
+  const nameOf = (uid: string) => member(uid)?.name ?? t('class.away');
   // Take turns going first. uids has one order for everyone, so all agree.
   const first = uids[i % uids.length];
   const left = state.endsAt - now;
@@ -365,91 +269,101 @@ function TalkRoom(p: ClassViewProps & { room: Room; zone: boolean }) {
   const nextIn = pace?.nextIn ?? state.startedAt + slot * (i + 1) - now;
   const last = !zone && i === cards.length - 1;
   const teacherHere = p.media[state.teacherUid];
-  // Partner first, me last, like any video call.
-  const order = [...uids].sort((a, b) => Number(a === p.myUid) - Number(b === p.myUid));
+  const partners = uids.filter((u) => u !== p.myUid);
+  const me = uids.includes(p.myUid);
+  const intro = !zone && me && now - state.startedAt < INTRO_MS;
 
-  const partners = uids.filter((u) => u !== p.myUid).map((u) => p.members.find((m) => m.uid === u));
-  const intro = !zone && p.role === 'student' && now - state.startedAt < INTRO_MS;
+  const tile = (uid: string, className = '') => (
+    <PersonTile key={uid} member={member(uid)} name={nameOf(uid)} media={p.media[uid]} isMe={uid === p.myUid} className={className} />
+  );
+  const teacherTile = teacherHere && <PersonTile key="teacher" name={t('class.teacher')} media={teacherHere} />;
+
+  const letter = (
+    <section className="gc-letter min-w-0 min-h-0" style={{ gridArea: 'letter' }}>
+      <div className="h-full overflow-y-auto bg-white rounded-lg p-3 sm:px-5 sm:py-4 tight:px-3 tight:py-1.5 flex flex-col">
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <span className="font-bold truncate">{zone ? t('zone.table', { n: table + 1 }) : topic[lang]}</span>
+          <span className={`font-extrabold tabular-nums whitespace-nowrap rounded-full px-3 py-1 ${left < 30_000 ? 'bg-intl text-white' : 'bg-ink text-white'}`}>
+            {t('class.timeLeft')} {clock(left)}
+          </span>
+        </div>
+        <div className="mt-2.5 tight:mt-1.5 flex gap-1.5" role="img" aria-label={t('class.question', { n: i + 1, total: cards.length })}>
+          {cards.map((c, k) => (
+            <span key={c.q} className="flex-1 h-2 rounded-full bg-ink/12 overflow-hidden">
+              <span className="block h-full bg-board rounded-full" style={{ width: `${k < i ? 100 : k > i ? 0 : Math.min(100, Math.max(4, 100 - (nextIn / slot) * 100))}%` }} />
+            </span>
+          ))}
+        </div>
+        <div key={i} className={`gc-slide ${zone ? 'xl:grid xl:grid-cols-2 xl:gap-x-6 xl:items-center' : 'wide:my-auto'}`}>
+          <div>
+          <p lang="en" className={`mt-2.5 tight:mt-1 font-extrabold leading-tight text-balance ${zone ? 'text-xl lg:text-2xl' : 'text-2xl lg:text-4xl'} tight:text-base`}>{card.q}</p>
+          {lang === 'ko' && <p className="mt-1 text-ink/75 sm:text-lg tight:text-xs tight:mt-0">{card.ko}</p>}
+          </div>
+          <div>
+          <p className={`mt-2 sm:mt-3 tight:mt-1.5 rounded-xl bg-floor px-3 py-2 tight:py-1 tight:text-sm ${zone ? '' : 'sm:text-xl'}`}>
+            <span className="block tight:hidden text-xs sm:text-sm font-bold text-ink/70">{t('class.sayIt')}</span>
+            <b lang="en">{card.starter}</b>
+          </p>
+          <p className="mt-2 sm:mt-3 tight:mt-1.5 inline-block bg-sun rounded-full px-4 py-1.5 tight:py-0.5 tight:text-sm font-extrabold">
+            {alone ? t('zone.alone') : first === p.myUid ? t('class.youFirst') : t('class.first', { name: nameOf(first) })}
+          </p>
+          </div>
+        </div>
+        <p className="mt-2 tight:hidden flex flex-wrap justify-between gap-x-4 text-sm text-ink/70">
+          <span>{zone ? t('zone.private') : t('class.thenAsk')}</span>
+          <span className="tabular-nums">{last ? t('class.last') : t('class.next', { t: clock(nextIn) })}</span>
+        </p>
+      </div>
+    </section>
+  );
+
+  if (zone) {
+    return (
+      <div className="gc-zone flex-1 min-h-0 px-2 sm:px-4">
+        {picture && (
+          <figure className="gc-open relative min-w-0 min-h-0 bg-white rounded-2xl overflow-hidden" style={{ gridArea: 'main' }}>
+            <img src={pictureSrc(picture.url)} alt={picture.title} className="absolute inset-0 w-full h-full object-contain" />
+          </figure>
+        )}
+        <div className="gc-cams" style={{ gridArea: 'cams' }}>
+          {partners.map((u) => tile(u))}
+          {me && tile(p.myUid)}
+          {teacherTile}
+        </div>
+        {letter}
+      </div>
+    );
+  }
 
   return (
     <div className="relative flex-1 min-h-0">
       {intro && (
-        <div role="status" className="absolute inset-0 z-20 bg-sun flex flex-col items-center justify-center gap-4 text-center p-4">
+        <div role="status" className="absolute -inset-1 z-20 bg-board text-white flex flex-col items-center justify-center gap-4 text-center p-4">
           <p className="text-2xl font-bold">{t('class.partnerIs')}</p>
-          <div className="flex justify-center gap-8">
-            {partners.map((m, i) => (
-              <div key={m?.uid ?? i} className={`flex flex-col items-center gap-3 ${i % 2 ? 'gc-from-right' : 'gc-from-left'}`}>
-                {m && <Character look={m.look} height={168} bob />}
-                <p className="text-4xl sm:text-5xl font-extrabold">{m?.name ?? t('class.away')}</p>
-                {m && <CountryTag m={m} />}
-              </div>
-            ))}
+          <div className="flex justify-center gap-4 sm:gap-8">
+            {partners.map((u, k) => {
+              const m = member(u);
+              return (
+                <div key={u} className={`gc-stamp ${k % 2 ? 'gc-from-right' : 'gc-from-left'}`}>
+                  <div className={`w-40 sm:w-60 aspect-square flex items-end justify-center overflow-hidden ${m?.country === 'KR' ? 'bg-[#a8d0ff]' : 'bg-[#ffc4b3]'}`}>
+                    {m && <Character look={m.look} height="82%" bob />}
+                  </div>
+                  <p className="mt-2 text-ink text-2xl sm:text-3xl font-extrabold truncate max-w-40 sm:max-w-60">{nameOf(u)}</p>
+                  {m && <CountryTag m={m} />}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
-      <div className="h-full flex flex-col short:flex-row gap-2 sm:gap-3 p-2 sm:p-4 max-w-6xl w-full mx-auto">
-      <div className={`flex-1 min-h-0 min-w-0 flex gap-2 sm:gap-3 ${picture ? 'flex-col lg:flex-row short:flex-col' : ''}`}>
-      {picture && (
-        <figure className="gc-open relative flex-[3] lg:flex-[2] short:flex-[3] min-h-0 min-w-0 bg-wall border-[6px] border-frame rounded-lg overflow-hidden">
-          <img src={pictureSrc(picture.url)} alt={picture.title} className="absolute inset-0 w-full h-full object-contain" />
-        </figure>
-      )}
-      <div
-        className={`min-h-0 min-w-0 grid gap-2 sm:gap-3 grid-flow-col auto-cols-fr ${
-          picture ? 'flex-[2] lg:flex-1 lg:grid-flow-row lg:auto-rows-fr short:flex-[2] short:grid-flow-col short:auto-rows-auto' : 'flex-1'
-        }`}
-      >
-        {order.map((uid) => (
-          <PersonTile
-            key={uid}
-            member={p.members.find((m) => m.uid === uid)}
-            name={nameOf(uid)}
-            media={p.media[uid]}
-            isMe={uid === p.myUid}
-            turn={!alone && uid === first}
-          />
-        ))}
-        {teacherHere && <PersonTile name={t('class.teacher')} media={teacherHere} />}
-      </div>
-      </div>
-
-      <section className="shrink-0 max-h-[55%] short:max-h-none short:w-[46%] overflow-y-auto bg-board text-white border-[6px] border-frame rounded-lg px-4 sm:px-6 short:px-3 py-2.5 sm:py-3">
-        <div className="flex items-center justify-between gap-3 text-sm">
-          <span className="font-bold text-white/80 truncate">
-            {zone ? t('zone.table', { n: table + 1 }) : `${topic.icon} ${topic[lang]}`} · {t('class.question', { n: i + 1, total: cards.length })}
-          </span>
-          <span className={`font-extrabold tabular-nums whitespace-nowrap rounded-full px-3 py-1 ${left < 30_000 ? 'bg-sun text-ink' : 'bg-white/15'}`}>
-            {t('class.timeLeft')} {clock(left)}
-          </span>
+      <div className="gc-talk h-full px-2 sm:px-4">
+        <div className="relative min-w-0 min-h-0 grid grid-flow-col auto-cols-fr gap-2" style={{ gridArea: 'cams' }}>
+          {(me ? partners : uids).map((u) => tile(u))}
+          {teacherTile}
+          {/* My own face: big enough to check, small enough to forget. */}
+          {me && <div className="absolute right-2 top-2 w-[26%] min-w-24 max-w-52 aspect-[4/3] grid rounded-2xl ring-4 ring-board">{tile(p.myUid)}</div>}
         </div>
-        <div className="mt-3 flex gap-1.5" aria-hidden>
-          {cards.map((c, k) => (
-            <span key={c.q} className="flex-1 h-2 rounded-full bg-white/20 overflow-hidden">
-              <span
-                className="block h-full bg-sun rounded-full"
-                style={{ width: `${k < i ? 100 : k > i ? 0 : Math.min(100, Math.max(4, 100 - (nextIn / slot) * 100))}%` }}
-              />
-            </span>
-          ))}
-        </div>
-        <div key={i} className="gc-slide">
-        <p lang="en" className="text-xl sm:text-2xl lg:text-3xl short:text-lg font-extrabold leading-snug mt-2 sm:mt-3 text-balance">{card.q}</p>
-        {lang === 'ko' && <p className="text-white/80 mt-0.5">{card.ko}</p>}
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <span className="bg-sun text-ink rounded-lg px-3 py-1.5 font-extrabold">
-            {alone ? t('zone.alone') : first === p.myUid ? t('class.youFirst') : t('class.first', { name: nameOf(first) })}
-          </span>
-          <span className="sm:text-lg">
-            <span className="text-white/70 text-sm mr-2">{t('class.sayIt')}</span>
-            <b lang="en">{card.starter}</b>
-          </span>
-        </div>
-        </div>
-        <div className="mt-2 flex flex-wrap justify-between gap-x-4 text-sm text-white/75">
-          <span>{zone ? t('zone.private') : t('class.thenAsk')}</span>
-          <span className="tabular-nums">{last ? t('class.last') : t('class.next', { t: clock(nextIn) })}</span>
-        </div>
-      </section>
+        {letter}
       </div>
     </div>
   );
@@ -459,57 +373,26 @@ function TalkRoom(p: ClassViewProps & { room: Room; zone: boolean }) {
 
 function Tool({ icon, label, on, warn, disabled, onClick }: { icon: IconName; label: string; on?: boolean; warn?: boolean; disabled?: boolean; onClick: () => void }) {
   return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      aria-pressed={on}
-      aria-label={label}
-      title={label}
-      className={`h-14 sm:h-12 short:h-10 flex-1 sm:flex-none max-w-24 sm:max-w-none px-1 sm:px-4 rounded-xl font-bold text-[0.7rem] leading-tight sm:text-sm flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 sm:whitespace-nowrap disabled:opacity-40 ${
-        warn ? 'bg-intl text-white' : on ? 'bg-sun text-ink' : 'bg-ink/8 hover:bg-ink/15'
-      }`}
-    >
-      <Icon name={icon} />
+    <button onClick={onClick} disabled={disabled} aria-pressed={on} className="group w-17 sm:w-24 short:w-auto flex flex-col short:flex-row items-center gap-1 short:gap-1.5 text-white font-bold text-xs sm:text-sm leading-tight text-center disabled:opacity-50">
+      <span className={`w-13 h-13 tight:w-11 tight:h-11 rounded-full grid place-items-center transition-transform group-active:scale-90 ${warn ? 'bg-intl text-white' : on ? 'bg-sun text-ink' : 'bg-white text-board'}`}>
+        <Icon name={icon} size={24} />
+      </span>
       <span>{label}</span>
     </button>
   );
 }
 
-function Toolbar(p: ClassViewProps & { phase: ClassPhase; inTalk: boolean }) {
+function Toolbar(p: ClassViewProps & { phase: ClassPhase; inTalk: boolean; onDeck: () => void }) {
   const { t } = useI18n();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const me = p.members.find((m) => m.uid === p.myUid);
   const student = p.role === 'student';
   const onStage = p.phase === 'present' && p.state.presenters.includes(p.myUid);
   const talking = !student || p.inTalk || onStage;
-  const poster = p.posters[p.myUid];
-
-  async function pick(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0];
-    e.target.value = '';
-    if (!f) return;
-    if (!f.type.startsWith('image/')) return setError(t('board.errImage'));
-    if (f.size > 8 * 1024 * 1024) return setError(t('board.errSize'));
-    setError(null);
-    setUploading(true);
-    try {
-      await p.onPoster(f);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Upload failed.');
-    } finally {
-      setUploading(false);
-    }
-  }
-
-  const status = error ?? (poster?.status === 'pending' ? t('class.posterWait') : poster?.status === 'rejected' ? t('class.posterNo') : null);
 
   return (
-    <footer className="shrink-0 bg-white border-t border-ink/10 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] short:pt-1 short:pb-1">
-      {onStage && <p className="text-center font-bold pb-2">{t('class.onStage')}</p>}
-      {student && !p.inTalk && status && <p className="text-center text-sm pb-2">{status}</p>}
-      <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+    <footer className="shrink-0 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] short:pt-1 short:pb-1">
+      {onStage && <p className="text-center font-bold text-white pb-1.5 tight:hidden">{t('class.onStage')}</p>}
+      <div className="flex flex-wrap items-start short:items-center justify-center gap-x-1 gap-y-2 tight:gap-y-1.5 short:gap-x-4">
         {p.needsTapForSound && <Tool icon="sound" label={t('hud.tapAudio')} on onClick={p.onSound} />}
         {talking && (
           <>
@@ -517,10 +400,8 @@ function Toolbar(p: ClassViewProps & { phase: ClassPhase; inTalk: boolean }) {
             <Tool icon={!p.canTalk || p.camOn ? 'cam' : 'camOff'} label={t('class.cam')} warn={p.canTalk && !p.camOn} disabled={!p.canTalk} onClick={p.onCam} />
           </>
         )}
-        {student && p.inTalk && p.phase === 'zones' && !p.state.locked && (
-          <Tool icon="table" label={t('zone.leave')} onClick={() => void p.onSeat(null)} />
-        )}
         {(!student || onStage) && !!navigator.mediaDevices?.getDisplayMedia && <Tool icon="screen" label={t('hud.share')} on={p.screenOn} disabled={!p.canTalk} onClick={p.onShare} />}
+        {student && p.inTalk && p.phase === 'zones' && !p.state.locked && <Tool icon="table" label={t('zone.leave')} onClick={() => void p.onSeat(null)} />}
         {student && !onStage && (
           <Tool
             icon="hand"
@@ -529,20 +410,16 @@ function Toolbar(p: ClassViewProps & { phase: ClassPhase; inTalk: boolean }) {
             onClick={() => p.onHand(!me?.hand)}
           />
         )}
-        {student && !p.inTalk && (
-          <>
-            {p.phase !== 'zones' && <Tool icon="picture" label={uploading ? t('class.uploading') : t(poster ? 'class.posterChange' : 'class.poster')} disabled={uploading} onClick={() => fileRef.current?.click()} />}
-            <input ref={fileRef} type="file" accept="image/*" hidden onChange={pick} />
-            <div className={onStage ? 'hidden' : 'flex justify-center w-full sm:w-auto short:w-auto order-last sm:order-none'}>
-              {CLASS_EMOJIS.map((e) => (
-                <button key={e} onClick={() => p.onEmo(e)} aria-label={e} className="w-11 h-12 text-2xl rounded-xl hover:bg-ink/10">
-                  {e}
-                </button>
-              ))}
-            </div>
-          </>
+        {student && !p.inTalk && p.phase !== 'zones' && <Tool icon="picture" label={t('deck.button')} onClick={p.onDeck} />}
+        {student && !p.inTalk && !onStage && (
+          <div className="flex bg-white rounded-full px-1.5 h-13 tight:h-11 items-center max-sm:order-first max-sm:mx-[10vw] short:order-none short:mx-0">
+            {CLASS_EMOJIS.map((e) => (
+              <button key={e} onClick={() => p.onEmo(e)} aria-label={e} className="w-11 h-11 short:h-9 text-2xl rounded-full hover:bg-ink/10 active:scale-125 transition-transform">
+                {e}
+              </button>
+            ))}
+          </div>
         )}
-        <Tool icon="signal" label={t(p.saver ? 'class.saverOn' : 'class.saver')} on={p.saver} onClick={p.onSaver} />
       </div>
     </footer>
   );
@@ -560,8 +437,8 @@ function RoomGrid(p: ClassViewProps & { rooms: Room[] }) {
   });
   rooms.sort((a, b) => Number(b.help) - Number(a.help) || Number(b.quiet) - Number(a.quiet));
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto gc-floor p-3 sm:p-5">
-      <h2 className="font-extrabold text-xl mb-3">{t('class.t.rooms', { n: rooms.length })}</h2>
+    <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5">
+      <h2 className="font-extrabold text-xl mb-3 text-white">{t('class.t.rooms', { n: rooms.length })}</h2>
       <ul className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
         {rooms.map(({ g, people, help, quiet }) => (
           <li key={g.id} className={`bg-white rounded-xl p-3 ${help ? 'ring-4 ring-sun' : ''}`}>
@@ -714,6 +591,14 @@ function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
 
       {phase === 'present' ? (
         <div className="space-y-2">
+          {state.presenters.map((u) => {
+            const waiting = (p.decks[u] ?? []).filter((x) => x.status === 'pending').map((x) => x.id);
+            return waiting.length > 0 && p.onApprove ? (
+              <button key={u} className={primary} onClick={() => p.onApprove?.(waiting)}>
+                {t('deck.approve', { name: members.find((m) => m.uid === u)?.name ?? '?', n: waiting.length })}
+              </button>
+            ) : null;
+          })}
           <p className="font-bold text-sm">{t('class.t.pick')}</p>
           <ul className="max-h-64 overflow-y-auto space-y-1">
             {byHand.map((m) => {
@@ -730,7 +615,7 @@ function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
                   >
                     <span className="truncate">{m.name}</span>
                     <CountryTag m={m} />
-                    <span className="ml-auto flex gap-1.5">{p.posters[m.uid] && <Icon name="picture" size={18} />}{!!m.hand && <Icon name="hand" size={18} />}</span>
+                    <span className="ml-auto flex gap-1.5">{!!p.decks[m.uid]?.length && <Icon name="picture" size={18} />}{!!m.hand && <Icon name="hand" size={18} />}</span>
                   </button>
                 </li>
               );

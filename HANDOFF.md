@@ -105,7 +105,9 @@ OpenAI 또는 Gemini 조합으로 동시 70명까지 안정. 월 비용 약 5만
 - `src/components/class/ClassView.tsx` — 화면 전체(Firebase 없음). `pages/ClassMode.tsx`가 실제 연결, `pages/ClassDemo.tsx`가 체험판(`/preview/class`)
 - LiveKit 룸: `stage-main`(전체), `grp-*`(짝). `mintLiveKitToken`이 모드·짝·발표자 여부로 입장/발언 권한을 결정
 - RTDB `rooms/{code}/members/{uid}`: { name, country, look, hand, emo, emoTs } — 위치 전송 없음
-- 발표 그림: `objects/stage-{uid}` (본인만 쓰기)
+- 발표자료: 한 장 = `objects/stage-{uid}-p0…p9` 문서 하나(본인만 쓰기·삭제, 장마다 따로 검수). 여러 장 묶기와 PDF 변환은 `src/lib/deck.ts`(pdfjs는 PDF를 고를 때만 내려받음). 지금 몇 장째인지는 발표자의 `members/{uid}/page`를 모두가 따라감
+- 이미지 검수 결과는 검사한 파일을 보여 주는 문서에만 기록(`functions/src/slides.ts`)
+- 화면 규칙: 볼 것(발표자료·그림)이 가장 크게, 얼굴은 항상 그 오른쪽(세로 휴대폰은 아래), 버튼은 맨 아래. 배치는 `styles.css`의 `gc-split`/`gc-zone`/`gc-talk`, 발표 화면은 `Stage.tsx`, 얼굴 칸은 `People.tsx`
 - 로컬 전체 테스트: `VITE_FB_EMULATOR=1` + `firebase emulators:start` + `livekit-server --dev`
 
 ### 알려진 버그 (Match 모드)

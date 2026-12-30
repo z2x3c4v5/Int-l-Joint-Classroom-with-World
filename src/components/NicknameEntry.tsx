@@ -4,6 +4,7 @@ import { fetchSession, isValidSessionCode, normaliseSessionCode } from '../lib/s
 import type { SessionMode } from '../lib/session';
 import type { Country } from '../lib/matchmaking';
 import AvatarPicker from './AvatarPicker';
+import Sky from './Sky';
 import { decodeLook, encodeLook, randomLook, type Look } from '../game/sprites';
 import { LangToggle, useI18n } from '../lib/i18n';
 
@@ -146,12 +147,13 @@ export default function NicknameEntry({ onJoined }: Props) {
 
   return (
     <div className="min-h-dvh relative gc-hall text-ink break-keep flex items-center justify-center p-4 sm:p-8">
+      <Sky />
       <LangToggle className="absolute top-4 right-4 z-10" />
       <form
         onSubmit={handleJoin}
-        className="gc-rise w-full max-w-4xl mt-12 md:mt-0 bg-white rounded-2xl shadow-[0_18px_0_-6px_rgba(33,48,43,0.18)] grid md:grid-cols-[20rem_1fr]"
+        className="gc-rise w-full max-w-4xl mt-12 md:mt-0 relative bg-white rounded-3xl p-2 grid md:grid-cols-[20rem_1fr]"
       >
-        <div className="bg-board text-white border-[6px] border-frame rounded-2xl p-4 sm:p-5">
+        <div className="bg-board text-white rounded-2xl p-4 sm:p-5">
           <AvatarPicker look={look} onChange={setLook} name={nickname.trim() || t('common.you')} />
         </div>
 

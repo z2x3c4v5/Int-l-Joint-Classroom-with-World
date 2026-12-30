@@ -1,3 +1,4 @@
+import { showsFile } from './slides';
 import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
 import { onObjectFinalized } from 'firebase-functions/v2/storage';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
@@ -123,10 +124,15 @@ export const moderateUploadedImage = onObjectFinalized(
       blockLevels.has(String(ss.violence)) ||
       blockLevels.has(String(ss.racy));
 
-    await getFirestore()
-      .doc(`sessions/${sessionCode}/objects/${objectId}`)
-      .set(
-        {
+    const db = getFirestore();
+    const ref = db.doc(`sessions/${sessionCode}/objects/${objectId}`);
+    // Pages can be swapped or removed while Vision looks, and this can also
+    // finish before the page is saved: the result counts for this file only.
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const done = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!showsFile(snap.get('imageUrl'), bucket, name)) return false;
+        tx.update(ref, {
           status: rejected ? 'rejected' : 'approved',
           safeSearch: {
             adult: ss.adult ?? 'UNKNOWN',
@@ -134,9 +140,12 @@ export const moderateUploadedImage = onObjectFinalized(
             racy: ss.racy ?? 'UNKNOWN',
           },
           moderatedAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true },
-      );
+        });
+        return true;
+      });
+      if (done) return;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
   },
 );
 

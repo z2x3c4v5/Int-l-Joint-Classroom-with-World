@@ -74,7 +74,7 @@ export default function PictureTables({
       <div className="flex flex-col items-center w-14">
         <Emote m={m} now={now} />
         <Character look={m.look} height={48} bob />
-        <span className={`max-w-full truncate rounded px-1.5 text-xs leading-5 font-bold ${m.uid === myUid ? 'bg-sun text-ink' : m.country === 'KR' ? 'bg-kr text-white' : 'bg-intl text-white'}`}>
+        <span className={`max-w-full truncate rounded-full px-2 text-xs leading-5 font-bold ${m.uid === myUid ? 'bg-sun text-ink' : m.country === 'KR' ? 'bg-white text-kr' : 'bg-white text-intl'}`}>
           {m.name}
         </span>
       </div>
@@ -84,12 +84,12 @@ export default function PictureTables({
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden gc-floor">
       <div ref={floor} className="relative max-w-6xl mx-auto p-3 sm:p-5">
-        <div className="bg-board text-white border-[6px] border-frame rounded-lg px-4 py-3 short:py-1 flex items-center gap-4">
+        <div className="bg-white text-ink rounded-2xl px-4 sm:px-6 py-3 short:py-1 flex items-center gap-4">
           <div className="flex-1 min-w-0">
             <h2 className="text-xl sm:text-2xl short:text-lg font-extrabold text-balance">{t(state.locked ? 'zone.locked' : 'zone.title')}</h2>
-            <p role="status" className={error ? 'font-bold text-sun' : 'text-white/80 text-sm sm:text-base short:hidden'}>{t(error ?? 'zone.sub')}</p>
+            <p role="status" className={error ? 'font-bold text-intl' : 'text-ink/80 text-sm sm:text-base short:hidden'}>{t(error ?? 'zone.sub')}</p>
           </div>
-          <span className="font-extrabold tabular-nums rounded-full px-3 py-1 bg-white/15">{clock(state.endsAt - now)}</span>
+          <span className="font-extrabold tabular-nums rounded-full px-3 py-1 bg-ink text-white">{clock(state.endsAt - now)}</span>
         </div>
 
         <p className="mt-3 short:hidden text-sm font-bold">{t('zone.standing', { n: standing.length })}</p>
@@ -106,7 +106,7 @@ export default function PictureTables({
                   disabled={full || mine || state.locked}
                   onClick={() => void onSeat(g.table).then(setError)}
                   aria-label={`${t('zone.table', { n: g.table + 1 })}, ${pic?.title ?? ''}, ${g.uids.length}/${state.cap}`}
-                  className={`w-full text-left bg-white rounded-xl border-4 p-2 transition-transform enabled:hover:-translate-y-1 enabled:active:scale-95 ${mine ? 'border-sun' : 'border-frame'}`}
+                  className={`w-full text-left bg-white rounded-2xl border-4 p-2 transition-transform enabled:hover:-translate-y-1 enabled:active:scale-95 ${mine ? 'border-sun' : 'border-white'}`}
                 >
                   <span className={`relative block aspect-[8/5] rounded-md overflow-hidden bg-wall ${full ? 'opacity-55' : ''}`}>
                     {pic && <img src={pictureSrc(pic.url)} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />}
@@ -117,10 +117,10 @@ export default function PictureTables({
                       <span className={`shrink-0 rounded px-2 py-0.5 ${full ? 'bg-ink/10' : 'bg-sun'}`}>{t(full ? 'zone.full' : 'zone.sit')}</span>
                     )}
                   </span>
-                  <span className="mt-1 flex justify-center gap-1 h-[4.5rem]">
+                  <span className="mt-1 flex justify-center gap-1 h-[4.25rem] bg-floor rounded-xl">
                     {g.uids.map((u) => byId.get(u)).filter((m): m is Member => !!m).map(person)}
                     {Array.from({ length: Math.max(0, state.cap - g.uids.length) }, (_, i) => (
-                      <span key={i} aria-hidden className="self-end mb-1 w-12 h-6 mx-1 rounded-[50%] border-2 border-dashed border-ink/30" />
+                      <span key={i} aria-hidden className="self-end mb-1 w-12 h-6 mx-1 rounded-[50%] border-2 border-dashed border-board/50" />
                     ))}
                   </span>
                 </button>
