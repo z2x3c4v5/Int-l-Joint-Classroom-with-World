@@ -5,6 +5,8 @@ import { auth, db, rtdb } from '../lib/firebase';
 import { CLASS_EMOJIS, EMPTY_CLASS, type ClassCountry, type ClassState, type Member } from '../lib/classMode';
 import { decodeLook } from '../game/sprites';
 
+const num = (v: unknown) => (typeof v === 'number' && v >= 0 ? v : undefined);
+
 /** Other students' data is untrusted: whitelist every field. */
 function sanitize(uid: string, raw: unknown): Member | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -19,8 +21,25 @@ function sanitize(uid: string, raw: unknown): Member | null {
     emo: typeof v.emo === 'string' && CLASS_EMOJIS.includes(v.emo) ? v.emo : undefined,
     emoTs: typeof v.emoTs === 'number' ? v.emoTs : undefined,
     page: typeof v.page === 'number' ? v.page : 0,
+    small: num(v.small),
+    pick: typeof v.pick === 'string' ? v.pick.slice(0, 16) : undefined,
+    say: num(v.say),
+    sayTs: num(v.sayTs),
     talkAt: typeof v.talkAt === 'number' ? v.talkAt : undefined,
   };
+}
+
+/** What a pupil shares about themselves besides their name. */
+interface Extra {
+  hand: number;
+  emo?: string;
+  emoTs?: number;
+  talkAt?: number;
+  page?: number;
+  small?: number;
+  pick?: string;
+  say?: number;
+  sayTs?: number;
 }
 
 interface Self {
@@ -37,13 +56,14 @@ interface Self {
  */
 export function useClass(sessionCode: string, self: Self | null) {
   const [state, setState] = useState<ClassState>(EMPTY_CLASS);
+  /** Follows today's topic when the teacher changes it. */
+  const [title, setTitle] = useState('');
   const [active, setActive] = useState(true);
   const [members, setMembers] = useState<Member[]>([]);
-  const [seats, setSeats] = useState<Record<string, number>>({});
   const [online, setOnline] = useState(true);
   const [now, setNow] = useState(Date.now());
   const offsetRef = useRef(0);
-  const extraRef = useRef<{ hand: number; emo?: string; emoTs?: number; talkAt?: number; page?: number }>({ hand: 0 });
+  const extraRef = useRef<Extra>({ hand: 0 });
   const seatedRef = useRef(false);
   const uid = auth.currentUser?.uid ?? null;
 
@@ -52,6 +72,7 @@ export function useClass(sessionCode: string, self: Self | null) {
       onSnapshot(
         doc(db, 'sessions', sessionCode),
         (snap) => {
+          setTitle(String(snap.data()?.title ?? ''));
           setActive(snap.data()?.active === true);
           setState({ ...EMPTY_CLASS, ...(snap.data()?.class ?? {}) });
         },
@@ -88,20 +109,6 @@ export function useClass(sessionCode: string, self: Self | null) {
     [sessionCode],
   );
 
-  // Picture tables: written by the server only (takeSeat, classControl).
-  useEffect(
-    () =>
-      onValue(
-        ref(rtdb, `rooms/${sessionCode}/seats`),
-        (snap) => {
-          const raw = (snap.val() ?? {}) as Record<string, unknown>;
-          setSeats(Object.fromEntries(Object.entries(raw).filter((e): e is [string, number] => typeof e[1] === 'number')));
-        },
-        console.error,
-      ),
-    [sessionCode],
-  );
-
   const { name, country, look } = self ?? {};
   useEffect(() => {
     const seat = uid && name && country ? ref(rtdb, `rooms/${sessionCode}/members/${uid}`) : null;
@@ -120,7 +127,7 @@ export function useClass(sessionCode: string, self: Self | null) {
     };
   }, [sessionCode, uid, name, country, look]);
 
-  function patch(p: { hand?: number; emo?: string; emoTs?: number; talkAt?: number; page?: number }) {
+  function patch(p: Partial<Extra>) {
     if (!uid || !self) return;
     extraRef.current = { ...extraRef.current, ...p };
     // Not on the list yet: this goes along when the seat is taken.
@@ -131,13 +138,17 @@ export function useClass(sessionCode: string, self: Self | null) {
   return {
     uid,
     state,
+    title,
     active,
     members,
-    seats,
     online,
     now,
     setHand: (up: boolean) => patch({ hand: up ? Date.now() + offsetRef.current : 0 }),
     setPage: (page: number) => patch({ page }),
+    setSmall: (small: number) => patch({ small }),
+    setPick: (pick: string, small: number) => patch({ pick, small, sayTs: 0 }), // the newest sentence is the one to show
+    /** One of the ready-made phrases; there is no free text between pupils. */
+    sendSay: (say: number) => patch({ say, sayTs: Date.now() + offsetRef.current }),
     markTalk: () => patch({ talkAt: Date.now() + offsetRef.current }),
     sendEmo: (emo: string) => patch({ emo, emoTs: Date.now() + offsetRef.current }),
   };

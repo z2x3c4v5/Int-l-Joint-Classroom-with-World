@@ -68,21 +68,11 @@ html, body { font-family: "Noto Sans KR", system-ui, sans-serif; }
   border-radius: 1rem;
   background: repeating-linear-gradient(135deg, #d63a22 0 16px, #fff 16px 28px, #5b9bff 28px 44px, #fff 44px 56px);
 }
-/* My partner arrives as a stamp: the holes are cut out of the paper's edge. */
-.gc-stamp {
-  padding: 18px;
-  background: #fff;
-  --hole: radial-gradient(circle, transparent 6px, #000 6.5px);
-  mask: conic-gradient(#000 0 0) center / calc(100% - 20px) calc(100% - 20px) no-repeat, var(--hole) -10px -10px / 20px 20px round;
-}
-
 .gc-rise { animation: gc-rise 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
 @keyframes gc-rise { from { transform: translateY(24px); opacity: 0; } }
 /* Small motion: transform and opacity only, so old tablets keep up. */
 .gc-slide { animation: gc-slide 0.4s ease-out; }
 @keyframes gc-slide { from { transform: translateX(32px); opacity: 0; } }
-.gc-open { animation: gc-open 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.1); }
-@keyframes gc-open { from { transform: scale(0.35); opacity: 0; } }
 .gc-from-left { animation: gc-from-left 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.1) backwards; }
 @keyframes gc-from-left { from { transform: translateX(-60vw); } }
 .gc-from-right { animation: gc-from-right 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.1) backwards; }
@@ -92,7 +82,7 @@ html, body { font-family: "Noto Sans KR", system-ui, sans-serif; }
 .gc-paper { position: absolute; top: -16px; width: 9px; height: 14px; animation: gc-paper 2.8s ease-in forwards; }
 @keyframes gc-paper { to { transform: translate(var(--dx), 70vh) rotate(var(--r)); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .gc-rise, .gc-slide, .gc-open, .gc-from-left, .gc-from-right { animation: none; }
+  .gc-rise, .gc-slide, .gc-from-left, .gc-from-right { animation: none; }
   .gc-float { animation: none; }
   .gc-paper { display: none; }
 }

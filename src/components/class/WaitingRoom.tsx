@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Emote, Face } from './People';
 import DeviceCheck from './DeviceCheck';
 import Icon, { type IconName } from '../Icon';
-import type { ClassCountry, Member } from '../../lib/classMode';
+import type { ClassCountry, ClassState, Member } from '../../lib/classMode';
 import type { DeckPage } from '../../lib/deck';
 import { useI18n, type StringKey } from '../../lib/i18n';
 
@@ -26,7 +26,8 @@ const HELLO: Record<'ko' | 'en', [string, string, string][]> = {
  * Where pupils arrive before class. No call is open yet, so nobody is seen or
  * heard and waiting uses no LiveKit minutes. The teacher's "gather" ends it.
  */
-export default function WaitingRoom({ members, myUid, now, pages, onDeck }: {
+export default function WaitingRoom({ lesson, members, myUid, now, pages, onDeck }: {
+  lesson: ClassState['lesson'];
   members: Member[];
   myUid: string;
   now: number;
@@ -46,6 +47,13 @@ export default function WaitingRoom({ members, myUid, now, pages, onDeck }: {
           <div className="px-1 pt-2 short:pt-0">
             <h2 className="text-3xl sm:text-4xl xl:text-5xl tight:text-2xl font-extrabold text-balance">{name ? t('lounge.hello', { name }) : t('lounge.title')}</h2>
             <p role="status" className="mt-1.5 sm:text-xl tight:text-sm text-balance">{t('lounge.sub')}</p>
+            {lesson && (
+              <p className="mt-3 tight:mt-2 rounded-2xl bg-sun text-ink px-4 py-3 tight:py-1.5 leading-tight">
+                <span className="block text-sm font-bold">{t('lesson.today')}</span>
+                <b className="block text-2xl xl:text-3xl tight:text-lg text-balance">{lesson[lang]}</b>
+                {lang === 'ko' && lesson.en !== lesson.ko && <span lang="en" className="block short:hidden mt-0.5 sm:text-lg tight:text-sm">{lesson.en}</span>}
+              </p>
+            )}
           </div>
           <div className="wide:flex-1 short:flex-none! grid grid-cols-2 gap-2 sm:gap-3">
             {(['KR', 'INTL'] as const).map((c) => <School key={c} country={c} members={members} myUid={myUid} now={now} />)}
@@ -111,7 +119,7 @@ function School({ country, members, myUid, now }: { country: ClassCountry; membe
         {here.map((m) => (
           <li key={m.uid} className="gc-rise relative shrink-0 w-15 flex flex-col items-center">
             <Emote m={m} now={now} />
-            <Face m={m} size={44} />
+            <Face m={m} size={48} />
             <span className={`max-w-full truncate rounded-full px-2 text-xs leading-5 font-bold ${m.uid === myUid ? 'bg-sun' : 'bg-white'}`}>{m.name}</span>
           </li>
         ))}

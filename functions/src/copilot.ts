@@ -3,7 +3,8 @@
  * here, so a confused model can at worst propose a boring lesson. Pure: the
  * demo and the tests use the same code.
  */
-export const TOPIC_IDS = ['hello', 'school', 'food', 'festival', 'hobby', 'town'];
+/** 'lesson' = today's topic, set by the teacher before class. */
+export const TOPIC_IDS = ['lesson', 'hello', 'school', 'food', 'festival', 'hobby', 'town'];
 
 export interface Card {
   q: string;
@@ -17,8 +18,8 @@ export interface CustomTopic {
 }
 export type Step =
   | { type: 'pairs'; minutes: number; topicId: string; custom?: CustomTopic }
-  | { type: 'zones' | 'show' | 'present' | 'lobby'; minutes: number }
-  | { type: 'repair' | 'extend' | 'lock' | 'unlock' }
+  | { type: 'show' | 'present' | 'lobby'; minutes: number }
+  | { type: 'repair' | 'extend' }
   | { type: 'notice'; text: string };
 
 export interface AiReply {
@@ -55,14 +56,11 @@ function parseStep(raw: unknown): Step | null {
     }
     case 'show':
       return { type: 'show', minutes: Math.max(6, minutes(r.minutes)) };
-    case 'zones':
     case 'present':
     case 'lobby':
       return { type: r.type, minutes: minutes(r.minutes) };
     case 'repair':
     case 'extend':
-    case 'lock':
-    case 'unlock':
       return { type: r.type };
     case 'notice': {
       const t = text(r.text, 120);
@@ -98,25 +96,27 @@ export const COPILOT_PROMPT = [
   'Reply with ONE JSON object and nothing else: {"say": string, "steps": Step[]}.',
   '"say": at most 3 short sentences, in the language the teacher wrote in.',
   'Step is one of:',
-  '{"type":"pairs","minutes":1-30,"topicId":"hello|school|food|festival|hobby|town"} everyone talks 1:1 with a new partner from the other country, guided by question cards;',
+  '{"type":"pairs","minutes":1-30,"topicId":"lesson|hello|school|food|festival|hobby|town"} everyone talks 1:1 with a new partner from the other country, guided by question cards; "lesson" is today\'s topic from the status, the others are general;',
   'the same with "custom":{"ko":string,"en":string,"cards":[{"q":string,"starter":string,"ko":string}]} instead of topicId when no listed topic fits: 5 cards, q and starter in A1-A2 English with ___ for blanks, ko a short Korean explanation;',
-  '{"type":"zones","minutes":n} pupils pick a table with a picture and talk about it with whoever sits there;',
-  '{"type":"show","minutes":6-30} pupils present their slides to one partner from abroad, with question stops; 12 minutes suits a pair;',
+  '{"type":"show","minutes":6-30} pupils present their slides to one partner from abroad, with question stops; 12 minutes suits a pair, and whoever finishes early goes on with guided small talk;',
   '{"type":"present","minutes":n} pupils present on stage; {"type":"lobby","minutes":n} everyone gathers and listens to the teacher;',
-  '{"type":"repair"} find partners for pupils without one; {"type":"extend"} one more minute; {"type":"lock"} / {"type":"unlock"} stop or allow changing picture tables; {"type":"notice","text":string} short message to all pupils, in simple English plus Korean.',
-  'For a lesson plan, make the minutes add up to the requested length minus about 10% for moving, start with an easy topic, and end with present or lobby.',
+  '{"type":"repair"} find partners for pupils without one; {"type":"extend"} one more minute; {"type":"notice","text":string} short message to all pupils, in simple English plus Korean.',
+  'For a lesson plan, make the minutes add up to the requested length minus about 10% for moving, start with an easy topic, build the lesson around today\'s topic if there is one, and end with present or lobby.',
   'For a question about the class, answer in "say" and add steps only if they help. Never invent facts that are not in the status.',
 ].join('\n');
 
-/** A sensible lesson without any AI: used by the button "basic plan" and the demo. */
-export function basicPlan(total: number): Step[] {
+/**
+ * A sensible lesson without any AI: used by the button "basic plan" and the
+ * demo. Break the ice, present to a partner, talk about the topic, show some.
+ */
+export function basicPlan(total: number, lesson = false): Step[] {
   const n = Math.min(90, Math.max(15, Math.round(total) || 40));
-  const talk = Math.max(2, Math.round(n * 0.16));
+  const talk = Math.max(2, Math.round(n * 0.12));
   return [
     { type: 'lobby', minutes: Math.max(2, Math.round(n * 0.08)) },
     { type: 'pairs', minutes: talk, topicId: 'hello' },
-    { type: 'zones', minutes: Math.max(3, Math.round(n * 0.22)) },
-    { type: 'pairs', minutes: talk, topicId: 'food' },
-    { type: 'present', minutes: Math.max(3, Math.round(n * 0.28)) },
+    { type: 'show', minutes: Math.min(30, Math.max(6, Math.round(n * 0.4))) },
+    { type: 'pairs', minutes: talk, topicId: lesson ? 'lesson' : 'food' },
+    { type: 'present', minutes: Math.max(3, Math.round(n * 0.2)) },
   ];
 }

@@ -16,11 +16,8 @@ The teacher moves the whole class from step to step; nobody wanders off.
    room at once. Shared timer, question cards, whose turn it is. Partners don't
    repeat until they have to; a surplus becomes trios so nobody sits alone.
    The teacher can visit any room, add a minute, or re-match latecomers.
-3. **Picture tables** – ZEP's best trick without the steering: tap a picture and
-   your character walks there, the picture opens, and camera/mic work only
-   between the people at that table. Upload your own pictures (the AI writes
-   five questions for each) or use the built-in four. The server keeps the
-   seats, so tables never overfill; the teacher can lock seats or seat everyone.
+3. **Pair presentations** – pupils present slides to a partner (see below).
+   Whoever finishes early goes on to small talk instead of waiting.
 4. **Show time** – the teacher puts up to 4 students on stage. Only they can
    send camera/mic (enforced in the LiveKit token).
    Students upload up to 10 pages (pictures or a PDF); the presenter's arrows
@@ -33,6 +30,18 @@ its right (below it on an upright phone), buttons are at the bottom.
 steps with buttons. It never acts alone; with the checkbox on, the plan moves
 on by the clock and pupils left alone are matched. It is sent head counts and
 room numbers, never names. "Basic plan" works without any AI key.
+
+**Today's topic**: lessons have a fixed topic, so the teacher types it when
+creating the class (Korean, English, or both). It is on the waiting-room screen,
+the AI translates it and writes the 1:1 questions and small-talk cards once, and
+it is the background for questions about slides. Without AI, plain questions
+that fit any topic are used. General topics are still one tap away.
+
+**Small talk with help** (`functions/src/smalltalk.ts`): easy questions with
+answers to tap. The sentence is read aloud on the pupil's own device (built-in
+voice, free) and appears on the friend's screen, so a child with little English
+can take part. **Quick phrases** ("Can you say that again, please?") work the same
+way in every pair room. Ready-made sentences only: no typing, no AI, no cost.
 
 **Waiting room**: pupils land here first and check their camera and mic, add
 slides and practise a greeting until the teacher presses start. No call is open

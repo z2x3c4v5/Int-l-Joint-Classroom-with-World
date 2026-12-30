@@ -92,7 +92,6 @@ OpenAI 또는 Gemini 조합으로 동시 70명까지 안정. 월 비용 약 5만
   - 복도·교실의 빈 공간 = 거리 기반 대화(LiveKit 룸 `pa-hall` 또는 교실 id, 벽 너머는 안 들림)
   - 책상 구역 = 그 책상 전용 LiveKit 룸, 정확히 2명이면 그 책상의 AI 튜터(부엉이)가 진행
 - **AI 튜터 발표 듣기**: 튜터 창 "🎤 발표하기" → 브라우저 음성인식(Web Speech, en-US) → `feedback` 액션으로 칭찬/교정/후속질문. 음성인식 미지원 브라우저는 입력창으로 대체
-- **그림 테이블** (`class.phase === 'zones'`): 좌석은 RTDB `rooms/{code}/seats/{uid}`, 서버만 기록(`takeSeat`, `classControl`의 zones/autoseat/repair). 통화방은 `zone-{round}-{table}`이고 그 자리에 앉은 학생만 토큰을 받음. 화면은 `PictureTables.tsx`, 기본 그림은 `src/lib/pictures.ts`
 - **AI 수업 도우미**: `teacherAi`(선생님 비밀번호 필수, 인원수와 방 번호만 전송, 이름 없음) → `functions/src/copilot.ts`가 응답을 검사해 허용된 단계만 통과. 자동 진행은 선생님 탭의 `AiPanel.tsx`에서 돌므로 탭을 닫으면 멈춤
 - **언어 자동 선택**: `country` 함수가 내장 IP 표(`functions/src/kr-ranges.json`, 갱신은 `functions/scripts/build-kr-ranges.mjs`)로 판단. 한국이면 한국어, 그 외 영어. 응답이 없으면 기기 시간대. `한|EN`을 직접 누르면 그 선택(`gc.lang.choice`)이 우선. npm의 `@ip-location-db/*`는 제작자가 오류를 공지한 자료라 쓰지 말 것
 - 튜터는 영어로 말하고, 한국어 모드면 help/feedback에 💡 한국어 한 줄 추가
@@ -110,8 +109,11 @@ OpenAI 또는 Gemini 조합으로 동시 70명까지 안정. 월 비용 약 5만
 - 화면 규칙: 볼 것(발표자료·그림)이 가장 크게, 얼굴은 항상 그 오른쪽(세로 휴대폰은 아래), 버튼은 맨 아래. 배치는 `styles.css`의 `gc-split`/`gc-zone`/`gc-talk`, 발표 화면은 `Stage.tsx`, 얼굴 칸은 `People.tsx`
 - 로컬 전체 테스트: `VITE_FB_EMULATOR=1` + `firebase emulators:start` + `livekit-server --dev`
 
-- **대기실**: `class.waiting`(기본 true)이고 `phase === 'lobby'`일 때 학생은 `WaitingRoom.tsx`를 봄. 선생님의 `lobby`(수업 시작 버튼)·`round`·`zones`·`present` 중 무엇이든 실행되면 false가 되고 다시 돌아가지 않음. 대기 중 학생은 LiveKit에 접속하지 않음(출석은 RTDB). AI는 쓰지 않음
-- **캐릭터 없음**: 수업 진행 모드에서는 픽셀 캐릭터를 쓰지 않음. 카메라가 없으면 이름 첫 글자(`Face`)만 보임. 캐릭터와 꾸미기는 자유(ZEP식) 모드에만 남아 있음
+- **대기실**: `class.waiting`(기본 true)이고 `phase === 'lobby'`일 때 학생은 `WaitingRoom.tsx`를 봄. 선생님의 `lobby`(수업 시작 버튼)·`round`·`show`·`present` 중 무엇이든 실행되면 false가 되고 다시 돌아가지 않음. 대기 중 학생은 LiveKit에 접속하지 않음(출석은 RTDB). AI는 쓰지 않음
+- **친구 우표**: 수업 진행 모드에는 꾸미는 캐릭터가 없음. 카메라가 없을 때와 친구 목록에는 동물 우표(`Friend.tsx`의 `Face`)가 보이고, 동물은 이름으로 정해져 어느 화면에서나 같음. 바탕색이 한국(파랑)·해외(주황). 개·돼지·원숭이는 종교나 놀림 문제가 있을 수 있어 일부러 뺌
+- **오늘의 주제** (`class.lesson`): 수업을 만들 때 `createSession`의 `topic`/`topicEn`, 수업 중에는 `classControl`의 `lesson`. 기본 질문이 바로 들어가고, 선생님 화면이 `teacherAi` `kind: 'lesson'`을 한 번 불러 번역·질문 5개·스몰톡 3개로 바꿈(실패해도 기본 질문으로 진행). 1:1 대화는 `topicId: 'lesson'`, 자료 질문을 만들 때도 주제를 함께 보냄
+- **스몰톡** (`functions/src/smalltalk.ts`, `SmallTalk.tsx`): 짝 발표가 끝난 방에서 스티커 다음에 나옴(버튼 또는 30초 뒤). 질문 위치와 고른 대답은 각자 `members/{uid}`의 `small`(라운드×1000+번호)·`pick`에 쓰고, 방은 가장 앞선 번호를 따라가므로 서버 함수가 필요 없음. "급할 때 한마디"는 `say`(문장 번호)·`sayTs`. 번호만 오가고 자유 글은 없음
+- **영어로 듣기** (`Speak.tsx`): 기기에 든 음성(speechSynthesis)이라 무료. 없는 기기에서는 버튼이 안 보임. 아이패드는 통화 중 소리가 작을 수 있어 실제 기기 확인 필요
 - **짝 발표** (`phase: 'show'`): 규칙은 모두 `functions/src/show.ts`(시험 `show.test.ts`)이고 서버·앱·체험판이 함께 씀. 화면은 `ShowRoom.tsx`(학생)·`ShowTeacher.tsx`(선생님 "발표" 탭)·`useShow.ts`
   - 한 사람마다 발표 35% → 질문 15% → 발표 35% → 질문 15%, 마지막 1분은 스티커. 단계는 시계로 저절로 넘어가고, 학생이 버튼을 누르면 빨리 넘어감(`showTalk`: `next`/`ask`/`stickers`, 자유 글 없음)
   - RTDB `rooms/{code}/`: `talks/{방}`(진행 상태와 기록), `cards/{uid}`(승인한 질문만), `notes/{uid}`(자료 요약·선생님 체크, 학생은 못 읽음), `reports/{uid}`(보낸 총평, 본인만 읽음), `said/{uid}`(말한 시간 초, 본인만 쓰기). 서버 시작마다 지우지 않고 쌓이므로 학기 말에 수업 데이터를 지울 것

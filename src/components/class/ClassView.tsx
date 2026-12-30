@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { InviteCard, RoomGrid, TeacherRail } from './Teacher';
-import PictureTables from './PictureTables';
 import { CountryTag, Crowd, Face, PersonTile, type PersonMedia } from './People';
 import Stage, { DeckDialog } from './Stage';
 import Icon, { type IconName } from '../Icon';
@@ -9,27 +8,23 @@ import ShowRoom from './ShowRoom';
 import type { ApprovedAsks, ShowMove } from '../../hooks/useShow';
 import type { AskCard, ReportRow, ShowRecord } from '../../../functions/src/show';
 import WaitingRoom from './WaitingRoom';
+import { Listen, RescuePanel, saidBy } from './Speak';
 import {
   CLASS_EMOJIS,
   clock,
-  PICTURE_CARDS,
   currentCard,
   isTimed,
   isWaiting,
   livePhase,
-  pictureCard,
   roundTopic,
-  tableGroups,
   type ClassAction,
   type ClassPhase,
   type ClassState,
   type Member,
-  type Picture,
 } from '../../lib/classMode';
 import type { DeckPage, DeckStep } from '../../lib/deck';
 import { HINTS_PER_ROUND, NO_HELP, VOICES_PER_ROUND, VOICE_ENABLED, VOICE_MS, type RoomHelp } from '../../../functions/src/help';
 import type { AiReply } from '../../../functions/src/copilot';
-import { pictureSrc } from '../../lib/pictures';
 import { LangToggle, useI18n, type StringKey } from '../../lib/i18n';
 import type { DeckAi } from '../../hooks/useShow';
 import type { DeckRead } from '../../../functions/src/show';
@@ -44,10 +39,6 @@ export interface ClassViewProps {
   myUid: string;
   state: ClassState;
   members: Member[];
-  /** Picture tables: who sits at which table. */
-  seats: Record<string, number>;
-  /** Sit at a table, or stand up with null. Resolves to a message key on failure. */
-  onSeat: (table: number | null) => Promise<StringKey | null>;
   now: number;
   online: boolean;
   /** Live camera/mic per person. Missing = show their initial instead. */
@@ -94,6 +85,11 @@ export interface ClassViewProps {
   onSound: () => void;
   onHand: (up: boolean) => void;
   onEmo: (e: string) => void;
+  /** Small talk: on to this question / this answer tapped. */
+  onSmall: (small: number) => void;
+  onPick: (pick: string, small: number) => void;
+  /** Send a rescue phrase to my room. */
+  onSay: (k: number) => void;
   onLeave: () => void;
   /* teacher */
   busy?: boolean;
@@ -103,8 +99,6 @@ export interface ClassViewProps {
   /** Resolves to true when it worked. */
   onControl?: (a: ClassAction) => Promise<boolean>;
   onAsk?: (text: string) => Promise<AiReply>;
-  /** Stores a picture for the tables and has the AI write its questions. */
-  onAddPicture?: (f: File) => Promise<{ picture: Picture; aiFailed: boolean }>;
   /** Lets the class see slides the automatic check hasn't cleared. */
   onApprove?: (pageIds: string[]) => Promise<void> | void;
 }
@@ -112,10 +106,7 @@ export interface ClassViewProps {
 const INTRO_MS = 4000;
 const AFTER_VOICE_MS = 8000;
 const HELP_BUTTON = 'min-h-12 tight:min-h-11 px-2 rounded-xl font-bold bg-board text-white hover:bg-board-deep disabled:bg-ink/10 disabled:text-ink/50 flex items-center justify-center gap-1.5 whitespace-nowrap text-sm sm:text-base';
-const PHASES: ClassPhase[] = ['lobby', 'pairs', 'zones', 'show', 'present'];
-/** Time to watch myself move to the table before the picture opens. */
-const WALK_MS = 900;
-
+const PHASES: ClassPhase[] = ['lobby', 'pairs', 'show', 'present'];
 /**
  * Class mode, drawn from props only (no Firebase, no LiveKit), so the live
  * class and the offline demo share exactly the same screens.
@@ -129,13 +120,8 @@ export default function ClassView(p: ClassViewProps) {
   const teacher = p.role === 'teacher';
   const waiting = isWaiting(p.state);
   const inGroups = phase === 'pairs' || phase === 'show';
-  const myGroup = inGroups ? p.state.groups.find((g) => g.uids.includes(p.myUid)) : undefined;
-  const tables = phase === 'zones' ? tableGroups(p.state, p.seats, p.members) : [];
-  const rooms: Room[] = phase === 'zones' ? tables.filter((g) => g.uids.length) : inGroups ? p.state.groups : [];
-  const visited = teacher ? rooms.find((g) => g.id === p.visiting) : undefined;
-  const myTable = tables.find((g) => g.uids.includes(p.myUid));
-  const arrived = useDelayed(myTable?.id ?? null, WALK_MS);
-  const room = myGroup ?? visited ?? (myTable && arrived === myTable.id ? myTable : undefined);
+  const rooms: Room[] = inGroups ? p.state.groups : [];
+  const room = rooms.find((g) => (teacher ? g.id === p.visiting : g.uids.includes(p.myUid)));
   const [deckOpen, setDeckOpen] = useState(false);
 
   return (
@@ -171,11 +157,9 @@ export default function ClassView(p: ClassViewProps) {
           {room && phase === 'show' ? (
             <ShowRoom key={room.id} {...p} room={room} />
           ) : room ? (
-            <TalkRoom key={room.id} {...p} room={room} zone={phase === 'zones'} />
-          ) : teacher && (inGroups || phase === 'zones') ? (
+            <TalkRoom key={room.id} {...p} room={room} />
+          ) : teacher && inGroups ? (
             <RoomGrid {...p} rooms={rooms} />
-          ) : phase === 'zones' ? (
-            <PictureTables state={p.state} tables={tables} members={p.members} myUid={p.myUid} now={p.now} onSeat={p.onSeat} />
           ) : phase === 'present' ? (
             <Stage
               presenters={p.state.presenters}
@@ -189,7 +173,7 @@ export default function ClassView(p: ClassViewProps) {
               onPage={p.onPage}
             />
           ) : waiting && !teacher ? (
-            <WaitingRoom members={p.members} myUid={p.myUid} now={p.now} pages={p.decks[p.myUid] ?? []} onDeck={() => setDeckOpen(true)} />
+            <WaitingRoom lesson={p.state.lesson} members={p.members} myUid={p.myUid} now={p.now} pages={p.decks[p.myUid] ?? []} onDeck={() => setDeckOpen(true)} />
           ) : (
             <Lobby {...p} phase={phase} />
           )}
@@ -205,19 +189,6 @@ export default function ClassView(p: ClassViewProps) {
 export interface Room {
   id: string;
   uids: string[];
-  /** Picture tables only. */
-  table?: number;
-}
-
-/** The value as it was `ms` ago (null passes through at once). */
-function useDelayed(value: string | null, ms: number) {
-  const [late, setLate] = useState<string | null>(null);
-  useEffect(() => {
-    if (value === null) return setLate(null);
-    const id = setTimeout(() => setLate(value), ms);
-    return () => clearTimeout(id);
-  }, [value, ms]);
-  return late;
 }
 
 /* ─────────────  header  ───────────── */
@@ -291,17 +262,15 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
   );
 }
 
-/* ─────────────  1:1 talk and picture tables  ───────────── */
+/* ─────────────  1:1 talk  ───────────── */
 
-function TalkRoom(p: ClassViewProps & { room: Room; zone: boolean }) {
+function TalkRoom(p: ClassViewProps & { room: Room }) {
   const { t, lang } = useI18n();
-  const { state, now, zone } = p;
-  const { uids, table = 0 } = p.room;
-  const picture = zone ? state.pictures[table % Math.max(1, state.pictures.length)] : undefined;
+  const { state, now } = p;
+  const { uids } = p.room;
   const topic = roundTopic(state);
-  const cards = zone ? (picture?.cards.length ? picture.cards : PICTURE_CARDS) : topic.cards;
-  const pace = zone ? pictureCard(state, now, cards.length) : null;
-  const i = pace?.i ?? currentCard(state, now);
+  const { cards } = topic;
+  const i = currentCard(state, now);
   const card = cards[i];
   const alone = uids.length < 2;
   const member = (uid: string) => p.members.find((m) => m.uid === uid);
@@ -309,13 +278,13 @@ function TalkRoom(p: ClassViewProps & { room: Room; zone: boolean }) {
   // Take turns going first. uids has one order for everyone, so all agree.
   const first = uids[i % uids.length];
   const left = state.endsAt - now;
-  const slot = pace?.slot ?? state.plannedMs / cards.length;
-  const nextIn = pace?.nextIn ?? state.startedAt + slot * (i + 1) - now;
-  const last = !zone && i === cards.length - 1;
+  const slot = state.plannedMs / cards.length;
+  const nextIn = state.startedAt + slot * (i + 1) - now;
+  const last = i === cards.length - 1;
   const teacherHere = p.media[state.teacherUid];
   const partners = uids.filter((u) => u !== p.myUid);
   const me = uids.includes(p.myUid);
-  const intro = !zone && me && now - state.startedAt < INTRO_MS;
+  const intro = me && now - state.startedAt < INTRO_MS;
   const help = p.helps[p.room.id] ?? NO_HELP;
   const [asking, setAsking] = useState<'hint' | 'voice' | null>(null);
   const [refused, setRefused] = useState<StringKey | null>(null);
@@ -333,7 +302,7 @@ function TalkRoom(p: ClassViewProps & { room: Room; zone: boolean }) {
   }
 
   const tile = (uid: string, className = '') => (
-    <PersonTile key={uid} member={member(uid)} name={nameOf(uid)} media={p.media[uid]} isMe={uid === p.myUid} className={className} />
+    <PersonTile key={uid} member={member(uid)} name={nameOf(uid)} media={p.media[uid]} isMe={uid === p.myUid} says={uid === p.myUid ? null : saidBy(member(uid), now)} className={className} />
   );
   const teacherTile = teacherHere && <PersonTile key="teacher" name={t('class.teacher')} media={teacherHere} />;
 
@@ -341,7 +310,7 @@ function TalkRoom(p: ClassViewProps & { room: Room; zone: boolean }) {
     <section className="gc-letter min-w-0 min-h-0" style={{ gridArea: 'letter' }}>
       <div className="h-full overflow-y-auto bg-white rounded-lg p-3 sm:px-5 sm:py-4 tight:px-3 tight:py-1.5 flex flex-col">
         <div className="flex items-center justify-between gap-3 text-sm">
-          <span className="font-bold truncate">{zone ? t('zone.table', { n: table + 1 }) : topic[lang]}</span>
+          <span className="font-bold truncate">{topic[lang]}</span>
           <span className={`font-extrabold tabular-nums whitespace-nowrap rounded-full px-3 py-1 ${left < 30_000 ? 'bg-intl text-white' : 'bg-ink text-white'}`}>
             {t('class.timeLeft')} {clock(left)}
           </span>
@@ -357,9 +326,12 @@ function TalkRoom(p: ClassViewProps & { room: Room; zone: boolean }) {
           <VoicePanel help={help} now={now} captions={p.captions} uids={uids} myUid={p.myUid} nameOf={nameOf} micOn={p.micOn} />
         ) : (
           <>
-        <div key={i} className={`gc-slide ${zone ? 'xl:grid xl:grid-cols-2 xl:gap-x-6 xl:items-center' : 'wide:my-auto'}`}>
+        <div key={i} className={`gc-slide wide:my-auto`}>
           <div>
-          <p lang="en" className={`mt-2.5 tight:mt-1 font-extrabold leading-tight text-balance ${zone ? 'text-xl lg:text-2xl' : 'text-2xl lg:text-4xl'} tight:text-base`}>{card.q}</p>
+          <div className="mt-2.5 tight:mt-1 flex items-start gap-2">
+            <p lang="en" className="flex-1 font-extrabold leading-tight text-balance text-2xl lg:text-4xl tight:text-base">{card.q}</p>
+            <Listen en={card.q} />
+          </div>
           {lang === 'ko' && <p className={`mt-1 text-ink/75 sm:text-lg tight:text-xs tight:mt-0 ${hint ? 'short:hidden' : ''}`}>{card.ko}</p>}
           </div>
           <div>
@@ -376,18 +348,21 @@ function TalkRoom(p: ClassViewProps & { room: Room; zone: boolean }) {
               </ul>
             </div>
           ) : (
-          <p className={`mt-2 sm:mt-3 tight:mt-1.5 rounded-xl bg-floor px-3 py-2 tight:py-1 tight:text-sm ${zone ? '' : 'sm:text-xl'}`}>
-            <span className="block tight:hidden text-xs sm:text-sm font-bold text-ink/70">{t('class.sayIt')}</span>
-            <b lang="en">{card.starter}</b>
-          </p>
+          <div className="mt-2 sm:mt-3 tight:mt-1.5 rounded-xl bg-floor px-3 py-2 tight:py-1 tight:text-sm sm:text-xl flex items-center gap-2">
+            <p className="flex-1">
+              <span className="block tight:hidden text-xs sm:text-sm font-bold text-ink/70">{t('class.sayIt')}</span>
+              <b lang="en">{card.starter}</b>
+            </p>
+            <Listen en={card.starter} small />
+          </div>
           )}
           <p className={`mt-2 sm:mt-3 tight:mt-1.5 bg-sun ${hint ? 'hidden' : 'inline-block'} rounded-full px-4 py-1.5 tight:py-0.5 tight:text-sm font-extrabold`}>
-            {alone ? t('zone.alone') : first === p.myUid ? t('class.youFirst') : t('class.first', { name: nameOf(first) })}
+            {alone ? t('class.alone') : first === p.myUid ? t('class.youFirst') : t('class.first', { name: nameOf(first) })}
           </p>
           </div>
         </div>
         <p className="mt-2 tight:hidden flex flex-wrap justify-between gap-x-4 text-sm text-ink/70">
-          <span>{zone ? t('zone.private') : t('class.thenAsk')}</span>
+          <span>{t('class.thenAsk')}</span>
           <span className="tabular-nums">{last ? t('class.last') : t('class.next', { t: clock(nextIn) })}</span>
         </p>
         {me && !alone && (
@@ -411,24 +386,6 @@ function TalkRoom(p: ClassViewProps & { room: Room; zone: boolean }) {
     </section>
   );
 
-  if (zone) {
-    return (
-      <div className="gc-zone flex-1 min-h-0 px-2 sm:px-4">
-        {picture && (
-          <figure className="gc-open relative min-w-0 min-h-0 bg-white rounded-2xl overflow-hidden" style={{ gridArea: 'main' }}>
-            <img src={pictureSrc(picture.url)} alt={picture.title} className="absolute inset-0 w-full h-full object-contain" />
-          </figure>
-        )}
-        <div className="gc-cams" style={{ gridArea: 'cams' }}>
-          {partners.map((u) => tile(u))}
-          {me && tile(p.myUid)}
-          {teacherTile}
-        </div>
-        {letter}
-      </div>
-    );
-  }
-
   return (
     <div className="relative flex-1 min-h-0">
       {intro && (
@@ -438,11 +395,10 @@ function TalkRoom(p: ClassViewProps & { room: Room; zone: boolean }) {
             {partners.map((u, k) => {
               const m = member(u);
               return (
-                <div key={u} className={`gc-stamp ${k % 2 ? 'gc-from-right' : 'gc-from-left'}`}>
-                  <div className={`w-40 sm:w-60 aspect-square flex items-center justify-center overflow-hidden ${m?.country === 'KR' ? 'bg-[#a8d0ff]' : 'bg-[#ffc4b3]'}`}>
-                    {m && <Face m={m} size={96} />}
-                  </div>
-                  <p className="mt-2 text-ink text-2xl sm:text-3xl font-extrabold truncate max-w-40 sm:max-w-60">{nameOf(u)}</p>
+                <div key={u} className={`flex flex-col items-center ${k % 2 ? 'gc-from-right' : 'gc-from-left'}`}>
+                  {m && <span className="tight:hidden"><Face m={m} size={190} /></span>}
+                  {m && <span className="hidden tight:block"><Face m={m} size={120} /></span>}
+                  <p className="mt-2 text-2xl sm:text-3xl font-extrabold truncate max-w-40 sm:max-w-60">{nameOf(u)}</p>
                   {m && <CountryTag m={m} />}
                 </div>
               );
@@ -455,7 +411,7 @@ function TalkRoom(p: ClassViewProps & { room: Room; zone: boolean }) {
           {(me ? partners : uids).map((u) => tile(u))}
           {teacherTile}
           {/* My own face: big enough to check, small enough to forget. */}
-          {me && <div className="absolute right-2 top-2 w-[26%] min-w-24 max-w-52 aspect-[4/3] grid rounded-2xl ring-4 ring-board">{tile(p.myUid)}</div>}
+          {me && <div className="absolute right-2 bottom-2 w-[26%] min-w-24 max-w-52 aspect-[4/3] grid rounded-2xl ring-4 ring-board">{tile(p.myUid)}</div>}
         </div>
         {letter}
       </div>
@@ -524,9 +480,12 @@ function Toolbar(p: ClassViewProps & { phase: ClassPhase; inTalk: boolean; onDec
   const student = p.role === 'student';
   const onStage = p.phase === 'present' && p.state.presenters.includes(p.myUid);
   const talking = !student || p.inTalk || onStage;
+  const [saying, setSaying] = useState(false);
+  useEffect(() => setSaying(false), [p.inTalk]);
 
   return (
-    <footer className="shrink-0 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] short:pt-1 short:pb-1">
+    <footer className="relative shrink-0 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] short:pt-1 short:pb-1">
+      {saying && <RescuePanel onSay={p.onSay} onClose={() => setSaying(false)} />}
       {onStage && <p className="text-center font-bold text-white pb-1.5 tight:hidden">{t('class.onStage')}</p>}
       <div className="flex flex-wrap items-start short:items-center justify-center gap-x-1 gap-y-2 tight:gap-y-1.5 short:gap-x-4">
         {p.needsTapForSound && <Tool icon="sound" label={t('hud.tapAudio')} on onClick={p.onSound} />}
@@ -537,7 +496,7 @@ function Toolbar(p: ClassViewProps & { phase: ClassPhase; inTalk: boolean; onDec
           </>
         )}
         {(!student || onStage) && !!navigator.mediaDevices?.getDisplayMedia && <Tool icon="screen" label={t('hud.share')} on={p.screenOn} disabled={!p.canTalk} onClick={p.onShare} />}
-        {student && p.inTalk && p.phase === 'zones' && !p.state.locked && <Tool icon="table" label={t('zone.leave')} onClick={() => void p.onSeat(null)} />}
+        {student && p.inTalk && <Tool icon="talk" label={t('say.tool')} on={saying} onClick={() => setSaying(!saying)} />}
         {student && !onStage && (
           <Tool
             icon="hand"
@@ -546,7 +505,7 @@ function Toolbar(p: ClassViewProps & { phase: ClassPhase; inTalk: boolean; onDec
             onClick={() => p.onHand(!me?.hand)}
           />
         )}
-        {student && !p.inTalk && p.phase !== 'zones' && !isWaiting(p.state) && <Tool icon="picture" label={t('deck.button')} onClick={p.onDeck} />}
+        {student && !p.inTalk && !isWaiting(p.state) && <Tool icon="picture" label={t('deck.button')} onClick={p.onDeck} />}
         {student && !p.inTalk && !onStage && (
           <div className="flex bg-white rounded-full px-1.5 h-13 tight:h-11 items-center max-sm:order-first max-sm:mx-[10vw] short:order-none short:mx-0">
             {CLASS_EMOJIS.map((e) => (

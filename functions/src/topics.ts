@@ -87,7 +87,7 @@ export interface Pace {
   plannedMs: number;
 }
 
-/** This round's topic: a listed one, or cards the AI wrote for the teacher. */
+/** This round's topic: today's lesson or another one with its own cards, or a listed one. */
 export const roundTopic = (s: Pick<Pace, 'custom' | 'topicId'>): Topic =>
   s.custom?.cards.length ? { id: 'custom', icon: '✨', ...s.custom } : topicById(s.topicId);
 
@@ -102,31 +102,8 @@ export function currentCard(s: Pace, now: number): number {
   return Math.max(0, Math.min(n - 1, Math.floor((now - s.startedAt) / slot)));
 }
 
-/** Works for any picture, for uploads without their own questions. */
-export const PICTURE_CARDS: TalkCard[] = [
-  { q: 'What do you see in the picture?', starter: 'I see ___.', ko: '그림에 보이는 것을 말해요' },
-  { q: 'What do you like in the picture? Why?', starter: 'I like ___ because ___.', ko: '마음에 드는 것과 이유를 말해요' },
-  { q: 'How does this picture make you feel?', starter: 'I feel ___.', ko: '그림을 본 느낌을 말해요' },
-  { q: 'Is there something like this in your country?', starter: 'In my country, there is ___.', ko: '우리나라에도 비슷한 것이 있는지 말해요' },
-  { q: 'Ask your friend one question about the picture!', starter: 'What is ___? / Where is ___?', ko: '그림에 대해 친구에게 질문해요' },
-];
-
-const CARD_MS = 60_000;
-
-/** Pupils sit down at different times, so tables simply change card every minute. */
-export function pictureCard(s: Pick<Pace, 'startedAt'>, now: number, total: number) {
-  const since = Math.max(0, now - s.startedAt);
-  return { i: Math.floor(since / CARD_MS) % total, nextIn: CARD_MS - (since % CARD_MS), slot: CARD_MS };
-}
-
-/** The question a room is looking at right now. table = null for 1:1 talk. */
-export function cardNow(s: Pace & { pictures: { cards: TalkCard[] }[] }, table: number | null, now: number) {
-  if (table === null) {
-    const i = currentCard(s, now);
-    return { i, card: roundTopic(s).cards[i] };
-  }
-  const own = s.pictures[table % Math.max(1, s.pictures.length)]?.cards;
-  const cards = own?.length ? own : PICTURE_CARDS;
-  const { i } = pictureCard(s, now, cards.length);
-  return { i, card: cards[i] };
+/** The question a 1:1 pair is looking at right now. */
+export function cardNow(s: Pace, now: number) {
+  const i = currentCard(s, now);
+  return { i, card: roundTopic(s).cards[i] };
 }

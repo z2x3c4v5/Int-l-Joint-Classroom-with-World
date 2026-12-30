@@ -38,7 +38,6 @@ test('AI hints are cut to size; nonsense is dropped', () => {
 });
 
 test('the server knows which card a room is on', () => {
-  const s = { topicId: 'food', custom: null, startedAt: 0, plannedMs: 300_000, pictures: [{ cards: [] }] };
-  assert.equal(cardNow(s, null, 61_000).card, TOPICS.find((t) => t.id === 'food')!.cards[1]);
-  assert.equal(cardNow(s, 0, 125_000).i, 2);
+  const s = { topicId: 'food', custom: null, startedAt: 0, plannedMs: 300_000 };
+  assert.equal(cardNow(s, 61_000).card, TOPICS.find((t) => t.id === 'food')!.cards[1]);
 });

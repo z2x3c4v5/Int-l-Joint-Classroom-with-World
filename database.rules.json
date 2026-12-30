@@ -10,9 +10,6 @@
             ".validate": "newData.hasChildren(['name','country']) && newData.child('name').isString() && newData.child('name').val().length <= 16 && (newData.child('country').val() == 'KR' || newData.child('country').val() == 'INTL')"
           }
         },
-        "seats": {
-          ".read": "auth != null"
-        },
         "talks": {
           ".read": "auth != null"
         },

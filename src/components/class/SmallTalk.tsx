@@ -1,0 +1,126 @@
+import { useEffect, useRef } from 'react';
+import type { ClassViewProps, Room } from './ClassView';
+import { PersonTile } from './People';
+import { Listen, saidBy, speak } from './Speak';
+import Icon from '../Icon';
+import { clock } from '../../lib/classMode';
+import { useI18n } from '../../lib/i18n';
+import { pickKey, pickOf, smallAt, smallCards, smallNumber } from '../../../functions/src/smalltalk';
+
+/**
+ * What a pair does when its talks are over and the others are not: easy
+ * questions with answers to tap. The tapped sentence is read aloud here and
+ * shown at the friend's, so a pupil without English can still take part.
+ */
+export default function SmallTalk(p: ClassViewProps & { room: Room }) {
+  const { t, lang } = useI18n();
+  const { state, now } = p;
+  const { uids } = p.room;
+  const member = (u: string) => p.members.find((m) => m.uid === u);
+  const nameOf = (u: string) => member(u)?.name ?? t('class.away');
+  const cards = smallCards(p.room.id, state.lesson);
+  const at = smallAt(state.round, uids.map((u) => member(u)?.small));
+  const card = cards[at % cards.length];
+  const me = uids.includes(p.myUid);
+  const friends = uids.filter((u) => u !== p.myUid);
+  const chosen = (u: string) => pickOf(member(u)?.pick, state.round, at);
+  const mine = me ? chosen(p.myUid) : null;
+  const my = mine === null ? undefined : card.picks[mine];
+  const same = mine === null ? [] : friends.filter((u) => chosen(u) === mine);
+  const first = uids[at % uids.length];
+  const line = my && `${my.en} How about you?`;
+  const teacher = p.media[state.teacherUid];
+
+  // My friend may press "next" a moment before I do: that is one step, not two.
+  const since = useRef(0);
+  const seen = useRef(at);
+  useEffect(() => {
+    if (seen.current !== at) since.current = Date.now();
+    seen.current = at;
+  }, [at]);
+  const goOn = () => {
+    if (Date.now() - since.current > 1200) p.onSmall(smallNumber(state.round, at + 1));
+  };
+
+  const next = (className: string) => me && (
+    <button onClick={goOn} className={`shrink-0 rounded-xl font-extrabold items-center justify-center gap-1.5 ${my ? 'bg-board text-white' : 'bg-ink/8'} ${className}`}>
+      {t('small.next')} <Icon name="next" size={20} />
+    </button>
+  );
+
+  const tile = (u: string) => {
+    const k = chosen(u);
+    return (
+      <PersonTile
+        key={u} member={member(u)} name={nameOf(u)} media={p.media[u]} isMe={u === p.myUid}
+        says={u === p.myUid ? null : saidBy(member(u), now) ?? (k === null ? null : card.picks[k])}
+      />
+    );
+  };
+
+  return (
+    <div className="flex-1 min-h-0">
+      <div className="gc-talk h-full px-2 sm:px-4">
+        <div className="relative min-w-0 min-h-0 grid grid-flow-col auto-cols-fr gap-2" style={{ gridArea: 'cams' }}>
+          {friends.map(tile)}
+          {teacher && <PersonTile name={t('class.teacher')} media={teacher} />}
+          {me && <div className="absolute right-2 bottom-2 w-[24%] min-w-20 max-w-44 aspect-[4/3] grid rounded-2xl ring-4 ring-board">{tile(p.myUid)}</div>}
+        </div>
+        <section className="gc-letter min-w-0 min-h-0" style={{ gridArea: 'letter' }}>
+          <div className="h-full overflow-y-auto bg-white rounded-lg p-3 sm:px-5 sm:py-4 tight:px-3 tight:py-1.5 flex flex-col gap-2.5 tight:gap-1.5">
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <b className="truncate short:hidden flex items-center gap-1.5"><Icon name="talk" size={18} /> {t('small.title')}</b>
+              {/* No height to spare on a phone held sideways. */}
+              {next('hidden short:flex min-h-10 px-4')}
+              <span className="font-extrabold tabular-nums whitespace-nowrap rounded-full px-3 py-1 bg-ink text-white">{t('class.timeLeft')} {clock(state.endsAt - now)}</span>
+            </div>
+            <div key={at} className="gc-slide flex-1 flex flex-col justify-center gap-2.5 tight:gap-1.5">
+              <div className="flex items-start gap-2">
+                <div className="flex-1 min-w-0">
+                  <p lang="en" className="text-xl sm:text-3xl tight:text-lg font-extrabold leading-tight text-balance">{card.q}</p>
+                  {lang === 'ko' && <p className={`mt-0.5 sm:text-lg tight:text-sm text-ink/75 ${my ? 'short:hidden' : ''}`}>{card.ko}</p>}
+                </div>
+                <Listen en={card.q} />
+              </div>
+              <p className="text-sm font-bold text-ink/75 tight:hidden">
+                {uids.length < 2 ? null : first === p.myUid ? t('small.meFirst') : t('small.first', { name: nameOf(first) })}
+              </p>
+              <ul className="grid grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-1.5 sm:gap-2">
+                {card.picks.map((x, k) => {
+                  const by = friends.filter((u) => chosen(u) === k);
+                  return (
+                    <li key={x.en} className="grid relative">
+                      <button
+                        disabled={!me}
+                        aria-pressed={k === mine}
+                        onClick={() => {
+                          p.onPick(pickKey(state.round, at, k), smallNumber(state.round, at));
+                          if (lang === 'ko') speak(`${x.en} How about you?`);
+                        }}
+                        className={`min-h-15 sm:min-h-18 tight:min-h-11 short:min-h-8 px-1.5 py-1 short:py-0 rounded-xl font-bold text-sm sm:text-base tight:text-sm leading-tight flex flex-col short:flex-row items-center justify-center gap-0.5 short:gap-1.5 text-center ${k === mine ? 'bg-sun' : by.length ? 'bg-sun/35' : 'bg-floor enabled:hover:bg-wall'}`}
+                      >
+                        <span aria-hidden className="text-xl sm:text-2xl short:text-lg leading-none">{x.e}</span>
+                        <span lang={lang}>{lang === 'ko' ? x.ko : x.en}</span>
+                      </button>
+                      {by.length > 0 && <span className="gc-pop absolute -top-1.5 right-1 max-w-[85%] truncate rounded-full bg-intl text-white px-2 text-xs font-bold leading-5">{by.map(nameOf).join(' & ')}</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+              {line && (
+                <div role="status" key={mine} className="gc-rise rounded-xl bg-sun/40 px-3 py-2 tight:py-1 flex items-center gap-2">
+                  <p className="flex-1 leading-tight">
+                    <span className="block text-xs sm:text-sm font-bold text-ink/75">{same.length ? t('small.same', { name: same.map(nameOf).join(' & ') }) : t('small.repeat')}</span>
+                    <b lang="en" className="sm:text-xl tight:text-sm">{line}</b>
+                  </p>
+                  <Listen en={line} small />
+                </div>
+              )}
+            </div>
+            {next('flex short:hidden min-h-12 tight:min-h-10')}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

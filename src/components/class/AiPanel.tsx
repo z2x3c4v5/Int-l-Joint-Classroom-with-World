@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { basicPlan, type AiReply, type Step } from '../../../functions/src/copilot';
 import { isTimed, stepAction, topicById, type ClassAction, type ClassPhase, type ClassState } from '../../lib/classMode';
-import { BUILTIN_PICTURES } from '../../lib/pictures';
 import { useI18n, type StringKey } from '../../lib/i18n';
 import Icon from '../Icon';
 
@@ -28,7 +27,6 @@ export default function AiPanel(p: {
   state: ClassState;
   phase: ClassPhase;
   now: number;
-  pupils: number;
   /** Who has no partner right now, joined into one string. */
   lonelyKey: string;
   busy: boolean;
@@ -81,7 +79,7 @@ export default function AiPanel(p: {
     if (!plan || !step || running.current) return;
     running.current = true;
     try {
-      const ok = await p.onControl(stepAction(step, p.state, p.pupils, BUILTIN_PICTURES));
+      const ok = await p.onControl(stepAction(step));
       if (ok) patch({ plan: { ...plan, at: i, until: p.now + ('minutes' in step ? step.minutes * 60_000 : 0) } });
       else patch({ auto: false }); // the reason is shown by the panel around us
     } finally {
@@ -96,20 +94,20 @@ export default function AiPanel(p: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [due, plan?.at]);
 
-  // Tried once per situation; choosing a picture table takes a little longer.
+  // Tried once per situation.
   useEffect(() => {
     if (!auto || !p.lonelyKey) return;
-    const id = setTimeout(() => void p.onControl({ action: 'repair' }), p.phase === 'zones' ? 40_000 : 12_000);
+    const id = setTimeout(() => void p.onControl({ action: 'repair' }), 12_000);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [auto, p.lonelyKey, p.phase]);
+  }, [auto, p.lonelyKey]);
 
   const label = (s: Step) => {
     const min = 'minutes' in s ? ` · ${t('ai.min', { n: s.minutes })}` : '';
     if (s.type === 'notice') return `“${s.text}”`;
     if (s.type === 'pairs') {
-      const topic = s.custom ?? topicById(s.topicId);
-      return `${t('zone.t.pairs')}: ${topic[lang]}${min}`;
+      const topic = s.custom ?? ((s.topicId === 'lesson' && p.state.lesson) || topicById(s.topicId));
+      return `${t('class.phase.pairs')}: ${topic[lang]}${min}`;
     }
     return t(`ai.step.${s.type}` as StringKey) + min;
   };
@@ -140,7 +138,7 @@ export default function AiPanel(p: {
         {(['ai.chipPlan', 'ai.chipStatus'] as const).map((k) => (
           <button key={k} className={chip} disabled={asking} onClick={() => void ask(t(k))}>{t(k)}</button>
         ))}
-        <button className={chip} onClick={() => patch({ say: '', plan: { steps: basicPlan(40), at: -1, until: 0 } })}>{t('ai.basic')}</button>
+        <button className={chip} onClick={() => patch({ say: '', plan: { steps: basicPlan(40, !!p.state.lesson), at: -1, until: 0 } })}>{t('ai.basic')}</button>
       </div>
       <div role="status" className="text-sm empty:hidden">
         {asking ? t('ai.thinking') : failed ? <b className="text-intl">{t('ai.failed')}</b> : say}

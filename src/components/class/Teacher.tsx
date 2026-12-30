@@ -3,14 +3,13 @@ import AiPanel from './AiPanel';
 import ShowTeacher from './ShowTeacher';
 import type { ClassViewProps, Room } from './ClassView';
 import { CountryTag, Face } from './People';
-import { PictureSetup } from './PictureTables';
 import Icon from '../Icon';
-import { TOPICS, cardNow, clock, isWaiting, tableGroups, type ClassAction, type ClassPhase } from '../../lib/classMode';
-import { pictureSrc } from '../../lib/pictures';
+import { TOPICS, cardNow, clock, isWaiting, type ClassAction, type ClassPhase, type ClassState } from '../../lib/classMode';
 import { useI18n } from '../../lib/i18n';
 import { findLonely } from '../../../functions/src/grouping';
 import { liveStep, turnOf, type ShowRecord } from '../../../functions/src/show';
 import { HINTS_PER_ROUND, NO_HELP, VOICES_PER_ROUND, VOICE_ENABLED } from '../../../functions/src/help';
+import { CHAT_AFTER_MS } from '../../../functions/src/smalltalk';
 
 const PRIMARY = 'w-full min-h-13 px-3 py-2 rounded-xl text-lg font-extrabold bg-sun hover:brightness-95 disabled:opacity-40';
 const PLAIN = 'w-full min-h-11 px-3 py-2 rounded-xl font-bold bg-ink/8 hover:bg-ink/15 disabled:opacity-40';
@@ -54,7 +53,7 @@ export function RoomGrid(p: ClassViewProps & { rooms: Room[] }) {
       : aid.voiceUntil > now ? 'voice'
       : g.uids.length > 1 && now - heard > 60_000 ? 'quiet'
       : 'ok';
-    return { g, n: (g.table ?? n) + 1, people, aid, mood } as const;
+    return { g, n: n + 1, people, aid, mood } as const;
   });
   const order = { help: 0, quiet: 1, voice: 2, ok: 3 };
   rooms.sort((a, b) => order[a.mood] - order[b.mood] || a.n - b.n);
@@ -72,21 +71,18 @@ export function RoomGrid(p: ClassViewProps & { rooms: Room[] }) {
         {rooms.map(({ g, n, people, aid, mood }) => (
           <li key={g.id} className={`bg-white rounded-2xl overflow-hidden flex flex-col ${mood === 'help' ? 'ring-4 ring-intl' : mood === 'quiet' ? 'ring-4 ring-sun' : ''}`}>
             <div className="flex items-center gap-2 px-3 pt-3">
-              <b className="flex-1 text-lg">{g.table === undefined ? t('tc.room', { n }) : t('zone.table', { n })}</b>
+              <b className="flex-1 text-lg">{t('tc.room', { n })}</b>
               <span className={`rounded-full px-2.5 py-0.5 text-sm font-bold ${badge[mood]}`}>{t(words[mood])}</span>
             </div>
             <div className="relative mx-3 mt-2 rounded-xl overflow-hidden bg-floor h-27 flex justify-around items-end">
-              {g.table !== undefined && state.pictures.length > 0 && (
-                <img src={pictureSrc(state.pictures[g.table % state.pictures.length].url)} alt="" className="absolute inset-0 w-full h-full object-cover opacity-40" />
-              )}
               {people.map((m, i) => (
                 <div key={g.uids[i]} className="relative flex flex-col items-center min-w-0 pb-1.5">
-                  {m && <Face m={m} size={people.length > 3 ? 44 : 56} />}
+                  {m && <Face m={m} size={people.length > 3 ? 46 : 62} />}
                   <span className={`max-w-24 truncate rounded-full px-2 text-xs leading-5 font-bold bg-white ${!m ? 'text-ink/60' : m.country === 'KR' ? 'text-kr' : 'text-intl'}`}>{m?.name ?? t('class.away')}</span>
                 </div>
               ))}
             </div>
-            <p lang="en" className="px-3 pt-2 text-sm font-bold leading-snug line-clamp-2 flex-1">{state.phase === 'show' ? <ShowLine rec={p.talks[g.id]} now={now} /> : cardNow(state, g.table ?? null, now).card.q}</p>
+            <p lang="en" className="px-3 pt-2 text-sm font-bold leading-snug line-clamp-2 flex-1">{state.phase === 'show' ? <ShowLine rec={p.talks[g.id]} now={now} /> : cardNow(state, now).card.q}</p>
             <div className="p-3 pt-2 flex items-center gap-2">
               <span className="flex-1 text-xs text-ink/70 tabular-nums">{state.phase !== 'show' && state.aiHint && t(VOICE_ENABLED ? 'tc.used' : 'tc.usedHints', { h: aid.hints, hm: HINTS_PER_ROUND, v: aid.voices, vm: VOICES_PER_ROUND })}</span>
               <button onClick={() => p.onVisit?.(g.id)} className="h-11 px-4 rounded-xl font-bold bg-board text-white hover:bg-board-deep whitespace-nowrap">{t('class.t.visit')}</button>
@@ -101,8 +97,9 @@ export function RoomGrid(p: ClassViewProps & { rooms: Room[] }) {
 function ShowLine({ rec, now }: { rec?: ShowRecord; now: number }) {
   const { t } = useI18n();
   if (!rec) return null;
-  const turn = turnOf(rec, liveStep(rec, now).step);
-  if (turn.kind === 'stickers') return <>{t('show.st')}</>;
+  const { step, from } = liveStep(rec, now);
+  const turn = turnOf(rec, step);
+  if (turn.kind === 'stickers') return <>{t(now - from > CHAT_AFTER_MS ? 'small.on' : 'show.st')}</>;
   const name = (u: string) => rec.people[u]?.name ?? '';
   return <>{turn.kind === 'talk' ? t('show.whose', { name: turn.team.map(name).join(' & ') }) : t('show.asking', { name: name(turn.asker) })}</>;
 }
@@ -119,18 +116,21 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
   const { state, phase, members, busy } = p;
   const [tab, setTab] = useState<(typeof TABS)[number]>('tabRun');
   const [topicId, setTopicId] = useState(TOPICS[0].id);
+  /** Another topic than today's, picked by hand. */
+  const [other, setOther] = useState(false);
+  const useLesson = !!state.lesson && !other;
   const [minutes, setMinutes] = useState(5);
   const [showMinutes, setShowMinutes] = useState(12);
   const [team, setTeam] = useState(false);
   const need = team ? 4 : 2;
   const unchecked = members.filter((m) => p.decks[m.uid]?.some((x) => x.status === 'pending')).length;
   const [notice, setNotice] = useState('');
-  const [activity, setActivity] = useState<'pairs' | 'zones' | 'show'>('pairs');
+  const [activity, setActivity] = useState<'pairs' | 'show'>('pairs');
   const waiting = isWaiting(state);
   const send = (a: ClassAction) => void p.onControl?.(a);
   const kr = members.filter((m) => m.country === 'KR').length;
   const online = new Set(members.map((m) => m.uid));
-  const running = phase === 'pairs' || phase === 'show' ? state.groups : phase === 'zones' ? tableGroups(state, p.seats, members).filter((g) => g.uids.length) : null;
+  const running = phase === 'pairs' || phase === 'show' ? state.groups : null;
   const lonelyUids = running && members.length > 1 ? findLonely(running, online) : [];
   const lonely = lonelyUids.length;
   const hands = members.filter((m) => m.hand).length;
@@ -162,35 +162,28 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
               </div>
               <div className="mt-4 grid grid-cols-2 gap-2">
                 <button className="min-h-11 rounded-xl font-bold bg-white/20 hover:bg-white/30 disabled:opacity-40" disabled={busy} onClick={() => send({ action: 'extend' })}>{t('class.t.extend')}</button>
-                <button className="min-h-11 rounded-xl font-bold bg-white text-board disabled:opacity-40" disabled={busy} onClick={() => send({ action: 'lobby' })}>{t(phase === 'zones' ? 'zone.t.stop' : 'class.t.stop')}</button>
+                <button className="min-h-11 rounded-xl font-bold bg-white text-board disabled:opacity-40" disabled={busy} onClick={() => send({ action: 'lobby' })}>{t('class.t.stop')}</button>
               </div>
             </div>
             {p.visiting && <button className={PRIMARY} onClick={() => p.onVisit?.(null)}>{t('class.t.leaveRoom')}</button>}
             {lonely > 0 && (
               <button className={PRIMARY} disabled={busy} onClick={() => send({ action: 'repair' })}>
-                {t(phase === 'zones' ? 'zone.t.repair' : 'class.t.repair', { n: lonely })}
+                {t('class.t.repair', { n: lonely })}
               </button>
-            )}
-            {phase === 'zones' && (
-              <div className="grid grid-cols-2 gap-2">
-                <button className={PLAIN} disabled={busy || members.length < 2} onClick={() => send({ action: 'autoseat' })}>{t('zone.t.auto')}</button>
-                <button className={`${PLAIN} ${state.locked ? 'bg-sun!' : ''}`} aria-pressed={state.locked} disabled={busy} onClick={() => send({ action: 'lock', locked: !state.locked })}>
-                  {t(state.locked ? 'zone.t.unlock' : 'zone.t.lock')}
-                </button>
-              </div>
             )}
           </>
         )}
 
         {phase === 'lobby' && (
           <>
+            <LessonCard lesson={state.lesson} busy={busy} onSave={(ko, en) => p.onControl?.({ action: 'lesson', ko, en }) ?? Promise.resolve(false)} />
             <fieldset>
-              <legend className="font-bold mb-1.5">{t('zone.t.activity')}</legend>
+              <legend className="font-bold mb-1.5">{t('tc.activity')}</legend>
               <div className="grid grid-cols-2 gap-2">
-                {(['pairs', 'zones', 'show'] as const).map((x) => (
-                  <button key={x} aria-pressed={x === activity} onClick={() => setActivity(x)} className={`p-3 rounded-2xl text-left ${x === 'show' ? 'col-span-2' : ''} ${pick(x === activity)}`}>
-                    <Icon name={x === 'pairs' ? 'talk' : x === 'zones' ? 'table' : 'picture'} size={28} />
-                    <b className="block mt-1.5">{t(x === 'pairs' ? 'zone.t.pairs' : x === 'zones' ? 'class.phase.zones' : 'class.phase.show')}</b>
+                {(['pairs', 'show'] as const).map((x) => (
+                  <button key={x} aria-pressed={x === activity} onClick={() => setActivity(x)} className={`p-3 rounded-2xl text-left ${pick(x === activity)}`}>
+                    <Icon name={x === 'pairs' ? 'talk' : 'picture'} size={28} />
+                    <b className="block mt-1.5">{t(`class.phase.${x}`)}</b>
                     <span className="block text-xs leading-snug">{t(`tc.sub.${x}`)}</span>
                   </button>
                 ))}
@@ -199,7 +192,13 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
             {activity === 'pairs' && (
               <fieldset>
                 <legend className="font-bold mb-1.5">{t('class.t.topic')}</legend>
-                <div className="grid grid-cols-2 gap-1.5">
+                {state.lesson && (
+                  <div className="grid grid-cols-2 gap-1.5 mb-1.5">
+                    <button aria-pressed={!other} onClick={() => setOther(false)} className={`min-h-11 px-2 rounded-xl text-sm font-bold ${pick(!other)}`}>{t('lesson.today')}</button>
+                    <button aria-pressed={other} onClick={() => setOther(true)} className={`min-h-11 px-2 rounded-xl text-sm font-bold ${pick(other)}`}>{t('lesson.other')}</button>
+                  </div>
+                )}
+                <div className={`grid grid-cols-2 gap-1.5 ${useLesson ? 'hidden' : ''}`}>
                   {TOPICS.map((x) => (
                     <button key={x.id} aria-pressed={x.id === topicId} onClick={() => setTopicId(x.id)} className={`min-h-11 px-2 rounded-xl text-sm font-bold text-left ${pick(x.id === topicId)}`}>
                       {x.icon} {x[lang]}
@@ -229,7 +228,6 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
                 ))}
               </div>
             </fieldset>
-            {activity === 'zones' && <PictureSetup state={state} pupils={members.length} minutes={minutes} busy={!!busy} onControl={send} onAddPicture={p.onAddPicture} />}
           </>
         )}
 
@@ -301,7 +299,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
           {waiting && <button className={PRIMARY} disabled={busy} onClick={() => send({ action: 'lobby' })}>{t('lounge.t.open')}</button>}
           {phase === 'lobby' && activity === 'pairs' && (
             <>
-              <button className={waiting ? PLAIN : PRIMARY} disabled={busy || members.length < 2} onClick={() => send({ action: 'round', topicId, minutes })}>
+              <button className={waiting ? PLAIN : PRIMARY} disabled={busy || members.length < 2} onClick={() => send({ action: 'round', topicId: useLesson ? 'lesson' : topicId, minutes })}>
                 {state.round ? t('class.t.startNext', { n: state.round + 1 }) : t('class.t.start')}
               </button>
               {members.length < 2 && <p className="text-sm text-center">{t('class.t.need2')}</p>}
@@ -342,8 +340,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
             {byHand.map((m) => {
               const i = running?.findIndex((g) => g.uids.includes(m.uid)) ?? -1;
               const room = running?.[i];
-              const table = room && 'table' in room ? (room.table as number) : undefined;
-              const where = room ? (table === undefined ? t('tc.room', { n: i + 1 }) : t('zone.table', { n: table + 1 }))
+              const where = room ? t('tc.room', { n: i + 1 })
                 : running ? t('tc.away')
                 : state.presenters.includes(m.uid) && phase === 'present' ? t('tc.stage')
                 : t('tc.here');
@@ -371,7 +368,6 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
             state={state}
             phase={phase}
             now={p.now}
-            pupils={members.length}
             lonelyKey={lonelyUids.join()}
             busy={!!busy}
             onAsk={p.onAsk}
@@ -380,6 +376,56 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
         </div>
       )}
     </aside>
+  );
+}
+
+/** Today's topic: everything in the lesson follows from it. */
+function LessonCard({ lesson, busy, onSave }: { lesson: ClassState['lesson']; busy?: boolean; onSave: (ko: string, en: string) => Promise<boolean> }) {
+  const { t } = useI18n();
+  const [edit, setEdit] = useState(false);
+  const [ko, setKo] = useState('');
+  const [en, setEn] = useState('');
+  const field = 'w-full h-11 px-3 rounded-xl bg-white border-2 border-ink/20 focus:border-board outline-none text-base';
+  if (lesson && !edit) {
+    return (
+      <section className="rounded-2xl bg-sun/35 p-3">
+        <div className="flex items-start gap-2">
+          <p className="flex-1 min-w-0 leading-tight">
+            <span className="block text-sm font-bold">{t('lesson.today')}</span>
+            <b className="block text-lg">{lesson.ko}</b>
+            {lesson.en !== lesson.ko && <span lang="en" className="block text-sm">{lesson.en}</span>}
+          </p>
+          <button
+            onClick={() => {
+              setKo(lesson.ko);
+              setEn(lesson.en === lesson.ko ? '' : lesson.en);
+              setEdit(true);
+            }}
+            className="min-h-10 px-3 rounded-lg text-sm font-bold bg-white hover:bg-white/70"
+          >
+            {t('lesson.edit')}
+          </button>
+        </div>
+        <details className="mt-1 text-sm">
+          <summary className="cursor-pointer py-1.5 font-bold underline">{t('lesson.cards', { n: lesson.cards.length + lesson.small.length })}</summary>
+          <ol lang="en" className="list-decimal pl-5 space-y-1">{[...lesson.cards, ...lesson.small].map((c) => <li key={c.q}>{c.q}<span lang="ko" className="block text-ink/70">{c.ko}</span></li>)}</ol>
+        </details>
+      </section>
+    );
+  }
+  return (
+    <form
+      className="rounded-2xl bg-sun/35 p-3 space-y-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void onSave(ko.trim(), en.trim()).then((ok) => ok && setEdit(false));
+      }}
+    >
+      <p className="font-bold">{t(lesson ? 'lesson.today' : 'lesson.ask')}</p>
+      <input aria-label={t('lesson.ko')} placeholder={t('lesson.koPh')} value={ko} maxLength={60} onChange={(e) => setKo(e.target.value)} className={field} />
+      <input aria-label={t('lesson.en')} placeholder={t('lesson.enPh')} value={en} maxLength={60} onChange={(e) => setEn(e.target.value)} className={field} />
+      <button disabled={busy || !(ko.trim() || en.trim())} className="w-full min-h-11 rounded-xl font-bold bg-board text-white disabled:opacity-40">{t('lesson.save')}</button>
+    </form>
   );
 }
 

@@ -8,11 +8,11 @@ import { useSaid, useShow, useDeckReader } from '../hooks/useShow';
 import { useHelps, useInterpreter } from '../hooks/useTalkHelp';
 import { usePresentationObjects } from '../hooks/usePresentationObjects';
 import { functions, keepAwake } from '../lib/firebase';
-import { cardNow, isWaiting, livePhase, tableGroups, type ClassAction, type ClassCountry, type Picture, type TalkCard } from '../lib/classMode';
+import { cardNow, isWaiting, livePhase, type ClassAction, type ClassCountry } from '../lib/classMode';
 import { HINTS_PER_ROUND, STUCK_MS } from '../../functions/src/help';
 import { liveStep, startPage, turnOf, type AskCard, type ReportRow } from '../../functions/src/show';
 import type { AiReply } from '../../functions/src/copilot';
-import { removePresentationImage, uploadImageFile, uploadPresentationImage } from '../lib/uploadImage';
+import { removePresentationImage, uploadPresentationImage } from '../lib/uploadImage';
 import { deckKey, visiblePages, decksFrom, filesToPages, MAX_PAGES, type DeckStep } from '../lib/deck';
 import { useI18n } from '../lib/i18n';
 
@@ -42,8 +42,6 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
   const near = uid ? [uid, ...(state.groups.find((g) => g.uids.includes(uid))?.uids ?? []), ...state.presenters] : [];
   const decks = decksFrom(usePresentationObjects(sessionCode, isTeacher ? undefined : [...new Set(near)].sort()));
   const [visiting, setVisiting] = useState<string | null>(null);
-  // My seat as I tapped it, until the server confirms: walking starts at once.
-  const [tapped, setTapped] = useState<{ table: number | null; round: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saver, setSaver] = useState(() => {
@@ -55,14 +53,8 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
   });
 
   // Which call am I in, and may I speak there? The server enforces the same rule.
-  const seats = { ...cls.seats };
-  if (uid && tapped?.round === state.round) {
-    if (tapped.table === null) delete seats[uid];
-    else seats[uid] = tapped.table;
-  }
-  const rooms = phase === 'pairs' || phase === 'show' ? state.groups : phase === 'zones' ? tableGroups(state, cls.seats, cls.members) : [];
+  const rooms = phase === 'pairs' || phase === 'show' ? state.groups : [];
   const visitOk = rooms.some((g) => g.id === visiting && g.uids.length > 0);
-  // The call follows the confirmed seat, not the tapped one.
   const mine = rooms.find((g) => !!uid && g.uids.includes(uid));
   const roomId = isTeacher ? (visitOk ? visiting! : HALL) : mine?.id ?? HALL;
   const publish = isTeacher || !!mine || (phase === 'present' && !!uid && state.presenters.includes(uid));
@@ -97,7 +89,7 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
     if (publish && lk.room && next === lk.camOn && !(autoSaver && camWasOff.current)) lk.toggleCam().catch(console.error);
   }
 
-  useEffect(() => (isTeacher ? keepAwake(['classControl', 'mintLiveKitToken', 'showTalk', 'takeSeat']) : undefined), [isTeacher]);
+  useEffect(() => (isTeacher ? keepAwake(['classControl', 'mintLiveKitToken', 'showTalk']) : undefined), [isTeacher]);
 
   useEffect(() => {
     if (!visitOk) setVisiting(null);
@@ -175,7 +167,7 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
   const heardAt = useRef(0);
   const together = !!mine && phase !== 'show' && mine.uids.length > 1 && mine.uids.every((u) => cls.members.some((m) => m.uid === u));
   if (!together || !lk.room || lk.speakers.size > 0 || voiceOn) heardAt.current = now;
-  const card = mine && phase !== 'show' ? cardNow(state, phase === 'zones' ? cls.seats[uid ?? ''] ?? 0 : null, now).i : -1;
+  const card = mine && phase !== 'show' ? cardNow(state, now).i : -1;
   const stuck =
     !isTeacher && state.aiHint && together && mine.uids[0] === uid && now - heardAt.current > STUCK_MS &&
     help?.card !== card && (help?.hints ?? 0) < HINTS_PER_ROUND && state.endsAt - now > 15_000;
@@ -184,33 +176,8 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stuck, card]);
 
-  async function sit(table: number | null) {
-    setTapped({ table, round: state.round });
-    try {
-      const { data } = await httpsCallable<object, { ok: boolean; reason?: string }>(functions, 'takeSeat')({ code: sessionCode, table });
-      return data.ok ? null : data.reason === 'full' ? ('zone.errFull' as const) : ('zone.locked' as const);
-    } catch (err) {
-      console.error(err);
-      return 'zone.errMove' as const;
-    } finally {
-      setTapped(null);
-    }
-  }
-
   const askAi = async <T,>(data: object) =>
     (await httpsCallable<object, T>(functions, 'teacherAi', { timeout: 65_000 })({ code: sessionCode, passcode, ...data })).data;
-
-  async function addPicture(f: File): Promise<{ picture: Picture; aiFailed: boolean }> {
-    const { url } = await uploadImageFile(sessionCode, 'tables', f);
-    const id = `p${Date.now().toString(36)}`;
-    try {
-      const { title, cards } = await askAi<{ title: string; cards: TalkCard[] }>({ kind: 'picture', url });
-      return { picture: { id, url, title, cards }, aiFailed: false };
-    } catch (err) {
-      console.error(err);
-      return { picture: { id, url, title: '', cards: [] }, aiFailed: true };
-    }
-  }
 
   async function addPages(files: File[], onStep: (s: DeckStep) => void) {
     setAdding(true);
@@ -249,6 +216,8 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
     setError(null);
     try {
       await httpsCallable(functions, 'classControl')({ code: sessionCode, passcode, ...a });
+      // Questions about a new topic write themselves in the background; until then plain ones are ready.
+      if (a.action === 'lesson' && a.ko.trim() + a.en.trim()) askAi({ kind: 'lesson' }).catch(console.error);
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed.');
@@ -285,14 +254,12 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
   return (
     <ClassView
       role={isTeacher ? 'teacher' : 'student'}
-      title={title}
+      title={cls.title || title}
       code={sessionCode}
       myUid={isTeacher ? '' : uid ?? ''}
       state={state}
       members={cls.members}
       now={now}
-      seats={seats}
-      onSeat={sit}
       online={cls.online}
       media={media}
       share={lk.screenShare}
@@ -319,6 +286,9 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
       onSound={() => lk.startAudio().catch(console.error)}
       onHand={cls.setHand}
       onEmo={cls.sendEmo}
+      onSmall={cls.setSmall}
+      onPick={cls.setPick}
+      onSay={cls.sendSay}
       helps={helps}
       captions={voice.captions}
       onHelp={voice.ask}
@@ -342,7 +312,6 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
       onVisit={setVisiting}
       onControl={control}
       onAsk={(text) => askAi<AiReply>({ text })}
-      onAddPicture={addPicture}
     />
   );
 }

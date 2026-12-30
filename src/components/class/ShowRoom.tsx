@@ -2,11 +2,14 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { ClassViewProps, Room } from './ClassView';
 import { PersonTile } from './People';
 import { SlideView } from './Stage';
+import SmallTalk from './SmallTalk';
+import { Listen, saidBy } from './Speak';
 import Icon, { type IconName } from '../Icon';
 import { clock } from '../../lib/classMode';
 import { visiblePages } from '../../lib/deck';
 import { useI18n } from '../../lib/i18n';
 import { BASIC_ASKS, STICKERS, deckOwner, lastStep, liveStep, turnOf } from '../../../functions/src/show';
+import { CHAT_AFTER_MS } from '../../../functions/src/smalltalk';
 
 const BIG = 'min-h-13 px-4 py-2 rounded-xl font-extrabold flex items-center justify-center gap-2 disabled:opacity-50';
 export const STICKER_ICON: Record<(typeof STICKERS)[number], IconName> = { clear: 'sound', fun: 'heart', new: 'spark' };
@@ -22,14 +25,23 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
   const step = live?.step ?? -1;
   // A tap belongs to the step it was made in.
   useEffect(() => setBusy(false), [step]);
+  // Finished before the others: from stickers on to small talk, by hand or after a while.
+  const [chat, setChat] = useState(false);
+  const finished = !!rec && step >= lastStep(rec);
+  const chatNow = finished && !!live && p.now - live.from > CHAT_AFTER_MS;
+  useEffect(() => {
+    if (chatNow) setChat(true);
+  }, [chatNow]);
 
   const member = (uid: string) => p.members.find((m) => m.uid === uid);
   const nameOf = (uid: string) => member(uid)?.name ?? rec?.people[uid]?.name ?? t('class.away');
   const tile = (uid: string, className = '') => (
-    <PersonTile key={uid} member={member(uid)} name={rec?.teams && uid === me ? t('class.me') : nameOf(uid)} media={p.media[uid]} isMe={uid === me && !rec?.teams} className={className} />
+    <PersonTile key={uid} member={member(uid)} name={rec?.teams && uid === me ? t('class.me') : nameOf(uid)} media={p.media[uid]} isMe={uid === me && !rec?.teams} says={uid === me ? null : saidBy(member(uid), p.now)} className={className} />
   );
   const teacher = p.media[p.state.teacherUid] ? <PersonTile key="teacher" name={t('class.teacher')} media={p.media[p.state.teacherUid]} /> : null;
   if (!rec || !live) return <p className="m-auto text-white text-xl font-bold">{t('show.wait')}</p>;
+
+  if (finished && (chat || chatNow)) return <SmallTalk {...p} />;
 
   const turn = turnOf(rec, step);
   const presenter = turn.kind === 'stickers' ? '' : turn.presenter;
@@ -78,6 +90,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
             </div>
           );
         })}
+        {inRoom && <button onClick={() => setChat(true)} className={`${BIG} mt-1 bg-board text-white`}>{t('small.go')} <Icon name="next" size={20} /></button>}
       </>
     );
   } else if (turn.kind === 'talk') {
@@ -122,7 +135,10 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
       ) : (
         <>
           <p className="font-bold text-ink/75">{t('show.readNow')}</p>
-          <p lang="en" className="text-2xl lg:text-3xl tight:text-lg font-extrabold leading-tight text-balance">{card!.q}</p>
+          <div className="flex items-start gap-2">
+            <p lang="en" className="flex-1 text-2xl lg:text-3xl tight:text-lg font-extrabold leading-tight text-balance">{card!.q}</p>
+            <Listen en={card!.q} />
+          </div>
           {lang === 'ko' && <p className="text-ink/75">{card!.ko}</p>}
           <div className="grid grid-cols-2 gap-2">
             <button disabled={busy} onClick={() => void act({ kind: 'ask', step, how: 'read', k: spare })} className={`${BIG} bg-ink/8 text-sm`}>{t('show.other')}</button>
@@ -187,8 +203,11 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
 const Title = ({ children }: { children: ReactNode }) => <p className="text-xl sm:text-2xl tight:text-lg font-extrabold leading-tight text-balance">{children}</p>;
 
 const Say = ({ label, en }: { label: string; en: string }) => (
-  <p className="rounded-xl bg-floor px-3 py-2 tight:py-1 sm:text-lg tight:text-sm">
-    <span className="block tight:hidden text-xs sm:text-sm font-bold text-ink/70">{label}</span>
-    <b lang="en">{en}</b>
-  </p>
+  <div className="rounded-xl bg-floor px-3 py-2 tight:py-1 sm:text-lg tight:text-sm flex items-center gap-2">
+    <p className="flex-1">
+      <span className="block tight:hidden text-xs sm:text-sm font-bold text-ink/70">{label}</span>
+      <b lang="en">{en}</b>
+    </p>
+    <Listen en={en} small />
+  </div>
 );

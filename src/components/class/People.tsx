@@ -2,8 +2,16 @@ import { useEffect, useRef } from 'react';
 import type { Member } from '../../lib/classMode';
 import { useI18n, type StringKey } from '../../lib/i18n';
 import Icon from '../Icon';
+import { Face } from './Friend';
+
+export { Face };
 
 const EMO_MS = 4000;
+
+export interface Said {
+  en: string;
+  ko: string;
+}
 
 export interface PersonMedia {
   /** A <video>; the demo passes a drawing instead. */
@@ -12,19 +20,6 @@ export interface PersonMedia {
   camOn: boolean;
   speaking: boolean;
   isLocal?: boolean;
-}
-
-/** A pupil without a camera picture: the first letter of the name, nothing to dress up or play with. */
-export function Face({ m, size }: { m: Pick<Member, 'name' | 'country'>; size: number }) {
-  return (
-    <span
-      aria-hidden
-      style={{ width: size, height: size, fontSize: size * 0.45 }}
-      className={`shrink-0 rounded-full grid place-items-center font-extrabold leading-none text-white border-2 border-white ${m.country === 'KR' ? 'bg-kr' : 'bg-intl'}`}
-    >
-      {[...m.name][0]?.toUpperCase()}
-    </span>
-  );
 }
 
 export function CountryTag({ m }: { m: Member }) {
@@ -65,17 +60,19 @@ export function Video({ el, mirror, fit = 'cover' }: { el: HTMLElement; mirror?:
   return <div ref={ref} className="absolute inset-0" />;
 }
 
-/** One person on camera; falls back to their initial when there is no picture. */
+/** One person on camera; falls back to their stamp when there is no picture. */
 export function PersonTile({
-  member, name, media, isMe, className = '',
+  member, name, media, isMe, says, className = '',
 }: {
   member?: Member;
   name: string;
   media?: PersonMedia;
   isMe?: boolean;
+  /** A sentence they tapped: shown to whoever is in the room. */
+  says?: Said | null;
   className?: string;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const showVideo = media?.videoEl && media.camOn;
   return (
     <div
@@ -88,8 +85,14 @@ export function PersonTile({
         <Video el={media.videoEl!} mirror={media.isLocal} />
       ) : (
         <div className="absolute inset-0 grid place-items-center">
-          {member ? <Face m={member} size={64} /> : <span className="text-white/70"><Icon name="camOff" size={36} /></span>}
+          {member ? <Face m={member} size={72} /> : <span className="text-white/70"><Icon name="camOff" size={36} /></span>}
         </div>
+      )}
+      {says && (
+        <p key={says.en} role="status" className="gc-pop absolute left-1.5 top-1.5 max-w-[calc(100%-0.75rem)] rounded-xl rounded-bl-none bg-sun text-ink px-2.5 py-1.5 tight:py-1 leading-tight">
+          <b lang="en" className="block text-base sm:text-xl tight:text-sm text-balance">{says.en}</b>
+          {lang === 'ko' && <span className="block text-xs sm:text-sm">{says.ko}</span>}
+        </p>
       )}
       <div className="absolute left-1.5 bottom-1.5 right-1.5 flex items-center gap-1 min-w-0">
         <span className="bg-white text-ink text-xs sm:text-sm font-bold rounded-full pl-1.5 pr-2.5 py-0.5 max-w-full flex items-center gap-1.5 min-w-0">
@@ -117,7 +120,7 @@ export function Crowd({ members, myUid, now, line }: { members: Member[]; myUid:
         {members.map((m) => (
           <li key={m.uid} className="relative shrink-0 w-16 flex flex-col items-center">
             <Emote m={m} now={now} />
-            <Face m={m} size={line ? 32 : 44} />
+            <Face m={m} size={line ? 34 : 48} />
             <span className={`max-w-full truncate rounded-full px-2 text-xs leading-5 font-bold ${m.uid === myUid ? 'bg-sun text-ink' : m.country === 'KR' ? 'bg-white text-kr' : 'bg-white text-intl'}`}>
               {m.name}
             </span>
