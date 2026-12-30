@@ -4,11 +4,13 @@ import { httpsCallable } from 'firebase/functions';
 import ClassView, { type PersonMedia } from '../components/class/ClassView';
 import { useClass } from '../hooks/useClass';
 import { useLiveKitForPA } from '../hooks/useLiveKitForPA';
+import { useSaid, useShow } from '../hooks/useShow';
 import { useHelps, useInterpreter } from '../hooks/useTalkHelp';
 import { usePresentationObjects } from '../hooks/usePresentationObjects';
 import { functions } from '../lib/firebase';
 import { cardNow, isWaiting, livePhase, tableGroups, type ClassAction, type ClassCountry, type Picture, type TalkCard } from '../lib/classMode';
 import { HINTS_PER_ROUND, STUCK_MS } from '../../functions/src/help';
+import { liveStep, turnOf, type AskCard, type ReportRow } from '../../functions/src/show';
 import type { AiReply } from '../../functions/src/copilot';
 import { removePresentationImage, uploadImageFile, uploadPresentationImage } from '../lib/uploadImage';
 import { decksFrom, filesToPages, MAX_PAGES, type DeckStep } from '../lib/deck';
@@ -56,7 +58,7 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
     if (tapped.table === null) delete seats[uid];
     else seats[uid] = tapped.table;
   }
-  const rooms = phase === 'pairs' ? state.groups : phase === 'zones' ? tableGroups(state, cls.seats, cls.members) : [];
+  const rooms = phase === 'pairs' || phase === 'show' ? state.groups : phase === 'zones' ? tableGroups(state, cls.seats, cls.members) : [];
   const visitOk = rooms.some((g) => g.id === visiting && g.uids.length > 0);
   // The call follows the confirmed seat, not the tapped one.
   const mine = rooms.find((g) => !!uid && g.uids.includes(uid));
@@ -75,12 +77,18 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
     if (!visitOk) setVisiting(null);
   }, [visitOk]);
 
+  const show = useShow(sessionCode, uid, phase === 'show' ? mine?.id ?? null : null, isTeacher);
+  const rec = mine && show.talks[mine.id];
+  const step = rec ? liveStep(rec, now).step : -1;
+  const turn = rec && turnOf(rec, step);
+  const myTalkStarts = turn?.kind === 'talk' && turn.n === 0 && turn.presenter === uid;
+
   // Every presentation starts on its first slide.
   const presenting = phase === 'present' && !!uid && state.presenters.includes(uid);
   useEffect(() => {
-    if (presenting) cls.setPage(0);
+    if (presenting || myTalkStarts) cls.setPage(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [presenting]);
+  }, [presenting, myTalkStarts]);
 
   // A raised hand belongs to the moment it was raised in.
   useEffect(() => {
@@ -90,6 +98,7 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
 
   // Tells the teacher (and the AI, as a number) which rooms have gone quiet.
   const talking = !!uid && !isTeacher && !!mine && lk.micOn && lk.speakers.has(uid);
+  useSaid(sessionCode, uid, talking && phase === 'show');
   const lastMark = useRef(0);
   useEffect(() => {
     if (!talking || Date.now() - lastMark.current < 10_000) return;
@@ -112,9 +121,9 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
 
   // Stuck: nobody at all has spoken for a while. One browser per room asks.
   const heardAt = useRef(0);
-  const together = !!mine && mine.uids.length > 1 && mine.uids.every((u) => cls.members.some((m) => m.uid === u));
+  const together = !!mine && phase !== 'show' && mine.uids.length > 1 && mine.uids.every((u) => cls.members.some((m) => m.uid === u));
   if (!together || !lk.room || lk.speakers.size > 0 || voiceOn) heardAt.current = now;
-  const card = mine ? cardNow(state, phase === 'zones' ? cls.seats[uid ?? ''] ?? 0 : null, now).i : -1;
+  const card = mine && phase !== 'show' ? cardNow(state, phase === 'zones' ? cls.seats[uid ?? ''] ?? 0 : null, now).i : -1;
   const stuck =
     !isTeacher && state.aiHint && together && mine.uids[0] === uid && now - heardAt.current > STUCK_MS &&
     help?.card !== card && (help?.hints ?? 0) < HINTS_PER_ROUND && state.endsAt - now > 15_000;
@@ -253,10 +262,17 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
       helps={helps}
       captions={voice.captions}
       onHelp={voice.ask}
+      talks={show.talks}
+      asks={show.asks}
+      report={show.report}
+      onShow={show.move}
+      onAnalyze={(who) => askAi<{ about: string; asks: AskCard[] }>({ kind: 'deck', uid: who })}
+      onReport={() => askAi<{ rows: ReportRow[] }>({ kind: 'report' })}
+      onReviews={() => askAi<{ reviews: Record<string, string>; aiFailed: boolean }>({ kind: 'reviews' })}
       onAddPages={addPages}
       onRemovePage={(id) => removePresentationImage(sessionCode, id)}
       onPage={cls.setPage}
-      onApprove={(ids) => void approve(ids)}
+      onApprove={approve}
       onLeave={onLeave}
       busy={busy}
       error={error}

@@ -38,7 +38,17 @@ room numbers, never names. "Basic plan" works without any AI key.
 slides and practise a greeting until the teacher presses start. No call is open
 yet, so waiting uses no LiveKit minutes (only the teacher's own connection does).
 
-**AI help for a stuck pair** (the teacher can switch each off). *Hints*: after 20
+**Pair presentations** (짝 발표): each pupil presents their slides to the
+partner and is stopped twice for a question. Before class the teacher checks the
+slides, lets the AI write three questions per deck, edits and approves them. At a
+stop the listener chooses "I will ask my own question" (sees only the first
+words) or "I will read a question". Pairs then give each other stickers, and the
+AI drafts feedback from the counts and the teacher's quick checks; the teacher
+edits and sends it. The AI gets slide pictures and counts, never names or voices.
+Without slides or an AI key, basic questions and sentences are used. The rules
+are in `functions/src/show.ts`, shared by server, app and demo.
+
+**AI help for a stuck pair** (off by default; the teacher switches it on). *Hints*: after 20
 seconds of silence, or at a tap, two example answers and a follow-up question
 for the card they are on; 3 per activity. *Interpreter*
 (built but switched off, `VOICE_ENABLED` in `functions/src/help.ts`): 20 seconds of live

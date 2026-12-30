@@ -17,7 +17,7 @@ export interface CustomTopic {
 }
 export type Step =
   | { type: 'pairs'; minutes: number; topicId: string; custom?: CustomTopic }
-  | { type: 'zones' | 'present' | 'lobby'; minutes: number }
+  | { type: 'zones' | 'show' | 'present' | 'lobby'; minutes: number }
   | { type: 'repair' | 'extend' | 'lock' | 'unlock' }
   | { type: 'notice'; text: string };
 
@@ -53,6 +53,8 @@ function parseStep(raw: unknown): Step | null {
       if (custom) return { type: 'pairs', minutes: minutes(r.minutes), topicId: 'custom', custom };
       return { type: 'pairs', minutes: minutes(r.minutes), topicId: TOPIC_IDS.includes(r.topicId as string) ? (r.topicId as string) : 'hello' };
     }
+    case 'show':
+      return { type: 'show', minutes: Math.max(6, minutes(r.minutes)) };
     case 'zones':
     case 'present':
     case 'lobby':
@@ -99,6 +101,7 @@ export const COPILOT_PROMPT = [
   '{"type":"pairs","minutes":1-30,"topicId":"hello|school|food|festival|hobby|town"} everyone talks 1:1 with a new partner from the other country, guided by question cards;',
   'the same with "custom":{"ko":string,"en":string,"cards":[{"q":string,"starter":string,"ko":string}]} instead of topicId when no listed topic fits: 5 cards, q and starter in A1-A2 English with ___ for blanks, ko a short Korean explanation;',
   '{"type":"zones","minutes":n} pupils pick a table with a picture and talk about it with whoever sits there;',
+  '{"type":"show","minutes":6-30} pupils present their slides to one partner from abroad, with question stops; 12 minutes suits a pair;',
   '{"type":"present","minutes":n} pupils present on stage; {"type":"lobby","minutes":n} everyone gathers and listens to the teacher;',
   '{"type":"repair"} find partners for pupils without one; {"type":"extend"} one more minute; {"type":"lock"} / {"type":"unlock"} stop or allow changing picture tables; {"type":"notice","text":string} short message to all pupils, in simple English plus Korean.',
   'For a lesson plan, make the minutes add up to the requested length minus about 10% for moving, start with an easy topic, and end with present or lobby.',

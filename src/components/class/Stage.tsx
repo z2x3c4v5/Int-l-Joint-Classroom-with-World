@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Member } from '../../lib/classMode';
 import { MAX_PAGES, visiblePages, type DeckPage, type DeckStep } from '../../lib/deck';
 import { useI18n, type StringKey } from '../../lib/i18n';
@@ -30,26 +30,6 @@ export default function Stage({
   const page = Math.min(pages.length - 1, Math.max(0, byId(owner ?? '')?.page ?? 0));
   const mine = !!owner && owner === myUid && !share;
   const hasSlides = !!share || pages.length > 0;
-  const turn = (d: number) => {
-    const next = Math.min(pages.length - 1, Math.max(0, page + d));
-    if (next !== page) onPage(next);
-  };
-
-  useEffect(() => {
-    if (!mine) return;
-    const key = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement) return;
-      if (e.key === 'ArrowRight') turn(1);
-      if (e.key === 'ArrowLeft') turn(-1);
-    };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  });
-  // Load the next page early, so turning it is instant on slow lines too.
-  const next = pages[page + 1]?.url;
-  useEffect(() => {
-    if (next) new Image().src = next;
-  }, [next]);
 
   const tile = (uid: string, className = '') => (
     <PersonTile key={uid} member={byId(uid)} name={byId(uid)?.name ?? t('class.away')} media={media[uid]} isMe={uid === myUid} className={className} />
@@ -61,21 +41,11 @@ export default function Stage({
     <div className="flex-1 min-h-0 flex flex-col gap-2 px-2 sm:px-4 pb-1">
       <div className={`flex-1 min-h-0 ${hasSlides || (presenters.length && teacher) ? `gc-split ${big ? 'gc-split-big' : ''}` : 'grid'}`}>
         {hasSlides ? (
-          <figure data-slide className="relative min-w-0 min-h-0 bg-white rounded-2xl overflow-hidden" style={{ gridArea: 'main' }}>
-            {share ? (
-              <Video el={share.videoEl} fit="contain" />
-            ) : (
-              <img key={pages[page].id} src={pages[page].url} alt={t('deck.page', { n: page + 1, total: pages.length })} className={`gc-slide absolute inset-0 w-full h-full object-contain ${mine && pages.length > 1 ? 'pb-18 wide:pb-0 wide:px-18' : ''}`} />
-            )}
-            {mine && page > 0 && <Turn label={t('deck.prev')} side="left" onClick={() => turn(-1)} />}
-            {mine && page < pages.length - 1 && <Turn label={t('deck.next')} side="right" onClick={() => turn(1)} />}
-            {!share && pages.length > 1 && (
-              <span className="absolute left-1/2 -translate-x-1/2 wide:left-2 wide:translate-x-0 bottom-3 bg-ink/80 text-white rounded-full px-3 py-1 text-sm font-bold tabular-nums">{page + 1} / {pages.length}</span>
-            )}
+          <SlideView pages={pages} page={page} mine={mine} onPage={onPage} share={share?.videoEl}>
             <button hidden={mine} onClick={() => setBig(!big)} aria-pressed={big} aria-label={t(big ? 'deck.small' : 'deck.big')} title={t(big ? 'deck.small' : 'deck.big')} className="absolute right-2 bottom-2 w-11 h-11 rounded-full bg-ink/80 text-white grid place-items-center">
               <Icon name={big ? 'shrink' : 'grow'} size={20} />
             </button>
-          </figure>
+          </SlideView>
         ) : presenters.length ? (
           <div className={`min-h-0 min-w-0 grid gap-2 sm:gap-3 auto-rows-fr ${presenters.length > 1 ? 'grid-cols-2' : ''}`} style={{ gridArea: 'main' }}>
             {presenters.map((u) => tile(u, 'gc-rise'))}
@@ -105,9 +75,57 @@ export default function Stage({
   );
 }
 
-function Turn({ label, side, onClick }: { label: string; side: 'left' | 'right'; onClick: () => void }) {
+/** One slide, as large as there is room; its owner also gets the arrows. */
+export function SlideView({ pages, page, mine, onPage, share, low, children }: {
+  pages: DeckPage[];
+  page: number;
+  mine: boolean;
+  onPage: (page: number) => void;
+  share?: HTMLVideoElement;
+  /** A low, wide box: arrows always beside the slide. */
+  low?: boolean;
+  children?: ReactNode;
+}) {
+  const { t } = useI18n();
+  const turn = (d: number) => {
+    const next = Math.min(pages.length - 1, Math.max(0, page + d));
+    if (next !== page) onPage(next);
+  };
+  useEffect(() => {
+    if (!mine) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return;
+      if (e.key === 'ArrowRight') turn(1);
+      if (e.key === 'ArrowLeft') turn(-1);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
+  // Load the next page early, so turning it is instant on slow lines too.
+  const next = pages[page + 1]?.url;
+  useEffect(() => {
+    if (next) new Image().src = next;
+  }, [next]);
   return (
-    <button onClick={onClick} aria-label={label} title={label} className={`absolute bottom-2 wide:bottom-1/2 wide:translate-y-1/2 ${side === 'left' ? 'left-2 rotate-180' : 'right-2'} w-14 h-14 rounded-full bg-sun text-ink grid place-items-center shadow-lg active:scale-95`}>
+    <figure data-slide className="relative min-w-0 min-h-0 bg-white rounded-2xl overflow-hidden" style={{ gridArea: 'main' }}>
+      {share ? (
+        <Video el={share} fit="contain" />
+      ) : (
+        <img key={pages[page].id} src={pages[page].url} alt={t('deck.page', { n: page + 1, total: pages.length })} className={`gc-slide absolute inset-0 w-full h-full object-contain ${mine && pages.length > 1 ? (low ? 'px-14 wide:px-18' : 'pb-18 wide:pb-0 wide:px-18') : ''}`} />
+      )}
+      {mine && page > 0 && <Turn label={t('deck.prev')} side="left" low={low} onClick={() => turn(-1)} />}
+      {mine && page < pages.length - 1 && <Turn label={t('deck.next')} side="right" low={low} onClick={() => turn(1)} />}
+      {!share && pages.length > 1 && (
+        <span className={`absolute ${low ? 'left-2 bottom-2' : 'left-1/2 -translate-x-1/2 wide:left-2 wide:translate-x-0 bottom-3'} bg-ink/80 text-white rounded-full px-3 py-1 text-sm font-bold tabular-nums`}>{page + 1} / {pages.length}</span>
+      )}
+      {children}
+    </figure>
+  );
+}
+
+function Turn({ label, side, low, onClick }: { label: string; side: 'left' | 'right'; low?: boolean; onClick: () => void }) {
+  return (
+    <button onClick={onClick} aria-label={label} title={label} className={`absolute ${low ? 'bottom-1/2 translate-y-1/2 w-11 h-11 wide:w-14 wide:h-14' : 'bottom-2 wide:bottom-1/2 wide:translate-y-1/2 w-14 h-14'} ${side === 'left' ? 'left-2 rotate-180' : 'right-2'} rounded-full bg-sun text-ink grid place-items-center shadow-lg active:scale-95`}>
       <Icon name="next" size={28} />
     </button>
   );
@@ -201,6 +219,7 @@ export function DeckDialog({ pages, onAdd, onRemove, onClose }: {
           </ol>
         )}
         <div className="min-w-0 flex flex-col gap-2">
+          <p className="font-bold text-sm">{t('deck.private')}</p>
           {pages.length < MAX_PAGES && (
             <button disabled={busy} onClick={() => file.current?.click()} className="min-h-14 shrink-0 rounded-xl bg-board text-white font-extrabold flex items-center justify-center gap-2 hover:bg-board-deep disabled:opacity-60">
               <Icon name="picture" size={24} /> {t('deck.add')}

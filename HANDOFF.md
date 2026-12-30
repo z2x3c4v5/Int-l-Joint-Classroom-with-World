@@ -111,13 +111,20 @@ OpenAI 또는 Gemini 조합으로 동시 70명까지 안정. 월 비용 약 5만
 - 로컬 전체 테스트: `VITE_FB_EMULATOR=1` + `firebase emulators:start` + `livekit-server --dev`
 
 - **대기실**: `class.waiting`(기본 true)이고 `phase === 'lobby'`일 때 학생은 `WaitingRoom.tsx`를 봄. 선생님의 `lobby`(수업 시작 버튼)·`round`·`zones`·`present` 중 무엇이든 실행되면 false가 되고 다시 돌아가지 않음. 대기 중 학생은 LiveKit에 접속하지 않음(출석은 RTDB). AI는 쓰지 않음
-- **막힌 짝 돕기**: `talkHelp`(학생용, 글을 받지 않음) 하나로 힌트·통역 처리. 횟수 규칙은 `functions/src/help.ts`, 기록은 RTDB `rooms/{code}/help/{방}`(서버만 쓰기, 새 활동 때 초기화). 질문 카드는 서버가 직접 계산(`functions/src/topics.ts`를 앱과 공유)
+- **짝 발표** (`phase: 'show'`): 규칙은 모두 `functions/src/show.ts`(시험 `show.test.ts`)이고 서버·앱·체험판이 함께 씀. 화면은 `ShowRoom.tsx`(학생)·`ShowTeacher.tsx`(선생님 "발표" 탭)·`useShow.ts`
+  - 한 사람마다 발표 35% → 질문 15% → 발표 35% → 질문 15%, 마지막 1분은 스티커. 단계는 시계로 저절로 넘어가고, 학생이 버튼을 누르면 빨리 넘어감(`showTalk`: `next`/`ask`/`stickers`, 자유 글 없음)
+  - RTDB `rooms/{code}/`: `talks/{방}`(진행 상태와 기록), `cards/{uid}`(승인한 질문만), `notes/{uid}`(자료 요약·선생님 체크, 학생은 못 읽음), `reports/{uid}`(보낸 총평, 본인만 읽음), `said/{uid}`(말한 시간 초, 본인만 쓰기). 서버 시작마다 지우지 않고 쌓이므로 학기 말에 수업 데이터를 지울 것
+  - `said`는 학생 브라우저가 세는 참고용 숫자라 성적 근거로 쓰지 말 것
+  - AI 호출은 선생님이 누를 때만: `teacherAi`의 `kind: 'deck'`(승인된 자료 그림), `'reviews'`(번호와 횟수만). `'report'`는 AI 없이 기록만 돌려줌. 이름·uid·목소리는 보내지 않음. 선생님은 자료에 이름·얼굴이 없다고 체크해야 분석할 수 있음
+- **막힌 짝 돕기** (초등학생이라 기본값 꺼짐, 선생님이 켬): `talkHelp`(학생용, 글을 받지 않음) 하나로 힌트·통역 처리. 횟수 규칙은 `functions/src/help.ts`, 기록은 RTDB `rooms/{code}/help/{방}`(서버만 쓰기, 새 활동 때 초기화). 질문 카드는 서버가 직접 계산(`functions/src/topics.ts`를 앱과 공유)
 - **20초 통역 (비용 때문에 현재 꺼 둠)**: `functions/src/help.ts`의 `VOICE_ENABLED`를 `true`로 바꾸고 다시 배포하면 버튼·스위치·서버가 함께 켜짐. `src/hooks/useTalkHelp.ts`. 각자의 브라우저가 자기 마이크만 OpenAI `gpt-realtime-translate`에 WebRTC로 보내고, 번역 글은 LiveKit 데이터로, 번역 음성은 `interpreter` 트랙으로 짝에게 전달. 진짜 키 대신 30초짜리 임시 키만 내려감. OpenAI 전용(`AI_PROVIDER=gemini`면 통역 불가), 모델 교체는 `AI_VOICE_MODEL`
 - 20초 뒤 끊는 것은 브라우저가 함. 임시 키로 연 연결은 서버가 강제로 끊지 못하므로, OpenAI 쪽 월 사용 한도를 꼭 설정할 것
 - 실제 OpenAI 키로는 아직 시험하지 못함. 연결 주소 `/v1/realtime/translations/calls`는 공식 SDK에 없어 공개 글로 확인한 값이니 첫 배포 때 확인
-- 선생님 화면은 `src/components/class/Teacher.tsx` (진행 / 학생 / AI 도우미 탭). AI 탭은 숨겨도 계속 켜져 있어야 자동 진행이 돌아감
+- 선생님 화면은 `src/components/class/Teacher.tsx` (진행 / 학생 / 발표 / AI 탭). AI 탭은 숨겨도 계속 켜져 있어야 자동 진행이 돌아감
 
 ### 알려진 버그 (Match 모드)
+
+- **학생 별명이 AI로 전송됨**: 예전 AI Match 모드의 진행자는 짝의 별명을 프롬프트에 넣음. 초등학생 수업에서는 수업 진행 모드를 쓸 것
 - "새 짝꿍"을 누르면 둘 다 대기 화면에 멈춤: `endPair`는 기존 큐 문서를 갱신하는데 `matchPlayers`는 `onDocumentCreated`라 실행되지 않음
 - `matchPlayers` 쿼리에 필요한 복합 색인(country, status, joinedAt)이 저장소에 없음(`firestore.indexes.json`)
 - `endPair`가 호출자가 그 짝의 멤버인지 확인하지 않음

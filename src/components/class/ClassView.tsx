@@ -5,12 +5,16 @@ import { Character, CountryTag, Crowd, PersonTile, type PersonMedia } from './Pe
 import Stage, { DeckDialog } from './Stage';
 import Icon, { type IconName } from '../Icon';
 import DeviceCheck from './DeviceCheck';
+import ShowRoom from './ShowRoom';
+import type { ApprovedAsks, ShowMove } from '../../hooks/useShow';
+import type { AskCard, ReportRow, ShowRecord } from '../../../functions/src/show';
 import WaitingRoom from './WaitingRoom';
 import {
   CLASS_EMOJIS,
   clock,
   PICTURE_CARDS,
   currentCard,
+  isTimed,
   isWaiting,
   livePhase,
   pictureCard,
@@ -49,6 +53,15 @@ export interface ClassViewProps {
   share: { name: string; videoEl: HTMLVideoElement } | null;
   /** Slides per student. */
   decks: Record<string, DeckPage[]>;
+  /** Pair presentations: where each pair is, approved questions per presenter. */
+  talks: Record<string, ShowRecord>;
+  asks: Record<string, ApprovedAsks>;
+  /** The teacher's feedback for me. */
+  report: string;
+  onShow: (m: ShowMove) => Promise<void>;
+  onAnalyze?: (uid: string) => Promise<{ about: string; asks: AskCard[] }>;
+  onReport?: () => Promise<{ rows: ReportRow[] }>;
+  onReviews?: () => Promise<{ reviews: Record<string, string>; aiFailed: boolean }>;
   onAddPages: (files: File[], onStep: (s: DeckStep) => void) => Promise<void>;
   onRemovePage: (id: string) => Promise<void>;
   /** I am presenting and turned to this page. */
@@ -85,13 +98,13 @@ export interface ClassViewProps {
   /** Stores a picture for the tables and has the AI write its questions. */
   onAddPicture?: (f: File) => Promise<{ picture: Picture; aiFailed: boolean }>;
   /** Lets the class see slides the automatic check hasn't cleared. */
-  onApprove?: (pageIds: string[]) => void;
+  onApprove?: (pageIds: string[]) => Promise<void> | void;
 }
 
 const INTRO_MS = 4000;
 const AFTER_VOICE_MS = 8000;
 const HELP_BUTTON = 'min-h-12 tight:min-h-11 px-2 rounded-xl font-bold bg-board text-white hover:bg-board-deep disabled:bg-ink/10 disabled:text-ink/50 flex items-center justify-center gap-1.5 whitespace-nowrap text-sm sm:text-base';
-const PHASES: ClassPhase[] = ['lobby', 'pairs', 'zones', 'present'];
+const PHASES: ClassPhase[] = ['lobby', 'pairs', 'zones', 'show', 'present'];
 /** Time to watch my character walk to the table before the picture opens. */
 const WALK_MS = 900;
 
@@ -107,9 +120,10 @@ export default function ClassView(p: ClassViewProps) {
   const phase = livePhase(p.state, p.now);
   const teacher = p.role === 'teacher';
   const waiting = isWaiting(p.state);
-  const myGroup = phase === 'pairs' ? p.state.groups.find((g) => g.uids.includes(p.myUid)) : undefined;
+  const inGroups = phase === 'pairs' || phase === 'show';
+  const myGroup = inGroups ? p.state.groups.find((g) => g.uids.includes(p.myUid)) : undefined;
   const tables = phase === 'zones' ? tableGroups(p.state, p.seats, p.members) : [];
-  const rooms: Room[] = phase === 'zones' ? tables.filter((g) => g.uids.length) : phase === 'pairs' ? p.state.groups : [];
+  const rooms: Room[] = phase === 'zones' ? tables.filter((g) => g.uids.length) : inGroups ? p.state.groups : [];
   const visited = teacher ? rooms.find((g) => g.id === p.visiting) : undefined;
   const myTable = tables.find((g) => g.uids.includes(p.myUid));
   const arrived = useDelayed(myTable?.id ?? null, WALK_MS);
@@ -141,9 +155,11 @@ export default function ClassView(p: ClassViewProps) {
 
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
         <main className="flex-1 min-h-0 min-w-0 flex flex-col">
-          {room ? (
+          {room && phase === 'show' ? (
+            <ShowRoom key={room.id} {...p} room={room} />
+          ) : room ? (
             <TalkRoom key={room.id} {...p} room={room} zone={phase === 'zones'} />
-          ) : teacher && (phase === 'pairs' || phase === 'zones') ? (
+          ) : teacher && (inGroups || phase === 'zones') ? (
             <RoomGrid {...p} rooms={rooms} />
           ) : phase === 'zones' ? (
             <PictureTables state={p.state} tables={tables} members={p.members} myUid={p.myUid} now={p.now} onSeat={p.onSeat} />
@@ -227,8 +243,8 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
   const student = p.role === 'student';
   const teacherMedia = state.teacherUid ? p.media[state.teacherUid] : undefined;
   const waiting = isWaiting(state);
-  const late = phase === 'pairs';
-  const roundJustEnded = (state.phase === 'pairs' || state.phase === 'zones') && phase === 'lobby';
+  const late = phase === 'pairs' || phase === 'show';
+  const roundJustEnded = isTimed(state.phase) && phase === 'lobby';
 
   return (
     <div className="relative flex-1 min-h-0 flex flex-col px-2 sm:px-4 gap-2">
@@ -242,6 +258,12 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
             </p>
             <p className="mt-1 text-ink/80 sm:text-lg tight:text-sm text-balance">{waiting ? t('lounge.t.sub') : late ? t('class.lateSub') : t(student ? 'class.lobbySub' : 'class.t.lobbySub')}</p>
           </div>
+          {student && p.report && (
+            <div className="gc-rise rounded-2xl bg-sun/35 p-4 tight:p-3">
+              <p className="font-extrabold flex items-center gap-1.5"><Icon name="heart" size={20} /> {t('show.report')}</p>
+              <p className="mt-1 sm:text-lg leading-snug whitespace-pre-line">{p.report}</p>
+            </div>
+          )}
           {student && !late && <DeviceCheck />}
           {!student && <InviteCard code={p.code} />}
         </div>

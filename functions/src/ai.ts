@@ -18,7 +18,7 @@ const PROVIDERS: Record<string, { url: string; model: string }> = {
   gemini: { url: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash-lite' },
 };
 
-export async function aiChat(system: string, user: string, imageDataUrl?: string): Promise<string> {
+export async function aiChat(system: string, user: string, images: string[] = []): Promise<string> {
   const key = OPENAI_API_KEY.value();
   if (!key) throw new HttpsError('failed-precondition', 'AI key not set.');
   const p = PROVIDERS[provider()] ?? PROVIDERS.openai;
@@ -36,8 +36,8 @@ export async function aiChat(system: string, user: string, imageDataUrl?: string
         { role: 'system', content: system },
         {
           role: 'user',
-          content: imageDataUrl
-            ? [{ type: 'text', text: user }, { type: 'image_url', image_url: { url: imageDataUrl } }]
+          content: images.length
+            ? [{ type: 'text', text: user }, ...images.map((url) => ({ type: 'image_url', image_url: { url } }))]
             : user,
         },
       ],

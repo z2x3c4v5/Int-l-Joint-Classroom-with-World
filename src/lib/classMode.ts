@@ -1,11 +1,12 @@
 import type { Look } from '../game/sprites';
 import type { CustomTopic, Step } from '../../functions/src/copilot';
+import type { AskCard, Checks } from '../../functions/src/show';
 import type { TalkCard } from '../../functions/src/topics';
 
 export { PICTURE_CARDS, TOPICS, cardNow, currentCard, pictureCard, roundTopic, topicById } from '../../functions/src/topics';
 export type { TalkCard, Topic } from '../../functions/src/topics';
 
-export type ClassPhase = 'lobby' | 'pairs' | 'zones' | 'present';
+export type ClassPhase = 'lobby' | 'pairs' | 'zones' | 'show' | 'present';
 export type ClassCountry = 'KR' | 'INTL';
 
 /** The whole lesson state: one map on the session doc, written only by the server. */
@@ -29,7 +30,7 @@ export interface ClassState {
   tables: number;
   cap: number;
   locked: boolean;
-  /** The teacher lets AI give hints / interpret when a pair is stuck. */
+  /** The teacher lets AI give hints / interpret when a pair is stuck. Off by default: pupils are children. */
   aiHint: boolean;
   aiVoice: boolean;
 }
@@ -46,7 +47,7 @@ export interface Picture {
 export const EMPTY_CLASS: ClassState = {
   phase: 'lobby', waiting: true, round: 0, topicId: '', startedAt: 0, endsAt: 0, plannedMs: 0,
   groups: [], presenters: [], notice: '', teacherUid: '',
-  custom: null, pictures: [], tables: 0, cap: 2, locked: false, aiHint: true, aiVoice: true,
+  custom: null, pictures: [], tables: 0, cap: 2, locked: false, aiHint: false, aiVoice: true,
 };
 
 export interface Member {
@@ -70,13 +71,17 @@ export type ClassAction =
   | { action: 'hello' | 'lobby' | 'repair' | 'extend' | 'autoseat' }
   | { action: 'round'; topicId: string; minutes: number; custom?: CustomTopic }
   | { action: 'zones'; minutes: number; tables: number; cap: number; pictures?: Picture[] }
+  | { action: 'show'; minutes: number }
+  | { action: 'cards'; uid: string; cards: AskCard[]; about: string; key: string }
+  | { action: 'check'; uid: string; checks: Checks }
+  | { action: 'review'; uid: string; text: string }
   | { action: 'pictures'; pictures: Picture[] }
   | { action: 'lock'; locked: boolean }
   | { action: 'help'; aiHint: boolean; aiVoice: boolean }
   | { action: 'present'; presenters: string[] }
   | { action: 'notice'; notice: string };
 
-export const isTimed = (phase: ClassPhase) => phase === 'pairs' || phase === 'zones';
+export const isTimed = (phase: ClassPhase) => phase === 'pairs' || phase === 'zones' || phase === 'show';
 
 /** A finished round returns everyone to the hall by itself, with no server call. */
 export function livePhase(s: ClassState, now: number): ClassPhase {
@@ -118,6 +123,8 @@ export function stepAction(step: Step, s: ClassState, pupils: number, fallback: 
       const pictures = s.pictures.length ? s.pictures : fallback;
       return { action: 'zones', minutes: step.minutes, cap: 2, tables: tablesFor(pictures.length, pupils, 2), pictures };
     }
+    case 'show':
+      return { action: 'show', minutes: step.minutes };
     case 'present':
       return { action: 'present', presenters: [] };
     case 'lock':

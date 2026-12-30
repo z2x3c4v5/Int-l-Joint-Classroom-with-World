@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import AiPanel from './AiPanel';
+import ShowTeacher from './ShowTeacher';
 import type { ClassViewProps, Room } from './ClassView';
 import { Character, CountryTag } from './People';
 import { PictureSetup } from './PictureTables';
@@ -8,6 +9,7 @@ import { TOPICS, cardNow, clock, isWaiting, tableGroups, type ClassAction, type 
 import { pictureSrc } from '../../lib/pictures';
 import { useI18n } from '../../lib/i18n';
 import { findLonely } from '../../../functions/src/grouping';
+import { liveStep, turnOf, type ShowRecord } from '../../../functions/src/show';
 import { HINTS_PER_ROUND, NO_HELP, VOICES_PER_ROUND, VOICE_ENABLED } from '../../../functions/src/help';
 
 const PRIMARY = 'w-full min-h-13 px-3 py-2 rounded-xl text-lg font-extrabold bg-sun hover:brightness-95 disabled:opacity-40';
@@ -84,9 +86,9 @@ export function RoomGrid(p: ClassViewProps & { rooms: Room[] }) {
                 </div>
               ))}
             </div>
-            <p lang="en" className="px-3 pt-2 text-sm font-bold leading-snug line-clamp-2 flex-1">{cardNow(state, g.table ?? null, now).card.q}</p>
+            <p lang="en" className="px-3 pt-2 text-sm font-bold leading-snug line-clamp-2 flex-1">{state.phase === 'show' ? <ShowLine rec={p.talks[g.id]} now={now} /> : cardNow(state, g.table ?? null, now).card.q}</p>
             <div className="p-3 pt-2 flex items-center gap-2">
-              <span className="flex-1 text-xs text-ink/70 tabular-nums">{t(VOICE_ENABLED ? 'tc.used' : 'tc.usedHints', { h: aid.hints, hm: HINTS_PER_ROUND, v: aid.voices, vm: VOICES_PER_ROUND })}</span>
+              <span className="flex-1 text-xs text-ink/70 tabular-nums">{state.phase !== 'show' && state.aiHint && t(VOICE_ENABLED ? 'tc.used' : 'tc.usedHints', { h: aid.hints, hm: HINTS_PER_ROUND, v: aid.voices, vm: VOICES_PER_ROUND })}</span>
               <button onClick={() => p.onVisit?.(g.id)} className="h-11 px-4 rounded-xl font-bold bg-board text-white hover:bg-board-deep whitespace-nowrap">{t('class.t.visit')}</button>
             </div>
           </li>
@@ -96,10 +98,21 @@ export function RoomGrid(p: ClassViewProps & { rooms: Room[] }) {
   );
 }
 
+function ShowLine({ rec, now }: { rec?: ShowRecord; now: number }) {
+  const { t } = useI18n();
+  if (!rec) return null;
+  const turn = turnOf(rec, liveStep(rec, now).step);
+  if (turn.kind === 'stickers') return <>{t('show.st')}</>;
+  const name = (u: string) => rec.people[u]?.name ?? '';
+  return <>{turn.kind === 'talk' ? t('show.whose', { name: name(turn.presenter) }) : t('show.asking', { name: name(turn.asker) })}</>;
+}
+
 /* ─────────────  the side panel: one job per tab  ───────────── */
 
 const MINUTES = [3, 5, 7, 10];
-const TABS = ['tabRun', 'tabPupils', 'tabAi'] as const;
+/** Pair presentations need time for two talks and four question stops. */
+const SHOW_MINUTES = [8, 12, 16, 20];
+const TABS = ['tabRun', 'tabPupils', 'tabShow', 'tabAi'] as const;
 
 export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
   const { t, lang } = useI18n();
@@ -107,13 +120,15 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>('tabRun');
   const [topicId, setTopicId] = useState(TOPICS[0].id);
   const [minutes, setMinutes] = useState(5);
+  const [showMinutes, setShowMinutes] = useState(12);
+  const unchecked = members.filter((m) => p.decks[m.uid]?.some((x) => x.status === 'pending')).length;
   const [notice, setNotice] = useState('');
-  const [activity, setActivity] = useState<'pairs' | 'zones'>('pairs');
+  const [activity, setActivity] = useState<'pairs' | 'zones' | 'show'>('pairs');
   const waiting = isWaiting(state);
   const send = (a: ClassAction) => void p.onControl?.(a);
   const kr = members.filter((m) => m.country === 'KR').length;
   const online = new Set(members.map((m) => m.uid));
-  const running = phase === 'pairs' ? state.groups : phase === 'zones' ? tableGroups(state, p.seats, members).filter((g) => g.uids.length) : null;
+  const running = phase === 'pairs' || phase === 'show' ? state.groups : phase === 'zones' ? tableGroups(state, p.seats, members).filter((g) => g.uids.length) : null;
   const lonelyUids = running && members.length > 1 ? findLonely(running, online) : [];
   const lonely = lonelyUids.length;
   const hands = members.filter((m) => m.hand).length;
@@ -122,11 +137,11 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
 
   return (
     <aside className="shrink-0 lg:w-88 max-h-[48%] lg:max-h-none flex flex-col bg-white border-t-4 lg:border-t-0 border-ink/15">
-      <div role="tablist" className="shrink-0 grid grid-cols-3 gap-1 p-2">
+      <div role="tablist" className="shrink-0 grid grid-cols-4 gap-1 p-2">
         {TABS.map((x) => (
           <button key={x} role="tab" aria-selected={x === tab} onClick={() => setTab(x)} className={`min-h-11 rounded-xl font-extrabold flex items-center justify-center gap-1.5 ${x === tab ? 'bg-ink text-white' : 'hover:bg-ink/8'}`}>
             {t(`tc.${x}`)}
-            {x === 'tabPupils' && <span className={`rounded-full px-2 text-sm leading-6 tabular-nums ${hands ? 'bg-intl text-white' : 'bg-ink/12'} ${x === tab && !hands ? 'bg-white/25' : ''}`}>{hands ? `✋ ${hands}` : members.length}</span>}
+            {x === 'tabPupils' && <span className={`rounded-full px-1.5 text-sm leading-6 tabular-nums whitespace-nowrap ${hands ? 'bg-intl text-white' : 'bg-ink/12'} ${x === tab && !hands ? 'bg-white/25' : ''}`}>{hands ? `✋ ${hands}` : members.length}</span>}
           </button>
         ))}
       </div>
@@ -170,10 +185,10 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
             <fieldset>
               <legend className="font-bold mb-1.5">{t('zone.t.activity')}</legend>
               <div className="grid grid-cols-2 gap-2">
-                {(['pairs', 'zones'] as const).map((x) => (
-                  <button key={x} aria-pressed={x === activity} onClick={() => setActivity(x)} className={`p-3 rounded-2xl text-left ${pick(x === activity)}`}>
-                    <Icon name={x === 'pairs' ? 'talk' : 'table'} size={28} />
-                    <b className="block mt-1.5">{t(x === 'pairs' ? 'zone.t.pairs' : 'class.phase.zones')}</b>
+                {(['pairs', 'zones', 'show'] as const).map((x) => (
+                  <button key={x} aria-pressed={x === activity} onClick={() => setActivity(x)} className={`p-3 rounded-2xl text-left ${x === 'show' ? 'col-span-2' : ''} ${pick(x === activity)}`}>
+                    <Icon name={x === 'pairs' ? 'talk' : x === 'zones' ? 'table' : 'picture'} size={28} />
+                    <b className="block mt-1.5">{t(x === 'pairs' ? 'zone.t.pairs' : x === 'zones' ? 'class.phase.zones' : 'class.phase.show')}</b>
                     <span className="block text-xs leading-snug">{t(`tc.sub.${x}`)}</span>
                   </button>
                 ))}
@@ -194,8 +209,8 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
             <fieldset>
               <legend className="font-bold mb-1.5">{t('class.t.minutes')}</legend>
               <div className="grid grid-cols-4 gap-1.5">
-                {MINUTES.map((n) => (
-                  <button key={n} aria-pressed={n === minutes} onClick={() => setMinutes(n)} className={`h-11 rounded-xl text-sm font-bold ${pick(n === minutes)}`}>{t('class.t.min', { n })}</button>
+                {(activity === 'show' ? SHOW_MINUTES : MINUTES).map((n) => (
+                  <button key={n} aria-pressed={n === (activity === 'show' ? showMinutes : minutes)} onClick={() => (activity === 'show' ? setShowMinutes : setMinutes)(n)} className={`h-11 rounded-xl text-sm font-bold ${pick(n === (activity === 'show' ? showMinutes : minutes))}`}>{t('class.t.min', { n })}</button>
                 ))}
               </div>
             </fieldset>
@@ -237,7 +252,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
               })}
             </ul>
           </div>
-        ) : (
+        ) : phase === 'show' ? null : (
           <fieldset>
             <legend className="font-bold mb-1.5">{t('tc.aiHelp')}</legend>
             <div className="rounded-2xl bg-ink/6 divide-y divide-ink/10">
@@ -277,6 +292,13 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
               {members.length < 2 && <p className="text-sm text-center">{t('class.t.need2')}</p>}
             </>
           )}
+          {phase === 'lobby' && activity === 'show' && (
+            <>
+              <button className={waiting ? PLAIN : PRIMARY} disabled={busy || members.length < 2} onClick={() => send({ action: 'show', minutes: showMinutes })}>{t('sh.start')}</button>
+              <p className="text-sm text-center">{members.length < 2 ? t('class.t.need2') : t('sh.readyN', { n: members.filter((m) => p.asks[m.uid]).length, total: members.length })}</p>
+              {unchecked > 0 && <button className={`${PLAIN} text-intl`} onClick={() => setTab('tabShow')}>{t('sh.unchecked', { n: unchecked })}</button>}
+            </>
+          )}
           {waiting ? null : phase === 'lobby' ? (
             <button className={PLAIN} disabled={busy} onClick={() => send({ action: 'present', presenters: [] })}>{t('class.t.toStage')}</button>
           ) : (
@@ -291,6 +313,10 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
         <div className="shrink-0 p-3 border-t border-ink/10">
           <button className={PLAIN} disabled={busy} onClick={() => send({ action: 'present', presenters: [] })}>{t('class.t.toStage')}</button>
         </div>
+      )}
+
+      {tab === 'tabShow' && (
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 pt-2"><ShowTeacher {...p} /></div>
       )}
 
       {tab === 'tabPupils' && (

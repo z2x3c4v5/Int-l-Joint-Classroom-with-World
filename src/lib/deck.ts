@@ -25,6 +25,13 @@ export function decksFrom(slots: Record<string, SlotState>): Record<string, Deck
 /** Everyone counts pages the same way: only pages the whole class may see. */
 export const visiblePages = (deck?: DeckPage[]) => (deck ?? []).filter((p) => p.status === 'approved');
 
+/** Changes whenever a page is added, removed or swapped. */
+export function deckKey(pages: DeckPage[]): string {
+  let h = 5381;
+  for (const c of pages.map((p) => p.url).join('|')) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0;
+  return `${pages.length}-${h.toString(36)}`;
+}
+
 /** What is happening to the picked files, for the pupil waiting. */
 export interface DeckStep {
   kind: 'pdf' | 'upload';

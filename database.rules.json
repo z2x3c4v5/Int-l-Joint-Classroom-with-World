@@ -13,6 +13,23 @@
         "seats": {
           ".read": "auth != null"
         },
+        "talks": {
+          ".read": "auth != null"
+        },
+        "cards": {
+          ".read": "auth != null"
+        },
+        "reports": {
+          "$uid": {
+            ".read": "auth != null && auth.uid == $uid"
+          }
+        },
+        "said": {
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid",
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 36000"
+          }
+        },
         "help": {
           ".read": "auth != null"
         },

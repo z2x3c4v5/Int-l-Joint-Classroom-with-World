@@ -12,6 +12,7 @@ import { makeGroups, metKey, repairGroups, type Group, type GroupMember } from '
 import { aiChat, OPENAI_API_KEY, voiceSecret } from './ai';
 import { BASIC_LINES, HINT_PROMPT, parseHint, takeHint, takeVoice, targetFor, type HintLine, type Refusal, type RoomHelp, VOICE_ENABLED } from './help';
 import { cardNow } from './topics';
+import { addMinute, basicReview, chooseAsk, CHECKS, collect, DECK_PROMPT, eachMs, giveStickers, nextStep, parseAsks, parseDeck, parseReviews, REVIEW_PROMPT, reviewInput, type Checks, type ReportRow, type ShowRecord } from './show';
 import { COPILOT_PROMPT, parseCards, parseCustom, parseJson, parseReply, type Card, type CustomTopic } from './copilot';
 import { countryOf } from './country';
 
@@ -56,7 +57,7 @@ async function roomAccess(
     const seat = (await getDatabase().ref(`rooms/${code}/seats/${uid}`).get()).val();
     return cls?.phase === 'zones' && roomId === `zone-${cls.round}-${seat}` ? { publish: true } : null;
   }
-  const mine = cls?.phase === 'pairs' && cls.groups.some((g) => g.id === roomId && g.uids.includes(uid));
+  const mine = (cls?.phase === 'pairs' || cls?.phase === 'show') && cls.groups.some((g) => g.id === roomId && g.uids.includes(uid));
   return mine ? { publish: true } : null;
 }
 
@@ -236,7 +237,7 @@ export const moderateObject = onCall(
  * 1:1 rooms (and back) at the same moment.
  */
 interface ClassState {
-  phase: 'lobby' | 'pairs' | 'zones' | 'present';
+  phase: 'lobby' | 'pairs' | 'zones' | 'show' | 'present'; // show = pupils present to their partner
   waiting: boolean; // pupils stay in the waiting room until the first activity
   round: number;
   topicId: string;
@@ -252,7 +253,7 @@ interface ClassState {
   tables: number;
   cap: number;
   locked: boolean; // picture tables: nobody may change seats
-  aiHint: boolean; // the teacher allows AI help for stuck pairs
+  aiHint: boolean; // the teacher allows AI help for stuck pairs; off by default, pupils are children
   aiVoice: boolean;
 }
 
@@ -266,7 +267,7 @@ interface Picture {
 const EMPTY_CLASS: ClassState = {
   phase: 'lobby', waiting: true, round: 0, topicId: '', startedAt: 0, endsAt: 0, plannedMs: 0,
   groups: [], presenters: [], notice: '', teacherUid: '',
-  custom: null, pictures: [], tables: 0, cap: 2, locked: false, aiHint: true, aiVoice: true,
+  custom: null, pictures: [], tables: 0, cap: 2, locked: false, aiHint: false, aiVoice: true,
 };
 
 const MAX_TABLES = 40;
@@ -314,19 +315,27 @@ export const classControl = onCall(
       locked?: boolean;
       aiHint?: boolean;
       aiVoice?: boolean;
+      uid?: string;
+      cards?: unknown;
+      about?: string;
+      key?: string;
+      checks?: unknown;
+      text?: string;
     };
     checkTeacher(d.passcode);
     const code = d.code;
     if (!code || !SESSION_RE.test(code)) throw new HttpsError('invalid-argument', 'Bad code.');
+
+    if (await aboutOnePupil(code, d)) return { ok: true };
 
     const db = getFirestore();
     const ref = db.doc(`sessions/${code}`);
     const metRef = db.doc(`sessions/${code}/private/met`); // no client access
     const teacherUid = req.auth.uid;
 
-    const needsMembers = d.action === 'round' || d.action === 'repair' || d.action === 'autoseat';
+    const needsMembers = d.action === 'round' || d.action === 'show' || d.action === 'repair' || d.action === 'autoseat';
     const raw = needsMembers ? (await getDatabase().ref(`rooms/${code}/members`).get()).val() : null;
-    const members: GroupMember[] = Object.entries((raw ?? {}) as Record<string, { country?: string }>)
+    const members: GroupMember[] = Object.entries((raw ?? {}) as Record<string, { country?: string; name?: string }>)
       .filter(([uid]) => uid !== teacherUid)
       .map(([uid, m]) => ({ uid, country: m?.country === 'KR' ? 'KR' : 'INTL' }));
 
@@ -337,6 +346,7 @@ export const classControl = onCall(
     // …and with a fresh allowance of AI help.
     if (d.action === 'zones' || d.action === 'round') await getDatabase().ref(`rooms/${code}/help`).remove();
     let newSeats: Record<string, number> | null = null;
+    let after: ClassState | null = null;
 
     await db.runTransaction(async (tx) => {
       newSeats = null; // the transaction may run again
@@ -362,6 +372,16 @@ export const classControl = onCall(
           if (!groups.length) throw new HttpsError('failed-precondition', 'Need at least 2 students.');
           next = {
             ...cur, phase: 'pairs', waiting: false, round: cur.round + 1, topicId: d.topicId, custom, groups, presenters: [], notice: '',
+            startedAt: now, endsAt: now + minutes * 60_000, plannedMs: minutes * 60_000,
+          };
+          break;
+        }
+        case 'show': {
+          const minutes = Math.min(30, Math.max(6, Number(d.minutes) || 12));
+          const groups = makeGroups(members, met).map((uids) => ({ id: newGroupId(), uids }));
+          if (!groups.length) throw new HttpsError('failed-precondition', 'Need at least 2 students.');
+          next = {
+            ...cur, phase: 'show', waiting: false, round: cur.round + 1, topicId: '', custom: null, groups, presenters: [], notice: '',
             startedAt: now, endsAt: now + minutes * 60_000, plannedMs: minutes * 60_000,
           };
           break;
@@ -393,7 +413,7 @@ export const classControl = onCall(
         case 'repair': {
           if (cur.phase !== 'zones') {
             if (d.action === 'autoseat') throw new HttpsError('failed-precondition', 'Picture tables are not open.');
-            if (cur.phase !== 'pairs') throw new HttpsError('failed-precondition', 'No round is running.');
+            if (cur.phase !== 'pairs' && cur.phase !== 'show') throw new HttpsError('failed-precondition', 'No round is running.');
             next = { ...cur, groups: repairGroups(cur.groups, members, met, newGroupId) };
             break;
           }
@@ -423,7 +443,7 @@ export const classControl = onCall(
           break;
         }
         case 'extend':
-          if (cur.phase !== 'pairs' && cur.phase !== 'zones') throw new HttpsError('failed-precondition', 'No round is running.');
+          if (cur.phase !== 'pairs' && cur.phase !== 'zones' && cur.phase !== 'show') throw new HttpsError('failed-precondition', 'No round is running.');
           next = { ...cur, endsAt: Math.max(now, cur.endsAt) + 60_000 };
           break;
         case 'present': {
@@ -440,6 +460,7 @@ export const classControl = onCall(
       }
 
       tx.update(ref, { class: next });
+      after = next;
       if (needsMembers) {
         for (const g of pairedNow ?? next.groups)
           for (let i = 0; i < g.uids.length; i++)
@@ -448,9 +469,94 @@ export const classControl = onCall(
       }
     });
     if (newSeats) await seatsRef.set(newSeats);
+    if (d.action === 'show' || d.action === 'repair' || d.action === 'extend') await syncShow(code, after, d.action === 'extend', raw);
     return { ok: true };
   },
 );
+
+const UID_RE = /^[\w-]{1,128}$/;
+
+/** Teacher notes on one pupil: approved questions, quick checks, feedback. */
+async function aboutOnePupil(
+  code: string,
+  d: { action?: string; uid?: string; cards?: unknown; about?: string; key?: string; checks?: unknown; text?: string },
+): Promise<boolean> {
+  if (d.action !== 'cards' && d.action !== 'check' && d.action !== 'review') return false;
+  if (!d.uid || !UID_RE.test(d.uid)) throw new HttpsError('invalid-argument', 'Bad pupil.');
+  const room = getDatabase().ref(`rooms/${code}`);
+  if (d.action === 'cards') {
+    const cards = parseAsks(d.cards);
+    await room.update({
+      [`cards/${d.uid}`]: cards.length ? { cards, key: String(d.key ?? '').slice(0, 40) } : null,
+      ...(cards.length && d.about ? { [`notes/${d.uid}/about`]: String(d.about).slice(0, 200) } : {}),
+    });
+  } else if (d.action === 'check') {
+    const raw = (d.checks ?? {}) as Record<string, unknown>;
+    const checks: Checks = {};
+    for (const k of CHECKS) if ([1, 2, 3].includes(raw[k] as number)) checks[k] = raw[k] as number;
+    await room.child(`notes/${d.uid}/checks`).set(checks);
+  } else {
+    const text = String(d.text ?? '').trim().slice(0, 400);
+    await room.child(`reports/${d.uid}`).set(text ? { text, at: Date.now() } : null);
+  }
+  return true;
+}
+
+/** Every presenting pair has a record of where it is; pairs made by "repair" get one too. */
+async function syncShow(code: string, cls: ClassState | null, extended: boolean, raw: Record<string, { name?: string; country?: string }> | null) {
+  if (cls?.phase !== 'show') return;
+  const talks = getDatabase().ref(`rooms/${code}/talks`);
+  const person = (u: string) => ({ name: String(raw?.[u]?.name ?? '').slice(0, 16), country: raw?.[u]?.country === 'KR' ? ('KR' as const) : ('INTL' as const) });
+  await Promise.all(
+    cls.groups.map(async (g) => {
+      const ref = talks.child(g.id);
+      const old = (await ref.get()).val() as ShowRecord | null;
+      if (!old) {
+        const now = Date.now();
+        await ref.set({
+          order: g.uids, people: Object.fromEntries(g.uids.map((u) => [u, person(u)])),
+          each: eachMs(cls.endsAt - now, g.uids.length), step: 0, from: now,
+        } satisfies ShowRecord);
+        return;
+      }
+      const joined = g.uids.filter((u) => !old.order.includes(u));
+      if (!extended && !joined.length) return;
+      await ref.transaction((cur: ShowRecord | null) => {
+        if (!cur) return cur;
+        if (extended) return addMinute(cur, Date.now());
+        return { ...cur, order: [...cur.order, ...joined], people: { ...cur.people, ...Object.fromEntries(joined.map((u) => [u, person(u)])) } };
+      });
+    }),
+  );
+}
+
+/**
+ * What a pupil may do while pairs present: move their own pair on, choose how
+ * to ask, give stickers. No free text and no AI behind it.
+ */
+export const showTalk = onCall({ region: 'us-central1' }, async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
+  const uid = req.auth.uid;
+  const d = req.data as { code?: string; kind?: string; step?: number; how?: string; k?: number; to?: string; stickers?: unknown };
+  if (!d.code || !SESSION_RE.test(d.code)) throw new HttpsError('invalid-argument', 'Bad code.');
+  const session = (await getFirestore().doc(`sessions/${d.code}`).get()).data();
+  const cls: ClassState = { ...EMPTY_CLASS, ...(session?.class ?? {}) };
+  const group = cls.groups.find((g) => g.uids.includes(uid));
+  if (session?.active !== true || cls.phase !== 'show' || !group) throw new HttpsError('permission-denied', 'Not presenting now.');
+  const step = Number(d.step);
+  const to = String(d.to ?? '');
+  if (d.kind === 'stickers' ? !UID_RE.test(to) : !Number.isInteger(step) || step < 0) throw new HttpsError('invalid-argument', 'Bad input.');
+  const result = await getDatabase().ref(`rooms/${d.code}/talks/${group.id}`).transaction((cur: ShowRecord | null) => {
+    if (!cur) return cur; // an empty cache: Firebase asks again with the real value
+    const now = Date.now();
+    const next = d.kind === 'next' ? nextStep(cur, step, now)
+      : d.kind === 'ask' ? chooseAsk(cur, uid, step, d.how === 'own' ? 'own' : 'read', Number(d.k), now)
+      : d.kind === 'stickers' ? giveStickers(cur, uid, to, d.stickers)
+      : null;
+    return next ?? undefined;
+  });
+  return { ok: result.committed };
+});
 
 /**
  * Sit down at a picture table (or stand up with table = null). The server
@@ -596,7 +702,7 @@ export const teacherAi = onCall(
   { secrets: [TEACHER_PASSCODE, OPENAI_API_KEY], region: 'us-central1', timeoutSeconds: 60 },
   async (req) => {
     if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
-    const d = req.data as { code?: string; passcode?: string; kind?: string; text?: string; url?: string };
+    const d = req.data as { code?: string; passcode?: string; kind?: string; text?: string; url?: string; uid?: string };
     checkTeacher(d.passcode);
     if (!d.code || !SESSION_RE.test(d.code)) throw new HttpsError('invalid-argument', 'Bad code.');
 
@@ -609,13 +715,17 @@ export const teacherAi = onCall(
       const raw = await aiChat(
         'You write picture-talk cards for pupils aged 10-13 learning English (A1-A2). Reply with ONE JSON object and nothing else: {"title": short English title, "cards": [5 of {"q": easy question about what is in the picture, moving from "What do you see?" to the pupil\'s own life, "starter": sentence starter with ___, "ko": short Korean explanation}]}.',
         'Write the cards for this picture.',
-        `data:image/jpeg;base64,${bytes.toString('base64')}`,
+        [`data:image/jpeg;base64,${bytes.toString('base64')}`],
       );
       const j = parseJson(raw);
       const cards = parseCards(j?.cards);
       if (!cards.length) throw new HttpsError('internal', 'The AI gave no questions. Try again.');
       return { title: String(j?.title ?? '').slice(0, 60), cards };
     }
+
+    if (d.kind === 'deck') return readDeck(d.code, d.uid);
+    if (d.kind === 'report') return { rows: await reportRows(d.code) };
+    if (d.kind === 'reviews') return writeReviews(await reportRows(d.code));
 
     const text = String(d.text ?? '').trim().slice(0, 500);
     if (!text) throw new HttpsError('invalid-argument', 'Say something first.');
@@ -628,13 +738,60 @@ export const teacherAi = onCall(
   },
 );
 
+/** Questions about one pupil's slides. Runs only after the teacher has looked at them. */
+async function readDeck(code: string, uid?: string) {
+  if (!uid || !UID_RE.test(uid)) throw new HttpsError('invalid-argument', 'Bad pupil.');
+  const objects = getFirestore().collection(`sessions/${code}/objects`);
+  const ids = [`stage-${uid}`, ...Array.from({ length: 10 }, (_, i) => `stage-${uid}-p${i}`)];
+  const pages = (await getFirestore().getAll(...ids.map((id) => objects.doc(id))))
+    .map((s) => s.data())
+    .filter((p) => p?.status === 'approved' && isPictureUrl(String(p.imageUrl ?? '')) && !String(p.imageUrl).startsWith('builtin:'))
+    .sort((a, b) => (Number(a!.order) || 0) - (Number(b!.order) || 0));
+  if (!pages.length) throw new HttpsError('failed-precondition', 'No approved slides.');
+  const images = await Promise.all(pages.map(async (p) => {
+    const img = await fetch(String(p!.imageUrl), { signal: AbortSignal.timeout(15_000) });
+    const bytes = Buffer.from(await img.arrayBuffer());
+    if (!img.ok || bytes.length > 4 * 1024 * 1024) throw new HttpsError('invalid-argument', 'Bad picture.');
+    return `data:image/jpeg;base64,${bytes.toString('base64')}`;
+  }));
+  const deck = parseDeck(await aiChat(DECK_PROMPT, `These are the ${images.length} slides, in order.`, images));
+  if (!deck.asks.length) throw new HttpsError('internal', 'The AI gave no questions. Try again.');
+  return deck;
+}
+
+async function reportRows(code: string): Promise<ReportRow[]> {
+  const room = getDatabase().ref(`rooms/${code}`);
+  const [talks, said, notes] = await Promise.all(['talks', 'said', 'notes'].map(async (k) => (await room.child(k).get()).val() ?? {}));
+  return collect(talks, said, notes);
+}
+
+/** Drafts only; the teacher edits and sends each one. */
+async function writeReviews(rows: ReportRow[]) {
+  const groups = Array.from({ length: Math.ceil(rows.length / 12) }, (_, i) => rows.slice(i * 12, i * 12 + 12));
+  let aiFailed = false;
+  const parts = await Promise.all(groups.map(async (g) => {
+    try {
+      return parseReviews(await aiChat(REVIEW_PROMPT, reviewInput(g)), g);
+    } catch (err) {
+      console.error(err);
+      return {};
+    }
+  }));
+  const reviews: Record<string, string> = Object.assign({}, ...parts);
+  for (const r of rows) if (!reviews[r.uid]) {
+    reviews[r.uid] = basicReview(r);
+    aiFailed = true;
+  }
+  return { reviews, aiFailed };
+}
+
 function classStatus(
   cls: ClassState,
   room: { members?: Record<string, { country?: string; hand?: number; talkAt?: number }>; seats?: Record<string, number> } | null,
 ) {
   const members = Object.entries(room?.members ?? {}).filter(([uid]) => uid !== cls.teacherUid);
   const now = Date.now();
-  const running = (cls.phase === 'pairs' || cls.phase === 'zones') && now < cls.endsAt;
+  const running = (cls.phase === 'pairs' || cls.phase === 'zones' || cls.phase === 'show') && now < cls.endsAt;
   const roomOf = (uid: string) => {
     if (cls.phase === 'zones') return room?.seats?.[uid] === undefined ? null : room.seats[uid] + 1;
     const i = cls.groups.findIndex((g) => g.uids.includes(uid));
