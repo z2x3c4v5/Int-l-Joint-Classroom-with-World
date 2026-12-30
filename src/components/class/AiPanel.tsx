@@ -114,10 +114,10 @@ export default function AiPanel(p: {
     return t(`ai.step.${s.type}` as StringKey) + min;
   };
   const finished = !!plan && plan.at >= plan.steps.length - 1;
-  const chip = 'min-h-9 px-3 rounded-full text-sm font-bold bg-white hover:bg-white/80 disabled:opacity-50';
+  const chip = 'min-h-9 px-3 rounded-full text-sm font-bold bg-ink/8 hover:bg-ink/15 disabled:opacity-50';
 
   return (
-    <section className="rounded-xl bg-board/10 p-3 space-y-2.5">
+    <section className="space-y-3">
       <h2 className="font-extrabold flex items-center gap-1.5"><Icon name="spark" size={20} /> {t('ai.title')}</h2>
       <form
         className="flex gap-1.5"
@@ -150,7 +150,7 @@ export default function AiPanel(p: {
         <>
           <ol className="space-y-1">
             {plan.steps.map((s, i) => (
-              <li key={i} className={`rounded-lg px-2.5 py-1.5 text-sm ${i === plan.at ? 'bg-sun' : i < plan.at ? 'bg-white/50 opacity-60' : 'bg-white'}`}>
+              <li key={i} className={`rounded-lg px-2.5 py-1.5 text-sm ${i === plan.at ? 'bg-sun' : i < plan.at ? 'bg-ink/6 opacity-60' : 'bg-ink/6'}`}>
                 <div className="flex items-center gap-2">
                   <b className="tabular-nums">{i + 1}</b>
                   <span className="flex-1 font-bold">{label(s)}</span>
@@ -171,7 +171,7 @@ export default function AiPanel(p: {
                 {t(finished ? 'ai.done' : plan.at < 0 ? 'ai.start' : 'ai.next')}
               </button>
               <label className="flex items-start gap-2 text-sm font-bold py-1">
-                <input type="checkbox" checked={auto} onChange={(e) => patch({ auto: e.target.checked })} className="mt-0.5 w-5 h-5 shrink-0 accent-[#1d4b40]" />
+                <input type="checkbox" checked={auto} onChange={(e) => patch({ auto: e.target.checked })} className="mt-0.5 w-5 h-5 shrink-0 accent-[#1f4fd8]" />
                 {t('ai.auto')}
               </label>
             </>

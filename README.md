@@ -34,6 +34,13 @@ steps with buttons. It never acts alone; with the checkbox on, the plan moves
 on by the clock and pupils left alone are matched. It is sent head counts and
 room numbers, never names. "Basic plan" works without any AI key.
 
+**AI help for a stuck pair** (the teacher can switch each off). *Hints*: after 20
+seconds of silence, or at a tap, two example answers and a follow-up question
+for the card they are on; 3 per activity. *Interpreter*: 20 seconds of live
+speech translation both ways, as captions and voice; 2 per activity. Limits are
+kept by the server (`functions/src/help.ts`). Voices go to the AI only during
+those 20 seconds. The interpreter needs `AI_PROVIDER=openai`.
+
 Works on phones and tablets, both ways up. Try it with no backend:
 `npm run dev`, then `/preview/class`.
 

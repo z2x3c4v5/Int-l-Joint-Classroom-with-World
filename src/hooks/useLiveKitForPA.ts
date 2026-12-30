@@ -97,6 +97,7 @@ export function useLiveKitForPA(
     let joined: Room | null = null;
     let retry: ReturnType<typeof setTimeout> | undefined;
     proximityRef.current = proximity;
+    const sounds = new WeakMap<RemoteTrack, HTMLAudioElement>();
 
     function rejoinSoon() {
       if (cancelled || retry) return;
@@ -155,12 +156,14 @@ export function useLiveKitForPA(
         });
         r.on(RoomEvent.TrackUnsubscribed, (track, pub, participant) => {
           track.detach().forEach((el) => el.remove());
+          // LiveKit has already let go of the element, so it must be found here.
+          sounds.get(track)?.remove();
           if (cancelled) return;
           if (pub.source === Track.Source.ScreenShare) {
             setScreenShare((cur) => (cur?.identity === participant.identity ? null : cur));
             return;
           }
-          if (pub.source === Track.Source.ScreenShareAudio) return;
+          if (pub.source === Track.Source.ScreenShareAudio || pub.source === Track.Source.Unknown) return;
           // Drop the dead element; remove the tile once nothing is left
           // (e.g. they walked out of hearing range).
           setRemotes((prev) => {
@@ -189,11 +192,11 @@ export function useLiveKitForPA(
           setScreenShare((cur) => (cur?.identity === p.identity ? null : cur));
         });
         r.on(RoomEvent.TrackMuted, (pub, p) => {
-          if (cancelled || p.isLocal || pub.source === Track.Source.ScreenShare) return;
+          if (cancelled || p.isLocal || pub.source === Track.Source.ScreenShare || pub.source === Track.Source.Unknown) return;
           updateRemoteMute(p.identity, pub.kind, true);
         });
         r.on(RoomEvent.TrackUnmuted, (pub, p) => {
-          if (cancelled || p.isLocal || pub.source === Track.Source.ScreenShare) return;
+          if (cancelled || p.isLocal || pub.source === Track.Source.ScreenShare || pub.source === Track.Source.Unknown) return;
           updateRemoteMute(p.identity, pub.kind, false);
         });
 
@@ -258,11 +261,13 @@ export function useLiveKitForPA(
         });
         return;
       }
-      if (pub.source === Track.Source.ScreenShareAudio) {
+      // Unknown = the AI interpreter's voice, played next to the pupil's own.
+      if (pub.source === Track.Source.ScreenShareAudio || (pub.source === Track.Source.Unknown && track.kind === Track.Kind.Audio)) {
         const el = document.createElement('audio');
         el.autoplay = true;
         track.attach(el);
         document.body.appendChild(el);
+        sounds.set(track, el);
         return;
       }
 
@@ -288,6 +293,7 @@ export function useLiveKitForPA(
           el.autoplay = true;
           track.attach(el);
           document.body.appendChild(el);
+        sounds.set(track, el);
           return { ...prev, [participant.identity]: { ...cur, audioEl: el } };
         }
         return prev;

@@ -9,7 +9,9 @@ import { getDatabase } from 'firebase-admin/database';
 import { AccessToken } from 'livekit-server-sdk';
 import { ImageAnnotatorClient } from '@google-cloud/vision';
 import { makeGroups, metKey, repairGroups, type Group, type GroupMember } from './grouping';
-import { aiChat, OPENAI_API_KEY } from './ai';
+import { aiChat, OPENAI_API_KEY, voiceSecret } from './ai';
+import { BASIC_LINES, HINT_PROMPT, parseHint, takeHint, takeVoice, targetFor, type HintLine, type Refusal, type RoomHelp } from './help';
+import { cardNow } from './topics';
 import { COPILOT_PROMPT, parseCards, parseCustom, parseJson, parseReply, type Card, type CustomTopic } from './copilot';
 import { countryOf } from './country';
 
@@ -249,6 +251,8 @@ interface ClassState {
   tables: number;
   cap: number;
   locked: boolean; // picture tables: nobody may change seats
+  aiHint: boolean; // the teacher allows AI help for stuck pairs
+  aiVoice: boolean;
 }
 
 interface Picture {
@@ -261,7 +265,7 @@ interface Picture {
 const EMPTY_CLASS: ClassState = {
   phase: 'lobby', round: 0, topicId: '', startedAt: 0, endsAt: 0, plannedMs: 0,
   groups: [], presenters: [], notice: '', teacherUid: '',
-  custom: null, pictures: [], tables: 0, cap: 2, locked: false,
+  custom: null, pictures: [], tables: 0, cap: 2, locked: false, aiHint: true, aiVoice: true,
 };
 
 const MAX_TABLES = 40;
@@ -307,6 +311,8 @@ export const classControl = onCall(
       tables?: number;
       cap?: number;
       locked?: boolean;
+      aiHint?: boolean;
+      aiVoice?: boolean;
     };
     checkTeacher(d.passcode);
     const code = d.code;
@@ -327,6 +333,8 @@ export const classControl = onCall(
     const oldSeats = needsMembers ? ((await seatsRef.get()).val() ?? {}) as Record<string, number> : {};
     // A new activity starts with empty tables.
     if (d.action === 'zones') await seatsRef.remove();
+    // …and with a fresh allowance of AI help.
+    if (d.action === 'zones' || d.action === 'round') await getDatabase().ref(`rooms/${code}/help`).remove();
     let newSeats: Record<string, number> | null = null;
 
     await db.runTransaction(async (tx) => {
@@ -376,6 +384,9 @@ export const classControl = onCall(
           break;
         case 'lock':
           next = { ...cur, locked: d.locked === true };
+          break;
+        case 'help':
+          next = { ...cur, aiHint: d.aiHint === true, aiVoice: d.aiVoice === true };
           break;
         case 'autoseat':
         case 'repair': {
@@ -473,6 +484,105 @@ export const takeSeat = onCall({ region: 'us-central1' }, async (req) => {
     return seats;
   });
   return result.committed ? { ok: true } : { ok: false, reason: 'full' };
+});
+
+/* ─────────────────────────  AI help for a stuck pair  ───────────────────────── */
+
+/** The talk room this pupil is really in right now. */
+async function myRoom(code: string, cls: ClassState, uid: string) {
+  if (Date.now() >= cls.endsAt) return null;
+  if (cls.phase === 'pairs') {
+    const g = cls.groups.find((x) => x.uids.includes(uid));
+    return g ? { id: g.id, uids: g.uids, table: null } : null;
+  }
+  if (cls.phase !== 'zones') return null;
+  const seats = ((await getDatabase().ref(`rooms/${code}/seats`).get()).val() ?? {}) as Record<string, number>;
+  const table = seats[uid];
+  if (table === undefined) return null;
+  return { id: `zone-${cls.round}-${table}`, uids: Object.keys(seats).filter((u) => seats[u] === table), table };
+}
+
+/** Many rooms stop at the same question; one instance asks the AI once. */
+const hintCache = new Map<string, HintLine[]>();
+
+async function hintFor(card: { q: string; starter: string }): Promise<HintLine[]> {
+  const key = `${card.q}|${card.starter}`;
+  const known = hintCache.get(key);
+  if (known) return known;
+  try {
+    const lines = parseHint(await aiChat(HINT_PROMPT, JSON.stringify({ question: card.q, starter: card.starter })));
+    if (lines.length < 2) return BASIC_LINES;
+    if (hintCache.size > 300) hintCache.clear();
+    hintCache.set(key, lines);
+    return lines;
+  } catch (err) {
+    console.error(err);
+    return BASIC_LINES;
+  }
+}
+
+/**
+ * Pupils' only door to the AI. They send no text: a hint is about the question
+ * card the server knows they are on, and interpreting lasts one short turn.
+ */
+export const talkHelp = onCall({ secrets: [OPENAI_API_KEY], region: 'us-central1', timeoutSeconds: 60 }, async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
+  const uid = req.auth.uid;
+  const { code, kind } = req.data as { code?: string; kind?: string };
+  if (!code || !SESSION_RE.test(code)) throw new HttpsError('invalid-argument', 'Bad code.');
+  const session = (await getFirestore().doc(`sessions/${code}`).get()).data();
+  if (session?.active !== true || session.mode !== 'class') throw new HttpsError('failed-precondition', 'Class is not open.');
+  const cls: ClassState = { ...EMPTY_CLASS, ...(session.class ?? {}) };
+  const room = await myRoom(code, cls, uid);
+  if (!room) throw new HttpsError('permission-denied', 'Not in a talk room.');
+  const ref = getDatabase().ref(`rooms/${code}/help/${room.id}`);
+
+  /** Applies a rule from help.ts; null when it said no. */
+  const take = async (rule: (cur: RoomHelp | null) => RoomHelp | Refusal) => {
+    let no: Refusal | null = null;
+    await ref.transaction((cur: RoomHelp | null) => {
+      const next = rule(cur);
+      no = typeof next === 'string' ? next : null;
+      // The first try may see an empty cache; returning null makes it look again.
+      return no ? (cur === null ? null : undefined) : next;
+    });
+    return no as Refusal | null;
+  };
+
+  if (kind === 'hint') {
+    if (!cls.aiHint) return { ok: false, reason: 'off' };
+    const { i, card } = cardNow(cls, room.table, Date.now());
+    const no = await take((cur) => takeHint(cur, i));
+    if (no) return { ok: false, reason: no };
+    const lines = await hintFor(card);
+    // They may have moved on to the next question and its own hint.
+    await ref.transaction((cur: RoomHelp | null) => (cur && cur.card === i ? { ...cur, lines } : cur));
+    return { ok: true };
+  }
+
+  if (kind !== 'voice' && kind !== 'join') throw new HttpsError('invalid-argument', 'Bad kind.');
+  if (!cls.aiVoice) return { ok: false, reason: 'off' };
+  const people = await Promise.all(
+    room.uids.map(async (u) => [u, (await getDatabase().ref(`rooms/${code}/members/${u}/country`).get()).val()] as const),
+  );
+  const language = targetFor(uid, Object.fromEntries(people.filter(([, c]) => c)));
+  if (!language) return { ok: false, reason: 'off' };
+  if (kind === 'voice') {
+    const no = await take((cur) => takeVoice(cur, uid, Date.now()));
+    if (no) return { ok: false, reason: no };
+    try {
+      return { ok: true, ...(await voiceSecret(language)) };
+    } catch (err) {
+      // A turn that never worked doesn't count.
+      await ref.transaction((cur: RoomHelp | null) => (cur ? { ...cur, voices: Math.max(0, cur.voices - 1), voiceFrom: 0, voiceUntil: 0 } : cur));
+      throw err;
+    }
+  }
+  // The partner's side of a turn that is already running, once each.
+  const no = await take((cur) =>
+    !cur || cur.voiceUntil <= Date.now() || cur.joined?.[uid] ? 'busy' : { ...cur, joined: { ...cur.joined, [uid]: true } },
+  );
+  return no ? { ok: false, reason: no } : { ok: true, ...(await voiceSecret(language)) };
 });
 
 /* ─────────────────────────  AI assistant (teacher only)  ───────────────────────── */

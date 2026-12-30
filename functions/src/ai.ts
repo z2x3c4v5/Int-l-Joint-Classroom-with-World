@@ -50,3 +50,34 @@ export async function aiChat(system: string, user: string, imageDataUrl?: string
   const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
   return json.choices?.[0]?.message?.content?.trim() ?? '';
 }
+
+const VOICE_MODEL = 'gpt-realtime-translate';
+
+/**
+ * A short-lived key for one live interpreting connection, so the browser
+ * talks to the AI directly (fast) and never sees the real key. OpenAI only.
+ */
+export async function voiceSecret(language: 'ko' | 'en'): Promise<{ secret: string; url: string }> {
+  const key = OPENAI_API_KEY.value();
+  if (!key) throw new HttpsError('failed-precondition', 'AI key not set.');
+  if (provider() !== 'openai') throw new HttpsError('failed-precondition', 'Interpreting needs AI_PROVIDER=openai.');
+  const base = (process.env.FUNCTIONS_EMULATOR === 'true' && process.env.AI_TEST_URL) || PROVIDERS.openai.url;
+  const res = await fetch(`${base}/realtime/translations/client_secrets`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+    signal: AbortSignal.timeout(8_000),
+    body: JSON.stringify({
+      session: {
+        model: process.env.AI_VOICE_MODEL?.trim() || VOICE_MODEL,
+        audio: { input: { noise_reduction: { type: 'far_field' } }, output: { language } },
+      },
+      expires_after: { anchor: 'created_at', seconds: 30 },
+    }),
+  });
+  if (!res.ok) {
+    console.error('Interpreting refused', res.status, (await res.text()).slice(0, 500));
+    throw new HttpsError('internal', `Interpreting is not available (${res.status}).`);
+  }
+  const { value } = (await res.json()) as { value: string };
+  return { secret: value, url: `${base}/realtime/translations/calls` };
+}

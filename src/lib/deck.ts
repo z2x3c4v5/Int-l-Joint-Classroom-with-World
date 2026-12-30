@@ -25,19 +25,26 @@ export function decksFrom(slots: Record<string, SlotState>): Record<string, Deck
 /** Everyone counts pages the same way: only pages the whole class may see. */
 export const visiblePages = (deck?: DeckPage[]) => (deck ?? []).filter((p) => p.status === 'approved');
 
+/** What is happening to the picked files, for the pupil waiting. */
+export interface DeckStep {
+  kind: 'pdf' | 'upload';
+  n: number;
+  total: number;
+}
+
 /** Turns the picked files into page images. A PDF becomes one image per page. */
-export async function filesToPages(files: File[], room: number): Promise<File[]> {
+export async function filesToPages(files: File[], room: number, onStep?: (s: DeckStep) => void): Promise<File[]> {
   const out: File[] = [];
   for (const f of files) {
     if (out.length >= room) break;
-    if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) out.push(...(await pdfPages(f, room - out.length)));
+    if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) out.push(...(await pdfPages(f, room - out.length, onStep)));
     else if (f.type.startsWith('image/')) out.push(f);
     else throw new Error('type');
   }
   return out;
 }
 
-async function pdfPages(file: File, max: number): Promise<File[]> {
+async function pdfPages(file: File, max: number, onStep?: (s: DeckStep) => void): Promise<File[]> {
   // Heavy, and most students upload photos: fetched only for a PDF.
   const [pdfjs, worker] = await Promise.all([
     import('pdfjs-dist/legacy/build/pdf.min.mjs'),
@@ -48,7 +55,9 @@ async function pdfPages(file: File, max: number): Promise<File[]> {
   const pdf = await task.promise;
   const pages: File[] = [];
   try {
-    for (let n = 1; n <= Math.min(pdf.numPages, max); n++) {
+    const total = Math.min(pdf.numPages, max);
+    for (let n = 1; n <= total; n++) {
+      onStep?.({ kind: 'pdf', n, total });
       const page = await pdf.getPage(n);
       const size = page.getViewport({ scale: 1 });
       const viewport = page.getViewport({ scale: 1280 / Math.max(size.width, size.height) });

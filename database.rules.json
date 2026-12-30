@@ -13,6 +13,9 @@
         "seats": {
           ".read": "auth != null"
         },
+        "help": {
+          ".read": "auth != null"
+        },
         "players": {
           ".read": "auth != null",
           "$uid": {

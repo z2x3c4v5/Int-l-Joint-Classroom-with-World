@@ -9,6 +9,8 @@ const PATHS = {
   signal: 'M3 9a13 13 0 0 1 18 0M6.5 12.5a8 8 0 0 1 11 0M9.8 16a3.2 3.2 0 0 1 4.4 0M12 19.5h.01',
   sound: 'M4 9v6h4l5 4V5L8 9H4ZM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12',
   table: 'M3 9h18M5 9l-1 11M19 9l1 11M8 9V5h8v4',
+  talk: 'M3 4h11v8H8l-3 3v-3H3zM17 9h4v8h-2v3l-3-3h-6v-2',
+  copy: 'M8 8h12v12H8zM16 8V4H4v12h4',
   grow: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
   shrink: 'M20 10h-6V4M14 10l6-6M4 14h6v6M10 14l-6 6',
   next: 'M9 5l7 7-7 7',

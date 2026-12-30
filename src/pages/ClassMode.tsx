@@ -4,12 +4,14 @@ import { httpsCallable } from 'firebase/functions';
 import ClassView, { type PersonMedia } from '../components/class/ClassView';
 import { useClass } from '../hooks/useClass';
 import { useLiveKitForPA } from '../hooks/useLiveKitForPA';
+import { useHelps, useInterpreter } from '../hooks/useTalkHelp';
 import { usePresentationObjects } from '../hooks/usePresentationObjects';
 import { functions } from '../lib/firebase';
-import { livePhase, tableGroups, type ClassAction, type ClassCountry, type Picture, type TalkCard } from '../lib/classMode';
+import { cardNow, livePhase, tableGroups, type ClassAction, type ClassCountry, type Picture, type TalkCard } from '../lib/classMode';
+import { HINTS_PER_ROUND, STUCK_MS } from '../../functions/src/help';
 import type { AiReply } from '../../functions/src/copilot';
 import { removePresentationImage, uploadImageFile, uploadPresentationImage } from '../lib/uploadImage';
-import { decksFrom, filesToPages, MAX_PAGES } from '../lib/deck';
+import { decksFrom, filesToPages, MAX_PAGES, type DeckStep } from '../lib/deck';
 import { useI18n } from '../lib/i18n';
 
 const HALL = 'stage-main';
@@ -95,6 +97,31 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [talking, now]);
 
+  // AI help for the pair: the server owns the limits, this only asks.
+  const helps = useHelps(sessionCode, mine?.id ?? null, isTeacher);
+  const help = mine && helps[mine.id];
+  const voice = useInterpreter(sessionCode, lk.room, uid, help, now, !!mine);
+  // Where the interpreter speaks, the original goes quiet underneath.
+  const voiceOn = Object.values(helps).some((h) => h.voiceUntil > now);
+  const covered = voiceOn ? Object.keys(voice.captions).filter((u) => u !== uid).sort().join() : '';
+  useEffect(() => {
+    lk.setVolumes(Object.fromEntries(covered.split(',').filter(Boolean).map((u) => [u, 0.25])));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [covered, lk.room]);
+
+  // Stuck: nobody at all has spoken for a while. One browser per room asks.
+  const heardAt = useRef(0);
+  const together = !!mine && mine.uids.length > 1 && mine.uids.every((u) => cls.members.some((m) => m.uid === u));
+  if (!together || !lk.room || lk.speakers.size > 0 || voiceOn) heardAt.current = now;
+  const card = mine ? cardNow(state, phase === 'zones' ? cls.seats[uid ?? ''] ?? 0 : null, now).i : -1;
+  const stuck =
+    !isTeacher && state.aiHint && together && mine.uids[0] === uid && now - heardAt.current > STUCK_MS &&
+    help?.card !== card && (help?.hints ?? 0) < HINTS_PER_ROUND && state.endsAt - now > 15_000;
+  useEffect(() => {
+    if (stuck) void voice.ask('hint');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stuck, card]);
+
   async function sit(table: number | null) {
     setTapped({ table, round: state.round });
     try {
@@ -123,12 +150,13 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
     }
   }
 
-  async function addPages(files: File[]) {
+  async function addPages(files: File[], onStep: (s: DeckStep) => void) {
     const mine = decks[uid ?? ''] ?? [];
-    const pages = await filesToPages(files, MAX_PAGES - mine.length);
+    const pages = await filesToPages(files, MAX_PAGES - mine.length, onStep);
     const used = new Set(mine.map((p) => p.id));
     let order = Math.max(0, ...mine.map((p) => p.order));
-    for (const page of pages) {
+    for (const [k, page] of pages.entries()) {
+      onStep({ kind: 'upload', n: k + 1, total: pages.length });
       const id = Array.from({ length: MAX_PAGES }, (_, i) => `stage-${uid}-p${i}`).find((x) => !used.has(x));
       if (!id) break;
       used.add(id);
@@ -221,6 +249,9 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
       onSound={() => lk.startAudio().catch(console.error)}
       onHand={cls.setHand}
       onEmo={cls.sendEmo}
+      helps={helps}
+      captions={voice.captions}
+      onHelp={voice.ask}
       onAddPages={addPages}
       onRemovePage={(id) => removePresentationImage(sessionCode, id)}
       onPage={cls.setPage}

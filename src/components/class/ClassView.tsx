@@ -1,13 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import AiPanel from './AiPanel';
-import PictureTables, { PictureSetup } from './PictureTables';
+import { InviteCard, RoomGrid, TeacherRail } from './Teacher';
+import PictureTables from './PictureTables';
 import { Character, CountryTag, Crowd, PersonTile, type PersonMedia } from './People';
 import Stage, { DeckDialog } from './Stage';
 import Icon, { type IconName } from '../Icon';
 import DeviceCheck from './DeviceCheck';
 import {
   CLASS_EMOJIS,
-  TOPICS,
   clock,
   PICTURE_CARDS,
   currentCard,
@@ -21,8 +20,8 @@ import {
   type Member,
   type Picture,
 } from '../../lib/classMode';
-import type { DeckPage } from '../../lib/deck';
-import { findLonely } from '../../../functions/src/grouping';
+import type { DeckPage, DeckStep } from '../../lib/deck';
+import { HINTS_PER_ROUND, NO_HELP, VOICES_PER_ROUND, VOICE_MS, type RoomHelp } from '../../../functions/src/help';
 import type { AiReply } from '../../../functions/src/copilot';
 import { pictureSrc } from '../../lib/pictures';
 import { LangToggle, useI18n, type StringKey } from '../../lib/i18n';
@@ -48,10 +47,16 @@ export interface ClassViewProps {
   share: { name: string; videoEl: HTMLVideoElement } | null;
   /** Slides per student. */
   decks: Record<string, DeckPage[]>;
-  onAddPages: (files: File[]) => Promise<void>;
+  onAddPages: (files: File[], onStep: (s: DeckStep) => void) => Promise<void>;
   onRemovePage: (id: string) => Promise<void>;
   /** I am presenting and turned to this page. */
   onPage: (page: number) => void;
+  /** AI help per talk room: hints given, interpreting turns used. */
+  helps: Record<string, RoomHelp>;
+  /** While interpreting: each person's words in the other language. */
+  captions: Record<string, string>;
+  /** Resolves to why not ('used', 'off', …), or null when it worked. */
+  onHelp: (kind: 'hint' | 'voice') => Promise<string | null>;
   /** A call is open and my mic/camera can be used. */
   canTalk: boolean;
   micOn: boolean;
@@ -82,6 +87,8 @@ export interface ClassViewProps {
 }
 
 const INTRO_MS = 4000;
+const AFTER_VOICE_MS = 8000;
+const HELP_BUTTON = 'min-h-12 tight:min-h-11 px-2 rounded-xl font-bold bg-board text-white hover:bg-board-deep disabled:bg-ink/10 disabled:text-ink/50 flex items-center justify-center gap-1.5 whitespace-nowrap text-sm sm:text-base';
 const PHASES: ClassPhase[] = ['lobby', 'pairs', 'zones', 'present'];
 /** Time to watch my character walk to the table before the picture opens. */
 const WALK_MS = 900;
@@ -161,7 +168,7 @@ export default function ClassView(p: ClassViewProps) {
   );
 }
 
-interface Room {
+export interface Room {
   id: string;
   uids: string[];
   /** Picture tables only. */
@@ -219,7 +226,7 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
   return (
     <div className="relative flex-1 min-h-0 flex flex-col px-2 sm:px-4 gap-2">
       {roundJustEnded && <Confetti key={state.round} />}
-      <div className={`flex-1 min-h-0 grid gap-2 sm:gap-3 ${teacherMedia ? 'wide:grid-cols-[3fr_2fr] grid-rows-[1fr_auto] wide:grid-rows-1' : ''}`}>
+      <div className={`flex-1 min-h-0 grid gap-2 sm:gap-3 ${teacherMedia ? `wide:grid-cols-[3fr_2fr] wide:grid-rows-1 ${student ? 'grid-rows-[1fr_auto]' : 'sm:grid-cols-[1fr_1fr] max-sm:grid-rows-[1fr_auto]'}` : ''}`}>
         {teacherMedia && <PersonTile name={t('class.teacher')} media={teacherMedia} />}
         <div className="min-h-0 min-w-0 overflow-y-auto rounded-2xl bg-white p-4 sm:p-6 tight:py-3 flex flex-col justify-center gap-4 tight:gap-2">
           <div>
@@ -229,18 +236,13 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
             <p className="mt-1 text-ink/80 sm:text-lg tight:text-sm text-balance">{late ? t('class.lateSub') : t(student ? 'class.lobbySub' : 'class.t.lobbySub')}</p>
           </div>
           {student && !late && <DeviceCheck />}
-          {!student && (
-            <div>
-              <p className="font-bold">{t('class.joinAt')}</p>
-              <p className="text-2xl 2xl:text-4xl font-extrabold break-all text-board">{p.code}</p>
-            </div>
-          )}
+          {!student && <InviteCard code={p.code} />}
         </div>
       </div>
-      <div className="shrink-0 max-h-[38%] overflow-y-auto tight:hidden">
+      <div className={`shrink-0 max-h-[38%] overflow-y-auto tight:hidden ${student ? '' : 'max-lg:hidden'}`}>
         <Crowd members={members} myUid={p.myUid} now={p.now} />
       </div>
-      <div className="shrink-0 hidden tight:block short:hidden">
+      <div className={`shrink-0 hidden short:hidden ${student ? 'tight:block' : ''}`}>
         <Crowd members={members} myUid={p.myUid} now={p.now} line />
       </div>
     </div>
@@ -272,6 +274,21 @@ function TalkRoom(p: ClassViewProps & { room: Room; zone: boolean }) {
   const partners = uids.filter((u) => u !== p.myUid);
   const me = uids.includes(p.myUid);
   const intro = !zone && me && now - state.startedAt < INTRO_MS;
+  const help = p.helps[p.room.id] ?? NO_HELP;
+  const [asking, setAsking] = useState<'hint' | 'voice' | null>(null);
+  const [refused, setRefused] = useState<StringKey | null>(null);
+  const hint = help.card === i;
+  const mixed = new Set(uids.map((u) => member(u)?.country).filter(Boolean)).size > 1;
+  // The last words stay up a little longer, to be read and repeated.
+  const voice = help.voiceUntil > 0 && now < help.voiceUntil + AFTER_VOICE_MS;
+
+  async function ask(kind: 'hint' | 'voice') {
+    setAsking(kind);
+    setRefused(null);
+    const no = await p.onHelp(kind);
+    if (no && no !== 'busy') setRefused(no === 'used' ? 'help.used' : no === 'off' ? 'help.off' : 'help.fail');
+    setAsking(null);
+  }
 
   const tile = (uid: string, className = '') => (
     <PersonTile key={uid} member={member(uid)} name={nameOf(uid)} media={p.media[uid]} isMe={uid === p.myUid} className={className} />
@@ -294,17 +311,35 @@ function TalkRoom(p: ClassViewProps & { room: Room; zone: boolean }) {
             </span>
           ))}
         </div>
+        {voice ? (
+          <VoicePanel help={help} now={now} captions={p.captions} uids={uids} myUid={p.myUid} nameOf={nameOf} micOn={p.micOn} />
+        ) : (
+          <>
         <div key={i} className={`gc-slide ${zone ? 'xl:grid xl:grid-cols-2 xl:gap-x-6 xl:items-center' : 'wide:my-auto'}`}>
           <div>
           <p lang="en" className={`mt-2.5 tight:mt-1 font-extrabold leading-tight text-balance ${zone ? 'text-xl lg:text-2xl' : 'text-2xl lg:text-4xl'} tight:text-base`}>{card.q}</p>
-          {lang === 'ko' && <p className="mt-1 text-ink/75 sm:text-lg tight:text-xs tight:mt-0">{card.ko}</p>}
+          {lang === 'ko' && <p className={`mt-1 text-ink/75 sm:text-lg tight:text-xs tight:mt-0 ${hint ? 'short:hidden' : ''}`}>{card.ko}</p>}
           </div>
           <div>
+          {hint ? (
+            <div className="gc-rise mt-2 sm:mt-3 tight:mt-1.5 rounded-xl bg-sun/35 px-3 py-2 tight:py-1">
+              <p className="text-xs sm:text-sm font-bold flex items-center gap-1"><Icon name="spark" size={16} /> {t(help.lines ? 'help.try' : 'help.thinking')}</p>
+              <ul className="space-y-1 mt-1">
+                {help.lines?.map((l) => (
+                  <li key={l.en} className="leading-snug">
+                    <b lang="en" className="block sm:text-lg tight:text-sm">{l.en}</b>
+                    {lang === 'ko' && <span className="block short:hidden text-sm tight:text-xs text-ink/75">{l.ko}</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
           <p className={`mt-2 sm:mt-3 tight:mt-1.5 rounded-xl bg-floor px-3 py-2 tight:py-1 tight:text-sm ${zone ? '' : 'sm:text-xl'}`}>
             <span className="block tight:hidden text-xs sm:text-sm font-bold text-ink/70">{t('class.sayIt')}</span>
             <b lang="en">{card.starter}</b>
           </p>
-          <p className="mt-2 sm:mt-3 tight:mt-1.5 inline-block bg-sun rounded-full px-4 py-1.5 tight:py-0.5 tight:text-sm font-extrabold">
+          )}
+          <p className={`mt-2 sm:mt-3 tight:mt-1.5 bg-sun ${hint ? 'hidden' : 'inline-block'} rounded-full px-4 py-1.5 tight:py-0.5 tight:text-sm font-extrabold`}>
             {alone ? t('zone.alone') : first === p.myUid ? t('class.youFirst') : t('class.first', { name: nameOf(first) })}
           </p>
           </div>
@@ -313,6 +348,23 @@ function TalkRoom(p: ClassViewProps & { room: Room; zone: boolean }) {
           <span>{zone ? t('zone.private') : t('class.thenAsk')}</span>
           <span className="tabular-nums">{last ? t('class.last') : t('class.next', { t: clock(nextIn) })}</span>
         </p>
+        {me && !alone && (
+          <div className="mt-3 tight:mt-1.5 grid grid-flow-col auto-cols-fr gap-2">
+            {state.aiHint && (
+              <button disabled={!!asking || hint || help.hints >= HINTS_PER_ROUND} onClick={() => void ask('hint')} className={HELP_BUTTON}>
+                <Icon name="spark" size={20} /> {t('help.hint')} <span className="opacity-70 tabular-nums">{t('help.left', { n: HINTS_PER_ROUND - help.hints })}</span>
+              </button>
+            )}
+            {state.aiVoice && mixed && (
+              <button disabled={!!asking || help.voices >= VOICES_PER_ROUND} onClick={() => void ask('voice')} className={HELP_BUTTON}>
+                <Icon name="talk" size={20} /> {t(asking === 'voice' ? 'help.connecting' : 'help.voice')} <span className="opacity-70 tabular-nums">{t('help.left', { n: VOICES_PER_ROUND - help.voices })}</span>
+              </button>
+            )}
+          </div>
+        )}
+        {refused && <p role="status" className="mt-1.5 text-sm font-bold text-intl">{t(refused)}</p>}
+          </>
+        )}
       </div>
     </section>
   );
@@ -365,6 +417,48 @@ function TalkRoom(p: ClassViewProps & { room: Room; zone: boolean }) {
         </div>
         {letter}
       </div>
+    </div>
+  );
+}
+
+/** The 20 seconds of interpreting: what my friend says, and how I sound in their language. */
+function VoicePanel({ help, now, captions, uids, myUid, nameOf, micOn }: {
+  help: RoomHelp;
+  now: number;
+  captions: Record<string, string>;
+  uids: string[];
+  myUid: string;
+  nameOf: (uid: string) => string;
+  micOn: boolean;
+}) {
+  const { t } = useI18n();
+  const left = Math.max(0, help.voiceUntil - now);
+  const over = left <= 0;
+  const others = uids.filter((u) => u !== myUid);
+  const last = (s: string) => (s.length > 160 ? `…${s.slice(-160)}` : s);
+  return (
+    <div className="flex-1 flex flex-col gap-2 tight:gap-1.5 mt-2.5 tight:mt-1.5 gc-rise">
+      <div className="flex items-center gap-2 font-extrabold sm:text-xl tight:text-sm">
+        <Icon name="talk" size={24} />
+        <p role="status" className="flex-1">{t(over ? 'voice.over' : now < help.voiceFrom ? 'help.connecting' : 'voice.on')}</p>
+        {!over && <span className="tabular-nums bg-intl text-white rounded-full px-3 py-0.5">{Math.min(VOICE_MS / 1000, Math.ceil(left / 1000))}</span>}
+      </div>
+      <div className="h-2 shrink-0 short:hidden rounded-full bg-ink/12 overflow-hidden">
+        <div className="h-full bg-intl rounded-full transition-[width] duration-500 ease-linear" style={{ width: `${Math.min(100, (left / VOICE_MS) * 100)}%` }} />
+      </div>
+      {others.map((u) => (
+        <div key={u} className="grow shrink-0 rounded-xl bg-floor px-3 py-2 tight:py-1">
+          <p className="text-sm tight:text-xs font-bold text-ink/75">{t('voice.says', { name: nameOf(u) })}</p>
+          <p aria-live="polite" className="text-xl sm:text-2xl tight:text-base short:text-sm font-extrabold leading-snug">{captions[u] ? last(captions[u]) : '…'}</p>
+        </div>
+      ))}
+      {uids.includes(myUid) && (
+        <div className="shrink-0 rounded-xl bg-sun/35 px-3 py-2 tight:py-1">
+          <p className="text-sm tight:text-xs font-bold text-ink/75">{t(!micOn ? 'voice.muted' : over ? 'voice.repeat' : 'voice.me')}</p>
+          <p className="sm:text-lg tight:text-sm font-bold leading-snug">{captions[myUid] ? last(captions[myUid]) : '…'}</p>
+        </div>
+      )}
+      <p className="text-xs sm:text-sm text-ink/70 tight:hidden">{t('voice.note')}</p>
     </div>
   );
 }
@@ -422,238 +516,6 @@ function Toolbar(p: ClassViewProps & { phase: ClassPhase; inTalk: boolean; onDec
         )}
       </div>
     </footer>
-  );
-}
-
-/* ─────────────  teacher  ───────────── */
-
-function RoomGrid(p: ClassViewProps & { rooms: Room[] }) {
-  const { t } = useI18n();
-  const rooms = p.rooms.map((g) => {
-    const people = g.uids.map((uid) => p.members.find((m) => m.uid === uid));
-    // Silence is only worth a look once they have had a minute to begin.
-    const heard = Math.max(p.state.startedAt, ...people.map((m) => m?.talkAt ?? 0));
-    return { g, people, help: people.some((m) => m?.hand), quiet: g.uids.length > 1 && p.now - heard > 60_000 };
-  });
-  rooms.sort((a, b) => Number(b.help) - Number(a.help) || Number(b.quiet) - Number(a.quiet));
-  return (
-    <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5">
-      <h2 className="font-extrabold text-xl mb-3 text-white">{t('class.t.rooms', { n: rooms.length })}</h2>
-      <ul className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
-        {rooms.map(({ g, people, help, quiet }) => (
-          <li key={g.id} className={`bg-white rounded-xl p-3 ${help ? 'ring-4 ring-sun' : ''}`}>
-            {help && <p className="font-extrabold text-sm mb-1 flex items-center gap-1"><Icon name="hand" size={18} /> {t('class.t.needsHelp')}</p>}
-            {!help && quiet && <p className="font-bold text-sm mb-1">{t('class.t.quiet')}</p>}
-            {g.table !== undefined && p.state.pictures.length > 0 && (
-              <div className="flex items-center gap-2 mb-2 text-sm font-bold">
-                <img src={pictureSrc(p.state.pictures[g.table % p.state.pictures.length].url)} alt="" className="w-16 h-10 object-cover rounded" />
-                {t('zone.table', { n: g.table + 1 })}
-              </div>
-            )}
-            <div className="flex justify-around items-end">
-              {people.map((m, i) => (
-                <div key={g.uids[i]} className="flex flex-col items-center min-w-0">
-                  {m ? <Character look={m.look} height={56} /> : <span className="h-14 text-2xl grid place-items-center">💤</span>}
-                  <span className={`max-w-full truncate text-xs font-bold rounded px-1.5 py-0.5 text-white ${!m ? 'bg-ink/60' : m.country === 'KR' ? 'bg-kr' : 'bg-intl'}`}>
-                    {m?.name ?? t('class.away')}
-                  </span>
-                </div>
-              ))}
-            </div>
-            <button onClick={() => p.onVisit?.(g.id)} className="mt-3 w-full h-11 rounded-lg font-bold bg-board text-white hover:bg-board-deep">
-              {t('class.t.visit')}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-const MINUTES = [3, 5, 7, 10];
-
-function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
-  const { t, lang } = useI18n();
-  const { state, phase, members, busy } = p;
-  const [topicId, setTopicId] = useState(TOPICS[0].id);
-  const [minutes, setMinutes] = useState(5);
-  const [notice, setNotice] = useState('');
-  const send = (a: ClassAction) => void p.onControl?.(a);
-  const kr = members.filter((m) => m.country === 'KR').length;
-  const [activity, setActivity] = useState<'pairs' | 'zones'>('pairs');
-  const online = new Set(members.map((m) => m.uid));
-  const running = phase === 'pairs' ? state.groups : phase === 'zones' ? tableGroups(state, p.seats, members).filter((g) => g.uids.length) : null;
-  const lonelyUids = running && members.length > 1 ? findLonely(running, online) : [];
-  const lonely = lonelyUids.length;
-  const byHand = [...members].sort((a, b) => (a.hand || Infinity) - (b.hand || Infinity) || 0);
-
-  const primary = 'w-full min-h-12 px-3 py-2 rounded-xl font-extrabold bg-sun hover:brightness-95 disabled:opacity-40';
-  const plain = 'w-full min-h-11 px-3 py-2 rounded-xl font-bold bg-ink/8 hover:bg-ink/15 disabled:opacity-40';
-
-  return (
-    <aside className="shrink-0 lg:w-80 max-h-[45%] lg:max-h-none overflow-y-auto bg-white border-t-4 lg:border-t-0 lg:border-l border-ink/15 p-4 space-y-5">
-      <p className="font-extrabold">{t('class.t.roster', { n: members.length, kr, intl: members.length - kr })}</p>
-      {p.error && <p role="alert" className="text-intl font-bold text-sm">{p.error}</p>}
-
-      {p.onAsk && p.onControl && (
-        <AiPanel
-          code={p.code}
-          state={state}
-          phase={phase}
-          now={p.now}
-          pupils={members.length}
-          lonelyKey={lonelyUids.join()}
-          busy={!!busy}
-          onAsk={p.onAsk}
-          onControl={p.onControl}
-        />
-      )}
-
-      {running && (
-        <div className="space-y-2">
-          <div className="bg-board text-white rounded-xl py-3 text-center">
-            <div className="text-sm">{t('class.timeLeft')}</div>
-            <div className="text-5xl font-extrabold tabular-nums">{clock(state.endsAt - p.now)}</div>
-          </div>
-          {p.visiting && <button className={primary} onClick={() => p.onVisit?.(null)}>{t('class.t.leaveRoom')}</button>}
-          {lonely > 0 && (
-            <button className={primary} disabled={busy} onClick={() => send({ action: 'repair' })}>
-              {t(phase === 'zones' ? 'zone.t.repair' : 'class.t.repair', { n: lonely })}
-            </button>
-          )}
-          {phase === 'zones' && (
-            <div className="grid grid-cols-2 gap-2">
-              <button className={plain} disabled={busy || members.length < 2} onClick={() => send({ action: 'autoseat' })}>{t('zone.t.auto')}</button>
-              <button className={`${plain} ${state.locked ? 'bg-sun!' : ''}`} aria-pressed={state.locked} disabled={busy} onClick={() => send({ action: 'lock', locked: !state.locked })}>
-                {t(state.locked ? 'zone.t.unlock' : 'zone.t.lock')}
-              </button>
-            </div>
-          )}
-          <div className="grid grid-cols-2 gap-2">
-            <button className={plain} disabled={busy} onClick={() => send({ action: 'extend' })}>{t('class.t.extend')}</button>
-            <button className={plain} disabled={busy} onClick={() => send({ action: 'lobby' })}>{t(phase === 'zones' ? 'zone.t.stop' : 'class.t.stop')}</button>
-          </div>
-        </div>
-      )}
-
-      {phase === 'lobby' && (
-        <div className="space-y-3">
-          <fieldset>
-            <legend className="font-bold text-sm mb-1.5">{t('zone.t.activity')}</legend>
-            <div className="grid grid-cols-2 gap-1.5">
-              {(['pairs', 'zones'] as const).map((x) => (
-                <button key={x} aria-pressed={x === activity} onClick={() => setActivity(x)} className={`min-h-11 px-2 rounded-lg text-sm font-bold ${x === activity ? 'bg-board text-white' : 'bg-ink/8 hover:bg-ink/15'}`}>
-                  {t(x === 'pairs' ? 'zone.t.pairs' : 'class.phase.zones')}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          {activity === 'pairs' && <fieldset>
-            <legend className="font-bold text-sm mb-1.5">{t('class.t.topic')}</legend>
-            <div className="grid grid-cols-2 gap-1.5">
-              {TOPICS.map((x) => (
-                <button
-                  key={x.id}
-                  aria-pressed={x.id === topicId}
-                  onClick={() => setTopicId(x.id)}
-                  className={`min-h-11 px-2 rounded-lg text-sm font-bold text-left ${x.id === topicId ? 'bg-board text-white' : 'bg-ink/8 hover:bg-ink/15'}`}
-                >
-                  {x.icon} {x[lang]}
-                </button>
-              ))}
-            </div>
-          </fieldset>}
-          <fieldset>
-            <legend className="font-bold text-sm mb-1.5">{t('class.t.minutes')}</legend>
-            <div className="grid grid-cols-4 gap-1.5">
-              {MINUTES.map((n) => (
-                <button
-                  key={n}
-                  aria-pressed={n === minutes}
-                  onClick={() => setMinutes(n)}
-                  className={`h-11 rounded-lg text-sm font-bold ${n === minutes ? 'bg-board text-white' : 'bg-ink/8 hover:bg-ink/15'}`}
-                >
-                  {t('class.t.min', { n })}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          {activity === 'zones' ? (
-            <PictureSetup state={state} pupils={members.length} minutes={minutes} busy={!!busy} onControl={send} onAddPicture={p.onAddPicture} />
-          ) : (
-            <button className={primary} disabled={busy || members.length < 2} onClick={() => send({ action: 'round', topicId, minutes })}>
-              {state.round ? t('class.t.startNext', { n: state.round + 1 }) : t('class.t.start')}
-            </button>
-          )}
-          {activity === 'pairs' && members.length < 2 && <p className="text-sm">{t('class.t.need2')}</p>}
-        </div>
-      )}
-
-      {phase === 'present' ? (
-        <div className="space-y-2">
-          {state.presenters.map((u) => {
-            const waiting = (p.decks[u] ?? []).filter((x) => x.status === 'pending').map((x) => x.id);
-            return waiting.length > 0 && p.onApprove ? (
-              <button key={u} className={primary} onClick={() => p.onApprove?.(waiting)}>
-                {t('deck.approve', { name: members.find((m) => m.uid === u)?.name ?? '?', n: waiting.length })}
-              </button>
-            ) : null;
-          })}
-          <p className="font-bold text-sm">{t('class.t.pick')}</p>
-          <ul className="max-h-64 overflow-y-auto space-y-1">
-            {byHand.map((m) => {
-              const on = state.presenters.includes(m.uid);
-              return (
-                <li key={m.uid}>
-                  <button
-                    disabled={busy || (!on && state.presenters.length >= 4)}
-                    aria-pressed={on}
-                    onClick={() =>
-                      send({ action: 'present', presenters: on ? state.presenters.filter((u) => u !== m.uid) : [...state.presenters, m.uid] })
-                    }
-                    className={`w-full min-h-11 px-3 rounded-lg flex items-center gap-2 font-bold disabled:opacity-50 ${on ? 'bg-sun' : 'bg-ink/8 hover:bg-ink/15'}`}
-                  >
-                    <span className="truncate">{m.name}</span>
-                    <CountryTag m={m} />
-                    <span className="ml-auto flex gap-1.5">{!!p.decks[m.uid]?.length && <Icon name="picture" size={18} />}{!!m.hand && <Icon name="hand" size={18} />}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          <button className={plain} disabled={busy || !state.presenters.length} onClick={() => send({ action: 'present', presenters: [] })}>
-            {t('class.t.clearStage')}
-          </button>
-          <button className={plain} disabled={busy} onClick={() => send({ action: 'lobby' })}>{t('class.t.toLobby')}</button>
-        </div>
-      ) : (
-        <button className={plain} disabled={busy} onClick={() => send({ action: 'present', presenters: [] })}>{t('class.t.toStage')}</button>
-      )}
-
-      <form
-        className="space-y-1.5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (notice.trim()) send({ action: 'notice', notice: notice.trim() });
-          setNotice('');
-        }}
-      >
-        <label htmlFor="class-notice" className="font-bold text-sm block">{t('class.t.notice')}</label>
-        <input
-          id="class-notice"
-          value={notice}
-          maxLength={120}
-          onChange={(e) => setNotice(e.target.value)}
-          className="w-full h-11 px-3 rounded-lg border-2 border-ink/20 focus:border-board outline-none text-base"
-        />
-        <div className="grid grid-cols-2 gap-1.5">
-          <button className={plain} disabled={busy || !notice.trim()}>{t('class.t.send')}</button>
-          <button type="button" className={plain} disabled={busy || !state.notice} onClick={() => send({ action: 'notice', notice: '' })}>
-            {t('class.t.clear')}
-          </button>
-        </div>
-      </form>
-    </aside>
   );
 }
 

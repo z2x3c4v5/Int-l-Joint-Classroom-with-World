@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Member } from '../../lib/classMode';
-import { MAX_PAGES, visiblePages, type DeckPage } from '../../lib/deck';
+import { MAX_PAGES, visiblePages, type DeckPage, type DeckStep } from '../../lib/deck';
 import { useI18n, type StringKey } from '../../lib/i18n';
 import Icon from '../Icon';
 import { Crowd, PersonTile, Video, type PersonMedia } from './People';
@@ -65,14 +65,14 @@ export default function Stage({
             {share ? (
               <Video el={share.videoEl} fit="contain" />
             ) : (
-              <img key={pages[page].id} src={pages[page].url} alt={t('deck.page', { n: page + 1, total: pages.length })} className="gc-slide absolute inset-0 w-full h-full object-contain" />
+              <img key={pages[page].id} src={pages[page].url} alt={t('deck.page', { n: page + 1, total: pages.length })} className={`gc-slide absolute inset-0 w-full h-full object-contain ${mine && pages.length > 1 ? 'pb-18 wide:pb-0 wide:px-18' : ''}`} />
             )}
             {mine && page > 0 && <Turn label={t('deck.prev')} side="left" onClick={() => turn(-1)} />}
             {mine && page < pages.length - 1 && <Turn label={t('deck.next')} side="right" onClick={() => turn(1)} />}
             {!share && pages.length > 1 && (
-              <span className="absolute left-2 bottom-2 bg-ink/80 text-white rounded-full px-3 py-1 text-sm font-bold tabular-nums">{page + 1} / {pages.length}</span>
+              <span className="absolute left-1/2 -translate-x-1/2 wide:left-2 wide:translate-x-0 bottom-3 bg-ink/80 text-white rounded-full px-3 py-1 text-sm font-bold tabular-nums">{page + 1} / {pages.length}</span>
             )}
-            <button onClick={() => setBig(!big)} aria-pressed={big} aria-label={t(big ? 'deck.small' : 'deck.big')} title={t(big ? 'deck.small' : 'deck.big')} className="absolute right-2 bottom-2 w-11 h-11 rounded-full bg-ink/80 text-white grid place-items-center">
+            <button hidden={mine} onClick={() => setBig(!big)} aria-pressed={big} aria-label={t(big ? 'deck.small' : 'deck.big')} title={t(big ? 'deck.small' : 'deck.big')} className="absolute right-2 bottom-2 w-11 h-11 rounded-full bg-ink/80 text-white grid place-items-center">
               <Icon name={big ? 'shrink' : 'grow'} size={20} />
             </button>
           </figure>
@@ -107,7 +107,7 @@ export default function Stage({
 
 function Turn({ label, side, onClick }: { label: string; side: 'left' | 'right'; onClick: () => void }) {
   return (
-    <button onClick={onClick} aria-label={label} title={label} className={`absolute top-1/2 -translate-y-1/2 ${side === 'left' ? 'left-2 rotate-180' : 'right-2'} w-14 h-14 rounded-full bg-sun text-ink grid place-items-center shadow-lg active:scale-95`}>
+    <button onClick={onClick} aria-label={label} title={label} className={`absolute bottom-2 wide:bottom-1/2 wide:translate-y-1/2 ${side === 'left' ? 'left-2 rotate-180' : 'right-2'} w-14 h-14 rounded-full bg-sun text-ink grid place-items-center shadow-lg active:scale-95`}>
       <Icon name="next" size={28} />
     </button>
   );
@@ -117,7 +117,7 @@ function Turn({ label, side, onClick }: { label: string; side: 'left' | 'right';
 
 export function DeckDialog({ pages, onAdd, onRemove, onClose }: {
   pages: DeckPage[];
-  onAdd: (files: File[]) => Promise<void>;
+  onAdd: (files: File[], onStep: (s: DeckStep) => void) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
   onClose: () => void;
 }) {
@@ -125,7 +125,9 @@ export function DeckDialog({ pages, onAdd, onRemove, onClose }: {
   const ref = useRef<HTMLDialogElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<DeckStep | null>(null);
   const [error, setError] = useState<StringKey | null>(null);
+  const [shown, setShown] = useState('');
   useEffect(() => {
     const d = ref.current!;
     d.showModal();
@@ -142,8 +144,21 @@ export function DeckDialog({ pages, onAdd, onRemove, onClose }: {
       setError(err instanceof Error && err.message === 'type' ? 'deck.errType' : 'deck.errUpload');
     } finally {
       setBusy(false);
+      setStep(null);
     }
   }
+
+  const at = Math.max(0, pages.findIndex((p) => p.id === shown));
+  const page = pages[at];
+  const waiting = pages.filter((p) => p.status === 'pending').length;
+  const refused = pages.filter((p) => p.status === 'rejected').length;
+  const status = error ? t(error)
+    : step ? t(step.kind === 'pdf' ? 'deck.stepPdf' : 'deck.stepUpload', { n: step.n, total: step.total })
+    : busy ? t('class.uploading')
+    : !pages.length ? t('deck.how')
+    : waiting ? t('deck.stepCheck', { n: waiting })
+    : refused ? t('deck.refused', { n: refused })
+    : t('deck.ready', { n: pages.length });
 
   return (
     <dialog
@@ -153,33 +168,58 @@ export function DeckDialog({ pages, onAdd, onRemove, onClose }: {
         e.preventDefault();
         onClose();
       }}
-      className="m-auto w-[min(44rem,calc(100vw-1.5rem))] max-h-[88dvh] rounded-3xl p-5 sm:p-7 bg-white text-ink backdrop:bg-ink/60"
+      className="m-auto w-[min(64rem,calc(100vw-1.5rem))] max-w-none max-h-[92dvh] rounded-3xl p-4 sm:p-6 bg-white text-ink backdrop:bg-ink/60"
     >
-      <div className="flex items-start gap-3">
-        <div className="flex-1">
-          <h2 className="text-2xl font-extrabold">{t('deck.title')}</h2>
-          <p className="mt-1 text-ink/80">{t('deck.how')}</p>
-        </div>
+      <div className="flex items-center gap-3">
+        <h2 className="flex-1 text-2xl font-extrabold">{t('deck.title')}</h2>
         <button onClick={onClose} className="h-12 px-4 rounded-xl font-bold bg-ink/8 hover:bg-ink/15">{t('common.close')}</button>
       </div>
-      <ul className="mt-5 grid grid-cols-2 sm:grid-cols-3 gap-3">
-        {pages.map((p, i) => (
-          <li key={p.id} className="relative">
-            <img src={p.url} alt={t('deck.page', { n: i + 1, total: pages.length })} className={`w-full aspect-video object-contain rounded-xl bg-floor ${p.status === 'rejected' ? 'opacity-40' : ''}`} />
-            <span className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-xs font-bold ${p.status === 'approved' ? 'bg-ink text-white' : p.status === 'rejected' ? 'bg-intl text-white' : 'bg-sun'}`}>
-              {i + 1}{p.status !== 'approved' && ` · ${t(p.status === 'pending' ? 'class.posterWait' : 'class.posterNo')}`}
-            </span>
-            <button disabled={busy} onClick={() => void run(() => onRemove(p.id))} aria-label={t('deck.remove', { n: i + 1 })} className="absolute right-1 top-1 w-10 h-10 rounded-full bg-white text-ink text-xl font-bold shadow">×</button>
-          </li>
-        ))}
-        {pages.length < MAX_PAGES && (
-          <li>
-            <button disabled={busy} onClick={() => file.current?.click()} className="w-full aspect-video rounded-xl border-3 border-dashed border-board text-board font-extrabold flex flex-col items-center justify-center gap-1 hover:bg-floor/40 disabled:opacity-60">
-              <Icon name="picture" size={30} /> {t(busy ? 'class.uploading' : 'deck.add')}
-            </button>
-          </li>
+      <p role="status" className={`mt-3 rounded-xl px-4 py-2.5 font-bold ${error || refused ? 'bg-intl text-white' : step || busy || waiting ? 'bg-sun' : 'bg-floor'}`}>{status}</p>
+      {step && (
+        <div className="mt-2 h-2.5 rounded-full bg-ink/12 overflow-hidden">
+          <div className="h-full bg-board rounded-full transition-[width]" style={{ width: `${(step.n / step.total) * 100}%` }} />
+        </div>
+      )}
+      <div className="mt-4 grid gap-4 wide:grid-cols-[minmax(0,1fr)_15rem]">
+        {page ? (
+          <figure className="min-w-0">
+            <div className="relative bg-board rounded-2xl p-2">
+              <img key={page.id} src={page.url} alt={t('deck.preview', { n: at + 1 })} className="gc-slide w-full h-[38dvh] object-contain bg-white rounded-xl pb-16 wide:pb-0 wide:px-18" />
+              {at > 0 && <Turn label={t('deck.seePrev')} side="left" onClick={() => setShown(pages[at - 1].id)} />}
+              {at < pages.length - 1 && <Turn label={t('deck.seeNext')} side="right" onClick={() => setShown(pages[at + 1].id)} />}
+            </div>
+            <figcaption className="mt-2 flex items-center gap-3 text-sm">
+              <span className="flex-1">{t('deck.seen')}</span>
+              <button disabled={busy} onClick={() => void run(() => onRemove(page.id))} className="min-h-11 px-3 rounded-lg font-bold bg-ink/8 hover:bg-ink/15 disabled:opacity-50">{t('deck.remove', { n: at + 1 })}</button>
+            </figcaption>
+          </figure>
+        ) : (
+          <ol className="grid sm:grid-cols-3 gap-3">
+            {(['deck.go1', 'deck.go2', 'deck.go3'] as const).map((k, i) => (
+              <li key={k} className="rounded-2xl bg-floor p-4 font-bold"><span className="block text-3xl font-extrabold text-board">{i + 1}</span>{t(k)}</li>
+            ))}
+          </ol>
         )}
-      </ul>
+        <div className="min-w-0 flex flex-col gap-2">
+          {pages.length < MAX_PAGES && (
+            <button disabled={busy} onClick={() => file.current?.click()} className="min-h-14 shrink-0 rounded-xl bg-board text-white font-extrabold flex items-center justify-center gap-2 hover:bg-board-deep disabled:opacity-60">
+              <Icon name="picture" size={24} /> {t('deck.add')}
+            </button>
+          )}
+          <ul className="flex wide:grid wide:grid-cols-2 gap-2 overflow-auto wide:max-h-[34dvh] p-1">
+            {pages.map((p, i) => (
+              <li key={p.id} className="shrink-0 w-28 wide:w-auto">
+                <button onClick={() => setShown(p.id)} aria-pressed={p === page} aria-label={t('deck.page', { n: i + 1, total: pages.length })} className={`relative block w-full rounded-lg overflow-hidden ring-3 ${p === page ? 'ring-board' : 'ring-ink/10'}`}>
+                  <img src={p.url} alt="" className={`w-full aspect-video object-cover ${p.status === 'approved' ? '' : 'opacity-50'}`} />
+                  <span className={`absolute left-1 bottom-1 rounded-full px-2 text-xs leading-5 font-bold ${p.status === 'approved' ? 'bg-ink text-white' : p.status === 'rejected' ? 'bg-intl text-white' : 'bg-sun'}`}>
+                    {i + 1}{p.status !== 'approved' && ` ${t(p.status === 'pending' ? 'deck.wait' : 'deck.no')}`}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
       <input
         ref={file}
         type="file"
@@ -189,10 +229,9 @@ export function DeckDialog({ pages, onAdd, onRemove, onClose }: {
         onChange={(e) => {
           const files = [...(e.target.files ?? [])];
           e.target.value = '';
-          if (files.length) void run(() => onAdd(files));
+          if (files.length) void run(() => onAdd(files, setStep));
         }}
       />
-      <p role="status" className={`mt-4 text-sm ${error ? 'text-intl font-bold' : 'text-ink/75'}`}>{t(error ?? 'deck.note')}</p>
     </dialog>
   );
 }
