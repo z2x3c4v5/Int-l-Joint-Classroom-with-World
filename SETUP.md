@@ -9,7 +9,7 @@ talk) and **🤝 AI Match** (auto 1:1 pairing). It needs three external services
 |---|---|---|
 | **Firebase** (Blaze plan) | login, database, server functions | Pay-as-you-go, but the free tier covers small classes. A card is required for Blaze. |
 | **LiveKit Cloud** | camera / microphone | Free tier for testing; ~$50/mo at full scale |
-| **OpenAI** | the AI tutor | Pay per use, ~₩1 per tutor message |
+| **OpenAI or Gemini** | AI class assistant and tutor | Pay per use |
 
 Firebase services needed: **Authentication, Firestore, Functions, Storage**
 (board images) and **Realtime Database** (avatar positions in ZEP map mode).
@@ -30,7 +30,7 @@ Firebase services needed: **Authentication, Firestore, Functions, Storage**
    and add a card. (Cloud Functions require Blaze.)
 6. Get the **web config:** gear icon → **Project settings → General →** scroll to
    **Your apps →** click the **`</>` (Web)** icon → register an app (no hosting
-   needed) → copy the `firebaseConfig` values into your `.env` / Vercel
+   needed) → copy the `firebaseConfig` values into your `.env`
    (`VITE_FB_API_KEY`, `VITE_FB_AUTH_DOMAIN`, `VITE_FB_PROJECT_ID`,
    `VITE_FB_APP_ID`, `VITE_FB_STORAGE_BUCKET`, `VITE_FB_MSG_SENDER_ID`).
 
@@ -41,15 +41,14 @@ Firebase services needed: **Authentication, Firestore, Functions, Storage**
    - **Project URL** → `wss://...` → goes in `VITE_LIVEKIT_URL`
    - **API Key** and **API Secret** → used as Function secrets (step 5)
 
-## 3. OpenAI key
+## 3. AI key (OpenAI, or Gemini: see README "Choosing the AI")
 
 1. https://platform.openai.com → **API keys → Create new secret key**. Copy it
    (used as a Function secret in step 5). Make sure billing is enabled.
 
-## 4. Frontend env vars (Vercel)
+## 4. Frontend settings
 
-In Vercel → your project → **Settings → Environment Variables**, add every
-`VITE_*` value from `.env.example`. Redeploy.
+Copy `.env.example` to `.env` and fill in every `VITE_*` value.
 
 ## 5. Backend secrets + deploy (needs the Firebase CLI)
 
@@ -72,6 +71,13 @@ firebase deploy --only firestore:rules,storage:rules,database,functions
 ```
 
 `TEACHER_PASSCODE` is the password you'll type to open `/teacher`.
+
+The website itself goes to the same Firebase project:
+
+```bash
+npm install && npm run build
+firebase deploy --only hosting
+```
 
 ## 6. Try it
 

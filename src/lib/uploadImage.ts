@@ -24,6 +24,14 @@ async function downscale(file: File): Promise<Blob> {
   });
 }
 
+/** Shrinks and stores an image; returns its address. */
+export async function uploadImageFile(sessionCode: string, objectId: string, file: File) {
+  const path = `presentations/${sessionCode}/${objectId}/${Date.now()}.jpg`;
+  const sref = storageRef(storage, path);
+  await uploadBytes(sref, await downscale(file), { contentType: 'image/jpeg' });
+  return { path, url: await getDownloadURL(sref) };
+}
+
 export async function uploadPresentationImage(
   sessionCode: string,
   objectId: string,
@@ -32,11 +40,7 @@ export async function uploadPresentationImage(
 ) {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Not signed in');
-  const blob = await downscale(file);
-  const path = `presentations/${sessionCode}/${objectId}/${Date.now()}.jpg`;
-  const sref = storageRef(storage, path);
-  await uploadBytes(sref, blob, { contentType: 'image/jpeg' });
-  const imageUrl = await getDownloadURL(sref);
+  const { path, url: imageUrl } = await uploadImageFile(sessionCode, objectId, file);
   await setDoc(doc(db, 'sessions', sessionCode, 'objects', objectId), {
     type: 'image',
     imageUrl,

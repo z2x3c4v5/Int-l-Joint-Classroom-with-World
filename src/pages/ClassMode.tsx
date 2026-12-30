@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Track, type Room } from 'livekit-client';
 import { httpsCallable } from 'firebase/functions';
 import ClassView, { type PersonMedia, type Poster } from '../components/class/ClassView';
@@ -6,8 +6,9 @@ import { useClass } from '../hooks/useClass';
 import { useLiveKitForPA } from '../hooks/useLiveKitForPA';
 import { usePresentationObjects } from '../hooks/usePresentationObjects';
 import { functions } from '../lib/firebase';
-import { livePhase, type ClassAction, type ClassCountry } from '../lib/classMode';
-import { uploadPresentationImage } from '../lib/uploadImage';
+import { livePhase, tableGroups, type ClassAction, type ClassCountry, type Picture, type TalkCard } from '../lib/classMode';
+import type { AiReply } from '../../functions/src/copilot';
+import { uploadImageFile, uploadPresentationImage } from '../lib/uploadImage';
 import { useI18n } from '../lib/i18n';
 
 const HALL = 'stage-main';
@@ -33,6 +34,8 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
   const phase = livePhase(state, now);
 
   const [visiting, setVisiting] = useState<string | null>(null);
+  // My seat as I tapped it, until the server confirms: walking starts at once.
+  const [tapped, setTapped] = useState<{ table: number | null; round: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saver, setSaver] = useState(() => {
@@ -44,8 +47,15 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
   });
 
   // Which call am I in, and may I speak there? The server enforces the same rule.
-  const visitOk = phase === 'pairs' && state.groups.some((g) => g.id === visiting);
-  const mine = phase === 'pairs' ? state.groups.find((g) => !!uid && g.uids.includes(uid)) : undefined;
+  const seats = { ...cls.seats };
+  if (uid && tapped?.round === state.round) {
+    if (tapped.table === null) delete seats[uid];
+    else seats[uid] = tapped.table;
+  }
+  const rooms = phase === 'pairs' ? state.groups : phase === 'zones' ? tableGroups(state, cls.seats, cls.members) : [];
+  const visitOk = rooms.some((g) => g.id === visiting && g.uids.length > 0);
+  // The call follows the confirmed seat, not the tapped one.
+  const mine = rooms.find((g) => !!uid && g.uids.includes(uid));
   const roomId = isTeacher ? (visitOk ? visiting! : HALL) : mine?.id ?? HALL;
   const publish = isTeacher || !!mine || (phase === 'present' && !!uid && state.presenters.includes(uid));
 
@@ -66,14 +76,54 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, state.round]);
 
-  async function control(a: ClassAction) {
-    if (!passcode) return;
+  // Tells the teacher (and the AI, as a number) which rooms have gone quiet.
+  const talking = !!uid && !isTeacher && !!mine && lk.micOn && lk.speakers.has(uid);
+  const lastMark = useRef(0);
+  useEffect(() => {
+    if (!talking || Date.now() - lastMark.current < 10_000) return;
+    lastMark.current = Date.now();
+    cls.markTalk();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [talking, now]);
+
+  async function sit(table: number | null) {
+    setTapped({ table, round: state.round });
+    try {
+      const { data } = await httpsCallable<object, { ok: boolean; reason?: string }>(functions, 'takeSeat')({ code: sessionCode, table });
+      return data.ok ? null : data.reason === 'full' ? ('zone.errFull' as const) : ('zone.locked' as const);
+    } catch (err) {
+      console.error(err);
+      return 'zone.errMove' as const;
+    } finally {
+      setTapped(null);
+    }
+  }
+
+  const askAi = async <T,>(data: object) =>
+    (await httpsCallable<object, T>(functions, 'teacherAi', { timeout: 65_000 })({ code: sessionCode, passcode, ...data })).data;
+
+  async function addPicture(f: File): Promise<{ picture: Picture; aiFailed: boolean }> {
+    const { url } = await uploadImageFile(sessionCode, 'tables', f);
+    const id = `p${Date.now().toString(36)}`;
+    try {
+      const { title, cards } = await askAi<{ title: string; cards: TalkCard[] }>({ kind: 'picture', url });
+      return { picture: { id, url, title, cards }, aiFailed: false };
+    } catch (err) {
+      console.error(err);
+      return { picture: { id, url, title: '', cards: [] }, aiFailed: true };
+    }
+  }
+
+  async function control(a: ClassAction): Promise<boolean> {
+    if (!passcode) return false;
     setBusy(true);
     setError(null);
     try {
       await httpsCallable(functions, 'classControl')({ code: sessionCode, passcode, ...a });
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed.');
+      return false;
     } finally {
       setBusy(false);
     }
@@ -118,6 +168,8 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
       state={state}
       members={cls.members}
       now={now}
+      seats={seats}
+      onSeat={sit}
       online={cls.online}
       media={media}
       share={lk.screenShare}
@@ -151,7 +203,9 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
       error={error}
       visiting={visitOk ? visiting : null}
       onVisit={setVisiting}
-      onControl={(a) => void control(a)}
+      onControl={control}
+      onAsk={(text) => askAi<AiReply>({ text })}
+      onAddPicture={addPicture}
     />
   );
 }

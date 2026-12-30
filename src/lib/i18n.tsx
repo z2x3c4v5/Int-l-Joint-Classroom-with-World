@@ -155,7 +155,7 @@ const STRINGS = {
   'class.phase.pairs': { ko: '1:1 대화', en: '1:1 talk' },
   'class.phase.present': { ko: '발표', en: 'Show time' },
   'class.found': { ko: '선생님과 함께하는 수업을 찾았어요 ✓', en: 'Teacher-led class found ✓' },
-  'class.note': { ko: '카메라와 마이크는 짝과 대화하거나 발표할 때만 켜져요.', en: 'Your camera and mic turn on only when you talk with a partner or present.' },
+  'class.note': { ko: '카메라와 마이크는 테이블에 앉거나 짝과 대화할 때, 발표할 때만 켜져요.', en: 'Your camera and mic turn on only at your table, with your partner or on stage.' },
   'class.join': { ko: '수업 들어가기', en: 'Join the class' },
   'class.country.KR': { ko: '한국', en: 'Korea' },
   'class.country.INTL': { ko: '해외', en: 'Overseas' },
@@ -220,13 +220,70 @@ const STRINGS = {
   'class.t.roster': { ko: '출석 {n}명 · 한국 {kr} · 해외 {intl}', en: '{n} here · Korea {kr} · Overseas {intl}' },
   'class.t.run': { ko: '수업 진행하기', en: 'Run class' },
 
+  // picture tables
+  'class.phase.zones': { ko: '그림 테이블', en: 'Picture tables' },
+  'zone.title': { ko: '마음에 드는 그림에 앉아요!', en: 'Pick a picture and sit down!' },
+  'zone.sub': { ko: '앉으면 그림이 커지고, 그 자리 친구하고만 이야기해요.', en: 'The picture opens, and you talk only with friends at that table.' },
+  'zone.locked': { ko: '선생님이 자리를 정했어요. 지금은 옮길 수 없어요.', en: 'Your teacher locked the seats for now.' },
+  'zone.table': { ko: '{n}번 테이블', en: 'Table {n}' },
+  'zone.full': { ko: '꽉 찼어요', en: 'Full' },
+  'zone.sit': { ko: '앉기', en: 'Sit here' },
+  'zone.standing': { ko: '자리를 고르는 친구 {n}명', en: '{n} choosing a table' },
+  'zone.leave': { ko: '다른 그림 보기', en: 'Other pictures' },
+  'zone.alone': { ko: '친구를 기다리는 중! 먼저 그림을 살펴봐요.', en: 'Waiting for a friend. Look at the picture first.' },
+  'zone.errFull': { ko: '방금 꽉 찼어요. 다른 그림을 골라요.', en: 'That table just filled up. Pick another one.' },
+  'zone.errMove': { ko: '자리를 옮기지 못했어요. 다시 눌러 주세요.', en: "Couldn't move. Please tap again." },
+  'zone.private': { ko: '이 테이블만 보고 들어요', en: 'Only this table can see and hear' },
+  'zone.t.activity': { ko: '활동 고르기', en: 'Activity' },
+  'zone.t.pairs': { ko: '1:1 짝 대화', en: '1:1 talk' },
+  'zone.t.pictures': { ko: '테이블에 놓을 그림', en: 'Pictures on the tables' },
+  'zone.t.add': { ko: '그림 추가', en: 'Add picture' },
+  'zone.t.remove': { ko: '{title} 빼기', en: 'Remove {title}' },
+  'zone.t.adding': { ko: 'AI가 질문을 만드는 중…', en: 'AI is writing questions…' },
+  'zone.t.noAi': { ko: '그림은 올렸지만 AI 질문을 못 만들어 기본 질문을 써요.', en: 'Picture added. AI questions failed, so basic ones are used.' },
+  'zone.t.reset': { ko: '기본 그림으로', en: 'Use built-in pictures' },
+  'zone.t.cap': { ko: '테이블 인원', en: 'Seats per table' },
+  'zone.t.people': { ko: '{n}명', en: '{n}' },
+  'zone.t.start': { ko: '그림 테이블 열기', en: 'Open picture tables' },
+  'zone.t.auto': { ko: '모두 자동으로 앉히기', en: 'Seat everyone for me' },
+  'zone.t.lock': { ko: '자리 고정', en: 'Lock seats' },
+  'zone.t.unlock': { ko: '자리 이동 허용', en: 'Let them move' },
+  'zone.t.repair': { ko: '혼자인 학생 {n}명 연결', en: 'Seat {n} without a partner' },
+  'zone.t.stop': { ko: '활동 마치기', en: 'End activity' },
+  'class.t.quiet': { ko: '1분째 조용해요', en: 'Quiet for a minute' },
+
+  // AI assistant (teacher only)
+  'ai.title': { ko: 'AI 수업 도우미', en: 'AI class assistant' },
+  'ai.ph': { ko: '예: 공룡으로 40분', en: 'e.g. 40 min, dinosaurs' },
+  'ai.ask': { ko: '물어보기', en: 'Ask' },
+  'ai.thinking': { ko: '생각하는 중…', en: 'Thinking…' },
+  'ai.chipPlan': { ko: '40분 수업 짜 줘', en: 'Plan 40 minutes' },
+  'ai.chipStatus': { ko: '지금 도움이 필요한 방은?', en: 'Who needs help now?' },
+  'ai.basic': { ko: 'AI 없이 기본 수업안', en: 'Basic plan without AI' },
+  'ai.run': { ko: '실행', en: 'Run' },
+  'ai.start': { ko: '첫 단계부터 시작', en: 'Start with step 1' },
+  'ai.next': { ko: '다음 단계로', en: 'Next step' },
+  'ai.done': { ko: '수업안을 모두 마쳤어요.', en: 'The plan is finished.' },
+  'ai.auto': { ko: '시간이 되면 자동으로 넘기고, 혼자 남은 학생도 연결', en: 'Move on when time is up and match pupils left alone' },
+  'ai.clear': { ko: '수업안 지우기', en: 'Clear plan' },
+  'ai.cards': { ko: '질문 카드 보기', en: 'See question cards' },
+  'ai.failed': { ko: 'AI가 답하지 못했어요. 잠시 뒤 다시 해 보세요.', en: "The AI couldn't answer. Try again soon." },
+  'ai.min': { ko: '{n}분', en: '{n} min' },
+  'ai.step.lobby': { ko: '모이기', en: 'Gather' },
+  'ai.step.zones': { ko: '그림 테이블', en: 'Picture tables' },
+  'ai.step.present': { ko: '발표', en: 'Show time' },
+  'ai.step.repair': { ko: '혼자인 학생 연결', en: 'Match pupils left alone' },
+  'ai.step.extend': { ko: '1분 더 주기', en: 'Add one minute' },
+  'ai.step.lock': { ko: '자리 고정', en: 'Lock seats' },
+  'ai.step.unlock': { ko: '자리 이동 허용', en: 'Unlock seats' },
+
   // teacher
   'teacher.modeClass': { ko: '수업 진행', en: 'Led class' },
   'teacher.title': { ko: '선생님 화면', en: 'Teacher' },
   'teacher.passcode': { ko: '선생님 비밀번호', en: 'Teacher passcode' },
   'teacher.unlock': { ko: '열기', en: 'Unlock' },
   'teacher.new': { ko: '새 수업 만들기', en: 'New class' },
-  'teacher.modeClassSub': { ko: '선생님이 이끄는 1:1 대화와 발표', en: 'You lead 1:1 talks and presentations' },
+  'teacher.modeClassSub': { ko: '1:1 대화, 그림 테이블, 발표를 선생님이 진행', en: 'You lead 1:1 talks, picture tables and presentations' },
   'teacher.modeFreeSub': { ko: '캐릭터로 돌아다니는 자유 활동', en: 'Students walk around freely' },
   'teacher.modeMatchSub': { ko: 'AI가 짝을 찾아 대화를 도와요', en: 'AI finds partners and coaches them' },
   'teacher.shareCode': { ko: '학생에게 알려 줄 반 코드', en: 'Class code for students' },
@@ -286,14 +343,24 @@ function inKoreaByClock(): boolean {
   }
 }
 
-/** Country of the visitor's IP, from api/country.js. Null = couldn't tell. */
+/**
+ * Country of the visitor's IP, from our own `country` function, so it works
+ * on any host. Null = couldn't tell (demo without a backend, offline).
+ */
 async function countryByIp(): Promise<string | null> {
+  const project = import.meta.env.VITE_FB_PROJECT_ID;
+  if (!project) return null;
+  const region = import.meta.env.VITE_FB_REGION ?? 'us-central1';
+  const url =
+    import.meta.env.VITE_FB_EMULATOR === '1'
+      ? `http://127.0.0.1:5001/${project}/${region}/country`
+      : `https://${region}-${project}.cloudfunctions.net/country`;
   try {
-    const res = await fetch('/api/country', { signal: AbortSignal.timeout(4000) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
     const code = ((await res.json()) as { country?: unknown }).country;
-    return typeof code === 'string' && /^[A-Z]{2}$/.test(code) ? code : null;
+    return code === 'KR' || code === 'OTHER' ? code : null;
   } catch {
-    return null; // local dev, or a host without the endpoint
+    return null;
   }
 }
 

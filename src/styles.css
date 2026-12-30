@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* A phone held sideways: wide but very little height. */
+@custom-variant short (@media (max-height: 520px) and (orientation: landscape));
+
 /* Class mode: a school hall. Chalkboard, wood floor, chalk-yellow for time and turns. */
 @theme {
   --color-board: #1d4b40;
@@ -37,5 +40,24 @@ html, body { font-family: Pretendard, "Noto Sans KR", system-ui, sans-serif; }
 }
 .gc-rise { animation: gc-rise 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
 @keyframes gc-rise { from { transform: translateY(24px); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .gc-rise { animation: none; } }
+/* Small motion: transform and opacity only, so old tablets keep up. */
+.gc-slide { animation: gc-slide 0.4s ease-out; }
+@keyframes gc-slide { from { transform: translateX(32px); opacity: 0; } }
+.gc-open { animation: gc-open 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.1); }
+@keyframes gc-open { from { transform: scale(0.35); opacity: 0; } }
+.gc-from-left { animation: gc-from-left 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.1) backwards; }
+@keyframes gc-from-left { from { transform: translateX(-60vw); } }
+.gc-from-right { animation: gc-from-right 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.1) backwards; }
+@keyframes gc-from-right { from { transform: translateX(60vw); } }
+.gc-bob { animation: gc-bob 2.4s ease-in-out infinite; }
+@keyframes gc-bob { 50% { transform: translateY(-3px); } }
+.gc-float { animation: gc-float 4s ease-out forwards; }
+@keyframes gc-float { 0% { transform: scale(0.4); opacity: 0; } 8% { transform: scale(1.15); opacity: 1; } 75% { transform: translateY(-10px); opacity: 1; } 100% { transform: translateY(-26px); opacity: 0; } }
+.gc-paper { position: absolute; top: -16px; width: 9px; height: 14px; animation: gc-paper 2.8s ease-in forwards; }
+@keyframes gc-paper { to { transform: translate(var(--dx), 70vh) rotate(var(--r)); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .gc-rise, .gc-slide, .gc-open, .gc-from-left, .gc-from-right, .gc-bob { animation: none; }
+  .gc-float { animation: none; }
+  .gc-paper { display: none; }
+}
 :focus-visible { outline: 3px solid var(--color-kr); outline-offset: 2px; }

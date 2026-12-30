@@ -68,15 +68,20 @@ export default function NicknameEntry({ onJoined }: Props) {
       return;
     }
     let cancelled = false;
-    const id = setTimeout(async () => {
+    let id: ReturnType<typeof setTimeout>;
+    async function look(tries: number) {
       try {
         await ensureSignedIn();
         const s = await fetchSession(cleanCode);
         if (!cancelled) setResolvedMode(s?.mode ?? null);
       } catch {
-        if (!cancelled) setResolvedMode(null);
+        if (cancelled) return;
+        setResolvedMode(null);
+        // Shaky school Wi-Fi: keep trying, or the country question never shows.
+        id = setTimeout(() => void look(tries + 1), Math.min(10_000, 1000 * 2 ** tries));
       }
-    }, 300);
+    }
+    id = setTimeout(() => void look(0), 300);
     return () => {
       cancelled = true;
       clearTimeout(id);

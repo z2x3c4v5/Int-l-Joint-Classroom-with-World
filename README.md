@@ -9,17 +9,28 @@ with camera and microphone enabled stay under ~₩50,000/month.
 The teacher picks the mode when creating a session in `/teacher`.
 
 ### 🎓 Led class (default)
-The teacher moves the whole class through three steps; nobody walks around.
+The teacher moves the whole class from step to step; nobody wanders off.
 1. **Gather** – students sit in the hall and see only the teacher. Their own
    camera and mic are off.
 2. **1:1 talk** – one click pairs Korea with overseas and opens every private
    room at once. Shared timer, question cards, whose turn it is. Partners don't
    repeat until they have to; a surplus becomes trios so nobody sits alone.
    The teacher can visit any room, add a minute, or re-match latecomers.
-3. **Show time** – the teacher puts up to 4 students on stage. Only they can
+3. **Picture tables** – ZEP's best trick without the steering: tap a picture and
+   your character walks there, the picture opens, and camera/mic work only
+   between the people at that table. Upload your own pictures (the AI writes
+   five questions for each) or use the built-in four. The server keeps the
+   seats, so tables never overfill; the teacher can lock seats or seat everyone.
+4. **Show time** – the teacher puts up to 4 students on stage. Only they can
    send camera/mic (enforced in the LiveKit token).
 
-Try it with no backend: `/preview/class`.
+**AI class assistant** (teacher only): "plan 40 minutes about dinosaurs" becomes
+steps with buttons. It never acts alone; with the checkbox on, the plan moves
+on by the clock and pupils left alone are matched. It is sent head counts and
+room numbers, never names. "Basic plan" works without any AI key.
+
+Works on phones and tablets, both ways up. Try it with no backend:
+`npm run dev`, then `/preview/class`.
 
 ### 🗺 Free mode (4-room ZEP layout)
 - Students walk a 2D map with arrow keys / WASD / touch joystick
@@ -39,7 +50,7 @@ Try it with no backend: `/preview/class`.
 - They land in a waiting room; a Firestore-triggered Cloud Function pairs the
   first Korean + first Overseas student, preferring matching topics
 - Both students are auto-dropped into a private 1:1 LiveKit room
-- An **AI facilitator** (GPT-4o-mini) drops short coaching prompts into a
+- An **AI facilitator** drops short coaching prompts into a
   side panel — "Hi Mary and Hiroshi, what's your favourite food?"
 - Buttons: *New question* (ask the coach for a new topic), *Help me* (paste
   what you tried, get an easy sentence), 🔊 (speech synthesis read-aloud)
@@ -57,9 +68,9 @@ Try it with no backend: `/preview/class`.
 | Media | LiveKit Cloud | Simulcast + Dynacast + Adaptive Stream |
 | Token / pair / moderation | Firebase Functions v2 | |
 | Matchmaking | Firestore `onDocumentCreated` trigger | Transaction-safe |
-| AI coach | OpenAI `gpt-4o-mini` | ~$0.001 per turn |
+| AI | OpenAI or Gemini | `functions/src/ai.ts`; see "Choosing the AI" |
 | Image moderation | Cloud Vision SafeSearch | |
-| Hosting | Vercel or Firebase Hosting | SPA, `vercel.json` included |
+| Hosting | Firebase Hosting | same project as the backend |
 
 ## Setup
 
@@ -97,10 +108,7 @@ firebase deploy --only firestore:rules,storage:rules,database,functions
 npm run dev      # http://localhost:5174
 
 # 8. Production deploy
-npm run build
-# Either:
-#   firebase deploy --only hosting
-# Or push to GitHub and let Vercel auto-deploy.
+npm run build && firebase deploy --only hosting
 ```
 
 ## URLs
@@ -110,15 +118,20 @@ npm run build
 * `/preview/class` — led-class demo with pretend students (no Firebase required)
 * `/preview` — static demo of the 4-room layout (no Firebase required)
 
-## Vercel deployment
+## Choosing the AI
 
-The UI language follows the visitor's IP (Korea → Korean, elsewhere → English)
-through `api/country.js`, which needs Vercel. On other hosts it falls back to
-the device time zone. The 한|EN button always wins.
+Set these in `functions/.env` (see `functions/.env.example`) and redeploy:
 
-`vercel.json` is included at the project root so React Router's client-side
-routes (`/teacher`, `/preview`, etc.) work after refresh. Just import the repo
-and add the env vars from `.env.example`.
+* `AI_PROVIDER=openai` (default, `gpt-6-luna`) or `gemini` (`gemini-3.5-flash-lite`)
+* `AI_MODEL=` to use another model when a provider retires one
+
+The `OPENAI_API_KEY` secret holds the key of whichever company you chose.
+
+## Language
+
+Korean IP → Korean, elsewhere → English, on any host. The `country` function
+looks the address up in a bundled table (IPFire Location database, CC BY-SA 4.0)
+and stores nothing. No answer → device time zone. The 한|EN button always wins.
 
 ## Capacity / cost (Korea + 3 overseas schools, 70 students, cams on)
 
@@ -128,8 +141,7 @@ and add the env vars from `.env.example`.
 * Firebase free tier covers Auth + RTDB + Firestore + Storage + 2M Function
   invocations
 * Vision SafeSearch: 1,000 calls/month free
-* OpenAI gpt-4o-mini: ~$0.001 per coach turn; 70 students × 5 turns ≈ $0.35
-  per session
+* AI: a fraction of a cent per request with the default small models
 
 ## Security notes
 

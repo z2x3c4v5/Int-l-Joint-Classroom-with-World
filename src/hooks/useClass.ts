@@ -18,6 +18,7 @@ function sanitize(uid: string, raw: unknown): Member | null {
     hand: typeof v.hand === 'number' ? v.hand : 0,
     emo: typeof v.emo === 'string' && CLASS_EMOJIS.includes(v.emo) ? v.emo : undefined,
     emoTs: typeof v.emoTs === 'number' ? v.emoTs : undefined,
+    talkAt: typeof v.talkAt === 'number' ? v.talkAt : undefined,
   };
 }
 
@@ -37,10 +38,12 @@ export function useClass(sessionCode: string, self: Self | null) {
   const [state, setState] = useState<ClassState>(EMPTY_CLASS);
   const [active, setActive] = useState(true);
   const [members, setMembers] = useState<Member[]>([]);
+  const [seats, setSeats] = useState<Record<string, number>>({});
   const [online, setOnline] = useState(true);
   const [now, setNow] = useState(Date.now());
   const offsetRef = useRef(0);
-  const extraRef = useRef<{ hand: number; emo?: string; emoTs?: number }>({ hand: 0 });
+  const extraRef = useRef<{ hand: number; emo?: string; emoTs?: number; talkAt?: number }>({ hand: 0 });
+  const seatedRef = useRef(false);
   const uid = auth.currentUser?.uid ?? null;
 
   useEffect(
@@ -84,14 +87,30 @@ export function useClass(sessionCode: string, self: Self | null) {
     [sessionCode],
   );
 
+  // Picture tables: written by the server only (takeSeat, classControl).
+  useEffect(
+    () =>
+      onValue(
+        ref(rtdb, `rooms/${sessionCode}/seats`),
+        (snap) => {
+          const raw = (snap.val() ?? {}) as Record<string, unknown>;
+          setSeats(Object.fromEntries(Object.entries(raw).filter((e): e is [string, number] => typeof e[1] === 'number')));
+        },
+        console.error,
+      ),
+    [sessionCode],
+  );
+
   const { name, country, look } = self ?? {};
   useEffect(() => {
     const seat = uid && name && country ? ref(rtdb, `rooms/${sessionCode}/members/${uid}`) : null;
     // Take the seat again after every reconnect: the server cleared it on drop.
     const stop = onValue(ref(rtdb, '.info/connected'), (s) => {
       setOnline(s.val() === true);
+      seatedRef.current = false;
       if (!seat || s.val() !== true) return;
       onDisconnect(seat).remove().catch(console.error);
+      seatedRef.current = true;
       set(seat, { name, country, look: look ?? '', ...extraRef.current }).catch(console.error);
     });
     return () => {
@@ -100,9 +119,11 @@ export function useClass(sessionCode: string, self: Self | null) {
     };
   }, [sessionCode, uid, name, country, look]);
 
-  function patch(p: { hand?: number; emo?: string; emoTs?: number }) {
+  function patch(p: { hand?: number; emo?: string; emoTs?: number; talkAt?: number }) {
     if (!uid || !self) return;
     extraRef.current = { ...extraRef.current, ...p };
+    // Not on the list yet: this goes along when the seat is taken.
+    if (!seatedRef.current) return;
     update(ref(rtdb, `rooms/${sessionCode}/members/${uid}`), p).catch(console.error);
   }
 
@@ -111,9 +132,11 @@ export function useClass(sessionCode: string, self: Self | null) {
     state,
     active,
     members,
+    seats,
     online,
     now,
     setHand: (up: boolean) => patch({ hand: up ? Date.now() + offsetRef.current : 0 }),
+    markTalk: () => patch({ talkAt: Date.now() + offsetRef.current }),
     sendEmo: (emo: string) => patch({ emo, emoTs: Date.now() + offsetRef.current }),
   };
 }

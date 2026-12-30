@@ -1,6 +1,7 @@
 import type { Look } from '../game/sprites';
+import type { CustomTopic, Step } from '../../functions/src/copilot';
 
-export type ClassPhase = 'lobby' | 'pairs' | 'present';
+export type ClassPhase = 'lobby' | 'pairs' | 'zones' | 'present';
 export type ClassCountry = 'KR' | 'INTL';
 
 /** The whole lesson state: one map on the session doc, written only by the server. */
@@ -15,11 +16,28 @@ export interface ClassState {
   presenters: string[];
   notice: string;
   teacherUid: string;
+  /** Question cards the AI wrote for this round. */
+  custom: CustomTopic | null;
+  /* picture tables */
+  pictures: Picture[];
+  tables: number;
+  cap: number;
+  locked: boolean;
+}
+
+/** One picture on a table. Table n shows pictures[n % pictures.length]. */
+export interface Picture {
+  id: string;
+  title: string;
+  /** An upload, or 'builtin:<id>' for a drawing that ships with the app. */
+  url: string;
+  cards: TalkCard[];
 }
 
 export const EMPTY_CLASS: ClassState = {
   phase: 'lobby', round: 0, topicId: '', startedAt: 0, endsAt: 0, plannedMs: 0,
   groups: [], presenters: [], notice: '', teacherUid: '',
+  custom: null, pictures: [], tables: 0, cap: 2, locked: false,
 };
 
 export interface Member {
@@ -31,19 +49,26 @@ export interface Member {
   hand: number;
   emo?: string;
   emoTs?: number;
+  /** Last time this student was heard speaking. */
+  talkAt?: number;
 }
 
 export const CLASS_EMOJIS = ['👏', '😀', '👍', '❤️', '🎉', '👋'];
 
 export type ClassAction =
-  | { action: 'hello' | 'lobby' | 'repair' | 'extend' }
-  | { action: 'round'; topicId: string; minutes: number }
+  | { action: 'hello' | 'lobby' | 'repair' | 'extend' | 'autoseat' }
+  | { action: 'round'; topicId: string; minutes: number; custom?: CustomTopic }
+  | { action: 'zones'; minutes: number; tables: number; cap: number; pictures?: Picture[] }
+  | { action: 'pictures'; pictures: Picture[] }
+  | { action: 'lock'; locked: boolean }
   | { action: 'present'; presenters: string[] }
   | { action: 'notice'; notice: string };
 
+export const isTimed = (phase: ClassPhase) => phase === 'pairs' || phase === 'zones';
+
 /** A finished round returns everyone to the hall by itself, with no server call. */
 export function livePhase(s: ClassState, now: number): ClassPhase {
-  return s.phase === 'pairs' && now >= s.endsAt ? 'lobby' : s.phase;
+  return isTimed(s.phase) && now >= s.endsAt ? 'lobby' : s.phase;
 }
 
 export interface TalkCard {
@@ -124,13 +149,17 @@ export const TOPICS: Topic[] = [
 
 export const topicById = (id: string): Topic => TOPICS.find((t) => t.id === id) ?? TOPICS[0];
 
+/** This round's topic: a listed one, or cards the AI wrote for the teacher. */
+export const roundTopic = (s: ClassState): Topic =>
+  s.custom?.cards.length ? { id: 'custom', icon: '✨', ...s.custom } : topicById(s.topicId);
+
 /**
  * Which question the pair is on. Derived from the shared clock, so partners
  * on different continents see the same card without sending any messages.
  * Extra time (+1 min) keeps the last card instead of shuffling earlier ones.
  */
 export function currentCard(s: ClassState, now: number): number {
-  const n = topicById(s.topicId).cards.length;
+  const n = roundTopic(s).cards.length;
   const slot = Math.max(1, s.plannedMs) / n;
   return Math.max(0, Math.min(n - 1, Math.floor((now - s.startedAt) / slot)));
 }
@@ -138,4 +167,60 @@ export function currentCard(s: ClassState, now: number): number {
 export function clock(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/* ─────────────  picture tables  ───────────── */
+
+/** Works for any picture, for uploads without their own questions. */
+export const PICTURE_CARDS: TalkCard[] = [
+  { q: 'What do you see in the picture?', starter: 'I see ___.', ko: '그림에 보이는 것을 말해요' },
+  { q: 'What do you like in the picture? Why?', starter: 'I like ___ because ___.', ko: '마음에 드는 것과 이유를 말해요' },
+  { q: 'How does this picture make you feel?', starter: 'I feel ___.', ko: '그림을 본 느낌을 말해요' },
+  { q: 'Is there something like this in your country?', starter: 'In my country, there is ___.', ko: '우리나라에도 비슷한 것이 있는지 말해요' },
+  { q: 'Ask your friend one question about the picture!', starter: 'What is ___? / Where is ___?', ko: '그림에 대해 친구에게 질문해요' },
+];
+
+const CARD_MS = 60_000;
+
+/** Pupils sit down at different times, so tables simply change card every minute. */
+export function pictureCard(s: ClassState, now: number, total: number) {
+  const since = Math.max(0, now - s.startedAt);
+  return { i: Math.floor(since / CARD_MS) % total, nextIn: CARD_MS - (since % CARD_MS), slot: CARD_MS };
+}
+
+/** Who sits where, leaving out anyone who has gone offline. */
+export function tableGroups(s: ClassState, seats: Record<string, number>, members: Member[]) {
+  const online = new Set(members.map((m) => m.uid));
+  return Array.from({ length: s.tables }, (_, i) => ({
+    id: `zone-${s.round}-${i}`,
+    table: i,
+    // One fixed order, so everybody at the table agrees on whose turn it is.
+    uids: Object.keys(seats).filter((u) => seats[u] === i && online.has(u)).sort(),
+  }));
+}
+
+export const tablesFor = (pictures: number, pupils: number, cap: number) =>
+  Math.min(40, Math.max(pictures, Math.ceil(pupils / cap)));
+
+/* ─────────────  AI assistant  ───────────── */
+
+/** A proposed step as the button press it stands for. */
+export function stepAction(step: Step, s: ClassState, pupils: number, fallback: Picture[]): ClassAction {
+  switch (step.type) {
+    case 'pairs':
+      return { action: 'round', topicId: step.topicId, minutes: step.minutes, ...(step.custom ? { custom: step.custom } : {}) };
+    case 'zones': {
+      const pictures = s.pictures.length ? s.pictures : fallback;
+      return { action: 'zones', minutes: step.minutes, cap: 2, tables: tablesFor(pictures.length, pupils, 2), pictures };
+    }
+    case 'present':
+      return { action: 'present', presenters: [] };
+    case 'lock':
+    case 'unlock':
+      return { action: 'lock', locked: step.type === 'lock' };
+    case 'notice':
+      return { action: 'notice', notice: step.text };
+    default:
+      return { action: step.type };
+  }
 }

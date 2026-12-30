@@ -10,7 +10,7 @@
 초등 영어 국제교류용 ZEP 대안 웹앱. **자유 이동 + 프라이빗 영역 음성/영상**
 (4-룸 ZEP 모드) **+ AI가 한국·해외 학생을 자동 1:1 매칭하고 진행자 역할**
 (AI Match 모드) 두 가지 수업 모드를 한 앱에서 운영. Firebase + LiveKit Cloud +
-OpenAI(gpt-4o-mini) 조합으로 동시 70명까지 안정. 월 비용 약 5만 원.
+OpenAI 또는 Gemini 조합으로 동시 70명까지 안정. 월 비용 약 5만 원.
 
 ## 2. 기술 스택
 
@@ -23,7 +23,7 @@ OpenAI(gpt-4o-mini) 조합으로 동시 70명까지 안정. 월 비용 약 5만 
   - `mintLiveKitToken` — 세션×PA 검증 후 토큰 발급
   - `moderateUploadedImage` — Vision SafeSearch
   - `matchPlayers` — KR↔INTL 자동 페어링 (트랜잭션)
-  - `facilitatorTurn` — gpt-4o-mini로 AI 진행자 응답 생성 (Match 모드 페어, 호출자가 페어 멤버인지 확인)
+  - `facilitatorTurn` — AI(`functions/src/ai.ts`)로 진행자 응답 생성 (Match 모드 페어, 호출자가 페어 멤버인지 확인)
   - `roomFacilitatorTurn` — ZEP 모드 프라이빗 룸에 정확히 2명일 때 AI 진행자
     (RTDB 위치로 서버가 인원 확인, 룸별 테마, 8초 스로틀)
   - `endPair` — 페어 종료 + 옵션으로 재큐
@@ -35,7 +35,6 @@ OpenAI(gpt-4o-mini) 조합으로 동시 70명까지 안정. 월 비용 약 5만 
 .
 ├── README.md                 # 설치/배포 가이드
 ├── HANDOFF.md                # (이 파일)
-├── vercel.json               # SPA fallback (필수)
 ├── firebase.json             # Hosting/Functions/Rules 설정
 ├── firestore.rules           # 세션/오브젝트/큐/페어 보안 규칙
 ├── storage.rules             # 8MB 이미지만, 활성 세션만
@@ -93,7 +92,10 @@ OpenAI(gpt-4o-mini) 조합으로 동시 70명까지 안정. 월 비용 약 5만 
   - 복도·교실의 빈 공간 = 거리 기반 대화(LiveKit 룸 `pa-hall` 또는 교실 id, 벽 너머는 안 들림)
   - 책상 구역 = 그 책상 전용 LiveKit 룸, 정확히 2명이면 그 책상의 AI 튜터(부엉이)가 진행
 - **AI 튜터 발표 듣기**: 튜터 창 "🎤 발표하기" → 브라우저 음성인식(Web Speech, en-US) → `feedback` 액션으로 칭찬/교정/후속질문. 음성인식 미지원 브라우저는 입력창으로 대체
-- **언어 자동 선택**: 한국 IP면 한국어, 그 외 영어. `api/country.js`(Vercel Edge, `x-vercel-ip-country`)를 `src/lib/i18n.tsx`가 호출. 응답이 없으면(로컬, Firebase Hosting) 기기 시간대(Asia/Seoul)로 판단. `한|EN`을 직접 누르면 그 선택(`gc.lang.choice`)이 우선. 입장 화면의 한국/해외도 같은 값으로 미리 선택됨. 튜터는 영어로 말하고, 한국어 모드면 help/feedback에 💡 한국어 한 줄 추가
+- **그림 테이블** (`class.phase === 'zones'`): 좌석은 RTDB `rooms/{code}/seats/{uid}`, 서버만 기록(`takeSeat`, `classControl`의 zones/autoseat/repair). 통화방은 `zone-{round}-{table}`이고 그 자리에 앉은 학생만 토큰을 받음. 화면은 `PictureTables.tsx`, 기본 그림은 `src/lib/pictures.ts`
+- **AI 수업 도우미**: `teacherAi`(선생님 비밀번호 필수, 인원수와 방 번호만 전송, 이름 없음) → `functions/src/copilot.ts`가 응답을 검사해 허용된 단계만 통과. 자동 진행은 선생님 탭의 `AiPanel.tsx`에서 돌므로 탭을 닫으면 멈춤
+- **언어 자동 선택**: `country` 함수가 내장 IP 표(`functions/src/kr-ranges.json`, 갱신은 `functions/scripts/build-kr-ranges.mjs`)로 판단. 한국이면 한국어, 그 외 영어. 응답이 없으면 기기 시간대. `한|EN`을 직접 누르면 그 선택(`gc.lang.choice`)이 우선. npm의 `@ip-location-db/*`는 제작자가 오류를 공지한 자료라 쓰지 말 것
+- 튜터는 영어로 말하고, 한국어 모드면 help/feedback에 💡 한국어 한 줄 추가
 
 ### 수업 진행 모드 (mode: 'class', 기본값)
 - 흐름: 모이기(lobby) → 1:1 대화(pairs) → 발표(present). 세션 문서의 `class` 맵 하나를 모두가 구독해 동시에 이동
@@ -166,7 +168,7 @@ presentations/{code}/{objectId}/{filename}.jpg
 1. **Firebase 프로젝트** (Blaze 플랜) — Auth/Firestore/RTDB/Storage 활성화, Vision API 활성화
 2. **LiveKit Cloud** 프로젝트 — WS URL/API Key/Secret 발급
 3. **OpenAI 계정** — API Key 발급
-4. **Vercel 또는 Firebase Hosting** — 배포
+4. **Firebase Hosting** — 배포 (Vercel은 쓰지 않기로 함)
 
 Functions Secrets (한 번씩):
 ```bash
@@ -177,7 +179,7 @@ firebase functions:secrets:set OPENAI_API_KEY
 firebase deploy --only firestore:rules,storage:rules,database,functions
 ```
 
-프론트 `.env`는 `.env.example` 참고. Vercel에 환경변수 9개 입력하면 끝.
+프론트 `.env`는 `.env.example` 참고. `npm run build && firebase deploy --only hosting`.
 
 ## 7. 다음에 할 일 후보 (우선순위 순)
 
@@ -211,11 +213,11 @@ firebase deploy --only firestore:rules,storage:rules,database,functions
 - `npm run build`로 프로덕션 빌드 사전 확인
 - LiveKit 룸 이름 규칙 (`pa-*` / `pair-*`) 깨지 않게
 - Firestore 보안 규칙 변경 시 deploy 잊지 않기
-- OpenAI 호출은 timeout 30s, max_tokens 120으로 묶여 있음 — 늘리면 비용 ↑
+- AI 호출은 `ai.ts` 한 곳. timeout 45s, max_completion_tokens 4000(생각하는 토큰 포함)
 
 ## 10. 작업 시 행동 지침
 
 - 한국어로 응답, 짧고 직접적으로
 - 새 기능 추가 전에 보안 규칙·LiveKit 토큰·Firestore 트랜잭션 영향 먼저 검토
 - 사용자 명시 요청 없이 외부 호출/배포 금지
-- gpt-4o-mini 외 모델로 바꾸지 말 것 (비용 폭증)
+- 기본 모델은 작은 모델만 쓸 것(비용). gpt-4o-mini는 2027-01-14 종료 예정이라 gpt-6-luna로 바꿈. 모델 교체는 `functions/.env`의 `AI_MODEL`
