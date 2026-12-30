@@ -2,13 +2,14 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { ClassViewProps, Room } from './ClassView';
 import { PersonTile } from './People';
 import { SlideView } from './Stage';
+import Meet from './Meet';
 import SmallTalk from './SmallTalk';
-import { Listen, saidBy } from './Speak';
+import { Listen, saidBy, speak } from './Speak';
 import Icon, { type IconName } from '../Icon';
 import { clock } from '../../lib/classMode';
-import { visiblePages } from '../../lib/deck';
+import { deckKey, visiblePages } from '../../lib/deck';
 import { useI18n } from '../../lib/i18n';
-import { BASIC_ASKS, STICKERS, lastStep, liveStep, turnOf } from '../../../functions/src/show';
+import { BASIC_ASKS, CUE_MS, MEET_MS, STICKERS, lastStep, liveStep, turnOf } from '../../../functions/src/show';
 import { CHAT_AFTER_MS } from '../../../functions/src/smalltalk';
 
 const BIG = 'min-h-13 px-4 py-2 rounded-xl font-extrabold flex items-center justify-center gap-2 disabled:opacity-50';
@@ -32,6 +33,16 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
   useEffect(() => {
     if (chatNow) setChat(true);
   }, [chatNow]);
+
+  // The host: who my friend is, who starts, and "start now" for every speaker. Nobody has to decide or ask.
+  const opening = !!rec && step === 0 && p.now < rec.from;
+  const now1 = rec && !finished && step >= 0 ? turnOf(rec, step) : null;
+  const speaker = now1?.kind === 'talk' && !now1.n ? now1.presenter : '';
+  const cue = !!speaker && (opening ? rec!.from - p.now < MEET_MS - 3000 : step > 0 && p.now - live!.from < CUE_MS);
+  useEffect(() => {
+    if (cue && inRoom) speak(speaker !== me ? 'Now, listen to your friend.' : step ? "It's your turn. Please start your presentation!" : 'You go first. Please start your presentation!');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cue, speaker]);
 
   const member = (uid: string) => p.members.find((m) => m.uid === uid);
   const nameOf = (uid: string) => member(uid)?.name ?? rec?.people[uid]?.name ?? t('class.away');
@@ -59,7 +70,9 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
   const friends = rec.order.filter((u) => u !== me);
 
   const ask = rec.asks?.[`s${step}`];
-  const ready = p.asks[presenter]?.cards ?? [];
+  // Only questions about the very slides on screen.
+  const made = p.asks[presenter];
+  const ready = pages.length && made?.key === deckKey(pages) ? made.cards : [];
   const cards = BASIC_ASKS.map((c, i) => ready[i] ?? c);
   let body: ReactNode;
   if (turn.kind === 'stickers') {
@@ -110,7 +123,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
           <Title>{t('show.choose')}</Title>
           <div className="grid gap-2 short:grid-cols-2">
             <button disabled={busy} onClick={() => void act({ kind: 'ask', step, how: 'own', k: turn.n })} className={`${BIG} bg-sun`}><Icon name="talk" /> {t('show.own')}</button>
-            <button disabled={busy} onClick={() => void act({ kind: 'ask', step, how: 'read', k: turn.n })} className={`${BIG} bg-floor`}><Icon name="copy" /> {t('show.read')}</button>
+            <button disabled={busy} onClick={() => void act({ kind: 'ask', step, how: 'read', k: turn.n })} className={`${BIG} bg-floor`}><Icon name="copy" /> {t(ready.length ? 'show.readAi' : 'show.read')}</button>
           </div>
         </>
       ) : ask.how === 'own' ? (
@@ -124,7 +137,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
         </>
       ) : (
         <>
-          <p className="font-bold text-ink/75">{t('show.readNow')}</p>
+          <p className="font-bold text-ink/75 flex flex-wrap items-center gap-x-2">{ready[ask.k] && <ByAi />} {t('show.readNow')}</p>
           <div className="flex items-start gap-2">
             <p lang="en" className="flex-1 text-2xl lg:text-3xl tight:text-lg font-extrabold leading-tight text-balance">{card!.q}</p>
             <Listen en={card!.q} />
@@ -139,6 +152,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
     ) : presenter === me ? (
       <>
         <Title>{t('show.answer', { name: nameOf(turn.asker) })}</Title>
+        {ask?.how === 'read' && ready[ask.k] && <p className="tight:hidden"><ByAi /></p>}
         {ask?.how === 'read' && <p lang="en" className="text-xl lg:text-2xl tight:text-base font-extrabold leading-tight">{card!.q}</p>}
         {ask?.how === 'read' && lang === 'ko' && <p className="text-ink/75 short:hidden">{card!.ko}</p>}
         <Say label={t('show.answerSay')} en={ask?.how === 'read' && card!.answer ? card!.answer : 'Good question! I think ___.'} />
@@ -150,7 +164,16 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
   }
 
   return (
-    <div className="gc-zone flex-1 min-h-0 px-2 sm:px-4">
+    <div className="relative flex-1 min-h-0 grid">
+    {inRoom && (opening || cue) && (
+      <Meet
+        title={!cue ? t('show.meet') : t(step ? 'show.nextIs' : 'show.firstIs', { name: nameOf(speaker) })}
+        sub={cue ? t(speaker === me ? 'show.start' : 'show.listenNow') : undefined}
+        star={cue ? speaker : undefined}
+        people={rec.order.map((uid) => ({ uid, member: member(uid) }))}
+      />
+    )}
+    <div className="gc-zone min-h-0 min-w-0 px-2 sm:px-4">
       <div className="min-w-0 min-h-0 grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] *:[grid-area:auto]!" style={{ gridArea: 'main' }}>
         {turn.kind === 'stickers' ? (
           <div className="min-h-0 grid grid-flow-col auto-cols-fr gap-2">{(inRoom ? friends : rec.order).map((u) => tile(u))}</div>
@@ -184,7 +207,14 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
         </div>
       </section>
     </div>
+    </div>
   );
+}
+
+/** So that pupils and teacher can tell the AI's questions from the plain ones. */
+function ByAi() {
+  const { t } = useI18n();
+  return <span className="inline-flex items-center gap-1 rounded-full bg-sun text-ink px-2.5 py-0.5 text-sm font-bold"><Icon name="spark" size={16} /> {t('show.byAi')}</span>;
 }
 
 const Title = ({ children }: { children: ReactNode }) => <p className="text-xl sm:text-2xl tight:text-lg font-extrabold leading-tight text-balance">{children}</p>;

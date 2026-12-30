@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { InviteCard, RoomGrid, TeacherRail } from './Teacher';
-import { CountryTag, Crowd, Face, PersonTile, type PersonMedia } from './People';
+import Meet from './Meet';
+import { Crowd, PersonTile, type PersonMedia } from './People';
 import { DeckDialog, SlideView } from './Stage';
 import Icon, { type IconName } from '../Icon';
 import DeviceCheck from './DeviceCheck';
@@ -170,7 +171,7 @@ export default function ClassView(p: ClassViewProps) {
         </main>
         {teacher && <TeacherRail {...p} phase={phase} />}
       </div>
-      {deckOpen && <DeckDialog ai={p.deckAi} pages={p.decks[p.myUid] ?? []} onAdd={p.onAddPages} onRemove={p.onRemovePage} onClose={() => setDeckOpen(false)} />}
+      {deckOpen && <DeckDialog ai={p.deckAi} asks={p.asks[p.myUid]?.cards} pages={p.decks[p.myUid] ?? []} onAdd={p.onAddPages} onRemove={p.onRemovePage} onClose={() => setDeckOpen(false)} />}
     </div>
   );
 }
@@ -391,24 +392,7 @@ function TalkRoom(p: ClassViewProps & { room: Room }) {
 
   return (
     <div className="relative flex-1 min-h-0">
-      {intro && (
-        <div role="status" className="absolute -inset-1 z-20 bg-board text-white flex flex-col items-center justify-center gap-4 text-center p-4">
-          <p className="text-2xl font-bold">{t('class.partnerIs')}</p>
-          <div className="flex justify-center gap-4 sm:gap-8">
-            {partners.map((u, k) => {
-              const m = member(u);
-              return (
-                <div key={u} className={`flex flex-col items-center ${k % 2 ? 'gc-from-right' : 'gc-from-left'}`}>
-                  {m && <span className="tight:hidden"><Face m={m} size={190} /></span>}
-                  {m && <span className="hidden tight:block"><Face m={m} size={120} /></span>}
-                  <p className="mt-2 text-2xl sm:text-3xl font-extrabold truncate max-w-40 sm:max-w-60">{nameOf(u)}</p>
-                  {m && <CountryTag m={m} />}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      {intro && <Meet title={t('class.partnerIs')} people={partners.map((uid) => ({ uid, member: member(uid) }))} />}
       <div className="gc-talk h-full px-2 sm:px-4">
         <div className="relative min-w-0 min-h-0 grid grid-flow-col auto-cols-fr gap-2" style={{ gridArea: 'cams' }}>
           {(me ? partners : uids).map((u) => tile(u))}

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addMinute, chooseAsk, joinShow, newShow, collect, eachMs, giveStickers, lastStep, liveStep, nextStep, parseAsks, parseDeck, parseReviews, reviewInput, turnOf, type ShowRecord, deckKey, DECK_READS, startRead } from './show';
+import { addMinute, chooseAsk, joinShow, newShow, collect, eachMs, giveStickers, lastStep, liveStep, nextStep, parseAsks, parseDeck, parseReviews, reviewInput, turnOf, type ShowRecord, deckKey, DECK_READS, startOrder, startRead } from './show';
 
 const rec = (order: string[]): ShowRecord => ({
   order, people: Object.fromEntries(order.map((u, i) => [u, { name: `Name${u}`, country: i ? 'INTL' : 'KR' }])), each: 100_000, step: 0, from: 0,
@@ -67,6 +67,17 @@ test('the report counts, and the AI sees no names', () => {
   assert.deepEqual([b.own, b.said, b.stickers.fun, b.checks.voice], [1, 42, 1, 3]);
   assert.ok(!/Namea|Nameb|"uid"/.test(reviewInput(rows)));
   assert.deepEqual(parseReviews('{"reviews":[{"n":1,"text":"Good!"},{"n":7,"text":"x"}]}', rows), { b: 'Good!' });
+});
+
+test('who starts: whoever started least, then whoever is ready, then by lot; all three in a trio', () => {
+  const led = { g1: rec(['a', 'b']) };
+  assert.deepEqual(startOrder(['a', 'b'], led, () => true, () => 0), ['b', 'a']);
+  assert.deepEqual(startOrder(['a', 'b', 'c'], led, (u) => u === 'c', () => 0), ['c', 'b', 'a']);
+  const firsts = new Set(Array.from({ length: 60 }, () => startOrder(['x', 'y'], {}, () => false)[0]));
+  assert.equal(firsts.size, 2);
+  const r = newShow(['a', 'b', 'c'], {}, 12 * 60_000, 0);
+  assert.equal(lastStep(r), 12);
+  assert.ok(r.from > 0 && liveStep(r, 0).step === 0 && r.each * 3 + r.from <= 11 * 60_000);
 });
 
 test('a latecomer presents after the others', () => {

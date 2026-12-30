@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { AWAY_CITIES, HOME_CITIES } from '../../../functions/src/world';
+import { useEffect, useRef, useState } from 'react';
 import AiPanel from './AiPanel';
 import ShowTeacher from './ShowTeacher';
 import type { ClassViewProps, Room } from './ClassView';
@@ -175,6 +176,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
         {phase === 'lobby' && (
           <>
             <LessonCard lesson={state.lesson} busy={busy} onSave={(ko, en) => p.onControl?.({ action: 'lesson', ko, en }) ?? Promise.resolve(false)} />
+            <Places world={state.world} busy={busy} onSave={(home, away) => send({ action: 'places', home, away })} />
             <fieldset>
               <legend className="font-bold mb-1.5">{t('tc.activity')}</legend>
               <div className="grid grid-cols-2 gap-2">
@@ -367,6 +369,59 @@ function LessonCard({ lesson, busy, onSave }: { lesson: ClassState['lesson']; bu
       <input aria-label={t('lesson.en')} placeholder={t('lesson.enPh')} value={en} maxLength={60} onChange={(e) => setEn(e.target.value)} className={field} />
       <button disabled={busy || !(ko.trim() || en.trim())} className="w-full min-h-11 rounded-xl font-bold bg-board text-white disabled:opacity-40">{t('lesson.save')}</button>
     </form>
+  );
+}
+
+const PLACES_KEY = 'gc.places';
+
+/** The two schools' cities. Chosen once: this browser remembers them for the next class. */
+function Places({ world, busy, onSave }: { world: ClassState['world']; busy?: boolean; onSave: (home: string, away: string) => void }) {
+  const { t, lang } = useI18n();
+  const [last] = useState(() => {
+    try {
+      return (localStorage.getItem(PLACES_KEY) ?? '').split(',');
+    } catch {
+      return [];
+    }
+  });
+  const [home, setHome] = useState(world?.home ?? last[0] ?? '');
+  const [away, setAway] = useState(world?.away ?? last[1] ?? '');
+  const save = (h: string, a: string) => {
+    setHome(h);
+    setAway(a);
+    if (!h || !a) return;
+    onSave(h, a);
+    try {
+      localStorage.setItem(PLACES_KEY, `${h},${a}`);
+    } catch {
+      /* storage blocked */
+    }
+  };
+  const tried = useRef(false);
+  useEffect(() => {
+    if (tried.current || busy || world || !home || !away) return;
+    tried.current = true;
+    onSave(home, away);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busy]);
+  const select = (label: string, value: string, list: typeof HOME_CITIES, onPick: (id: string) => void) => (
+    <label className="min-w-0 text-sm font-bold">
+      {label}
+      <select value={value} disabled={busy} onChange={(e) => onPick(e.target.value)} className="mt-1 w-full h-11 px-2 rounded-xl border-2 border-ink/20 bg-white text-base">
+        <option value="" disabled>{t('place.none')}</option>
+        {list.map((c) => <option key={c.id} value={c.id}>{c[lang]}</option>)}
+      </select>
+    </label>
+  );
+  return (
+    <fieldset>
+      <legend className="font-bold">{t('place.title')}</legend>
+      <p className="text-xs text-ink/75 mb-1.5">{t('place.sub')}</p>
+      <div className="grid grid-cols-2 gap-2">
+        {select(t('place.home'), world?.home ?? home, HOME_CITIES, (h) => save(h, away))}
+        {select(t('place.away'), world?.away ?? away, AWAY_CITIES, (a) => save(home, a))}
+      </div>
+    </fieldset>
   );
 }
 

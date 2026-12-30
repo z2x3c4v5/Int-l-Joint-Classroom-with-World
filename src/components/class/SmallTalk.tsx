@@ -5,7 +5,7 @@ import { Listen, saidBy, speak } from './Speak';
 import Icon from '../Icon';
 import { clock } from '../../lib/classMode';
 import { useI18n } from '../../lib/i18n';
-import { pickKey, pickOf, smallAt, smallCards, smallNumber } from '../../../functions/src/smalltalk';
+import { pickKey, pickOf, smallAt, smallCards, smallNumber, WHY } from '../../../functions/src/smalltalk';
 
 /**
  * What a pair does when its talks are over and the others are not: easy
@@ -18,7 +18,7 @@ export default function SmallTalk(p: ClassViewProps & { room: Room }) {
   const { uids } = p.room;
   const member = (u: string) => p.members.find((m) => m.uid === u);
   const nameOf = (u: string) => member(u)?.name ?? t('class.away');
-  const cards = smallCards(p.room.id, state.lesson);
+  const cards = smallCards(p.room.id, { lesson: state.lesson, slides: uids.map((u) => p.asks[u]?.small ?? []), world: state.world, at: state.startedAt });
   const at = smallAt(state.round, uids.map((u) => member(u)?.small));
   const card = cards[at % cards.length];
   const me = uids.includes(p.myUid);
@@ -27,8 +27,15 @@ export default function SmallTalk(p: ClassViewProps & { room: Room }) {
   const mine = me ? chosen(p.myUid) : null;
   const my = mine === null ? undefined : card.picks[mine];
   const same = mine === null ? [] : friends.filter((u) => chosen(u) === mine);
-  const first = uids[at % uids.length];
-  const line = my && `${my.en} How about you?`;
+  // Three beats: ask → everyone answers → one more question. The last one starts by itself.
+  const here = uids.filter((u) => member(u));
+  const waitFor = here.filter((u) => chosen(u) === null);
+  const all = here.length > 1 && !waitFor.length;
+  const more = card.more ?? WHY;
+  const first = here[at % Math.max(1, here.length)];
+  const asksMore = here[(at + 1) % Math.max(1, here.length)];
+  const turn = card.right === undefined ? 'How about you?' : 'What do you think?';
+  const line = my && `${my.en} ${turn}`;
   const teacher = p.media[state.teacherUid];
 
   // My friend may press "next" a moment before I do: that is one step, not two.
@@ -43,7 +50,7 @@ export default function SmallTalk(p: ClassViewProps & { room: Room }) {
   };
 
   const next = (className: string) => me && (
-    <button onClick={goOn} className={`shrink-0 rounded-xl font-extrabold items-center justify-center gap-1.5 ${my ? 'bg-board text-white' : 'bg-ink/8'} ${className}`}>
+    <button onClick={goOn} className={`shrink-0 rounded-xl font-extrabold items-center justify-center gap-1.5 ${all || (my && here.length < 2) ? 'bg-board text-white' : 'bg-[#ececf0]'} ${className}`}>
       {t('small.next')} <Icon name="next" size={20} />
     </button>
   );
@@ -82,9 +89,38 @@ export default function SmallTalk(p: ClassViewProps & { room: Room }) {
                 </div>
                 <Listen en={card.q} />
               </div>
-              <p className="text-sm font-bold text-ink/75 tight:hidden">
-                {uids.length < 2 ? null : first === p.myUid ? t('small.meFirst') : t('small.first', { name: nameOf(first) })}
+              <p role="status" className={`${all && card.fact ? 'short:hidden' : ''} self-start rounded-full bg-floor px-3 py-1 tight:py-0.5 text-sm sm:text-base tight:text-sm font-extrabold`}>
+                {here.length < 2 ? t('class.alone')
+                  : all ? t(asksMore === p.myUid ? 'small.moreMe' : 'small.moreFriend', { name: nameOf(asksMore) })
+                  : mine !== null ? t('small.waitFor', { name: waitFor.map(nameOf).join(' & ') })
+                  : t(first === p.myUid ? 'small.meFirst' : 'small.first', { name: nameOf(first) })}
               </p>
+              {all ? (
+                <div className="gc-rise flex flex-col gap-2.5 tight:gap-1.5">
+                  <ul className="flex flex-wrap gap-1.5">
+                    {here.map((u) => {
+                      const x = card.picks[chosen(u)!];
+                      return x && (
+                        <li key={u} className={`rounded-xl px-3 py-1.5 short:py-0.5 font-bold ${u === p.myUid ? 'bg-sun' : 'bg-floor'}`}>
+                          <span aria-hidden>{x.e}</span> {nameOf(u)}<span lang="en" className={card.right === undefined ? 'short:hidden' : 'max-sm:hidden short:hidden'}>: {x.en}</span>{lang === 'ko' && <span className="text-sm font-medium text-ink/75 max-sm:hidden short:hidden"> {x.ko}</span>}{card.right !== undefined && (card.right === chosen(u) ? ' ⭕' : ' ❌')}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {card.fact ? (
+                    <p className="rounded-xl bg-ink text-white px-3 py-2 tight:py-1 font-bold sm:text-lg tight:text-sm short:text-xs">{card.fact[lang]}{card.fact.by === 'sample' ? <span className="ml-2 text-xs font-medium opacity-80">({t('small.sample')})</span> : card.fact.by && <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="ml-2 text-xs font-medium underline opacity-80">{card.fact.by}</a>}</p>
+                  ) : same.length > 0 && <p className="font-extrabold short:hidden">🙌 {t('small.same', { name: same.map(nameOf).join(' & ') })}</p>}
+                  <div className="rounded-xl bg-sun/40 px-3 py-2 tight:py-1 flex items-center gap-2">
+                    <p className="flex-1 leading-tight">
+                      <b lang="en" className="block text-xl sm:text-2xl tight:text-base">{more.q}</b>
+                      {lang === 'ko' && <span className="block text-sm short:text-xs text-ink/75">{more.ko}</span>}
+                      <span lang="en" className="block mt-1 short:mt-0 font-bold text-board sm:text-lg tight:text-sm">→ {more.a}</span>
+                    </p>
+                    <Listen en={more.q} small />
+                  </div>
+                </div>
+              ) : (
+                <>
               <ul className="grid grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-1.5 sm:gap-2">
                 {card.picks.map((x, k) => {
                   const by = friends.filter((u) => chosen(u) === k);
@@ -95,7 +131,7 @@ export default function SmallTalk(p: ClassViewProps & { room: Room }) {
                         aria-pressed={k === mine}
                         onClick={() => {
                           p.onPick(pickKey(state.round, at, k), smallNumber(state.round, at));
-                          if (lang === 'ko') speak(`${x.en} How about you?`);
+                          if (lang === 'ko') speak(`${x.en} ${turn}`);
                         }}
                         className={`min-h-15 sm:min-h-18 tight:min-h-11 short:min-h-8 px-1.5 py-1 short:py-0 rounded-xl font-bold text-sm sm:text-base tight:text-sm leading-tight flex flex-col short:flex-row items-center justify-center gap-0.5 short:gap-1.5 text-center ${k === mine ? 'bg-sun' : by.length ? 'bg-sun/35' : 'bg-floor enabled:hover:bg-wall'}`}
                       >
@@ -110,14 +146,16 @@ export default function SmallTalk(p: ClassViewProps & { room: Room }) {
               {line && (
                 <div role="status" key={mine} className="gc-rise rounded-xl bg-sun/40 px-3 py-2 tight:py-1 flex items-center gap-2">
                   <p className="flex-1 leading-tight">
-                    <span className="block text-xs sm:text-sm font-bold text-ink/75">{same.length ? t('small.same', { name: same.map(nameOf).join(' & ') }) : t('small.repeat')}</span>
+                    <span className="block text-xs sm:text-sm font-bold text-ink/75">{t('small.repeat')}</span>
                     <b lang="en" className="sm:text-xl tight:text-sm">{line}</b>
                   </p>
                   <Listen en={line} small />
                 </div>
               )}
+                </>
+              )}
             </div>
-            {next('flex short:hidden min-h-12 tight:min-h-10')}
+            {next('flex short:hidden sticky bottom-0 ring-4 ring-white min-h-12 tight:min-h-10')}
           </div>
         </section>
       </div>

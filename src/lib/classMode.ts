@@ -2,6 +2,7 @@ import type { Look } from '../game/sprites';
 import type { CustomTopic, Step } from '../../functions/src/copilot';
 import type { AskCard, Checks } from '../../functions/src/show';
 import type { Lesson } from '../../functions/src/smalltalk';
+import type { World } from '../../functions/src/world';
 
 export { TOPICS, cardNow, currentCard, roundTopic, topicById } from '../../functions/src/topics';
 export type { TalkCard, Topic } from '../../functions/src/topics';
@@ -24,6 +25,8 @@ export interface ClassState {
   teacherUid: string;
   /** Today's topic, set by the teacher before class. */
   lesson: Lesson | null;
+  /** The two schools' cities and their weather, for small talk. */
+  world: World | null;
   /** This round's own question cards: today's topic, or what the AI wrote. */
   custom: CustomTopic | null;
   /** The teacher lets AI give hints / interpret when a pair is stuck. Off by default: pupils are children. */
@@ -34,7 +37,7 @@ export interface ClassState {
 export const EMPTY_CLASS: ClassState = {
   phase: 'lobby', waiting: true, round: 0, topicId: '', startedAt: 0, endsAt: 0, plannedMs: 0,
   groups: [], notice: '', teacherUid: '',
-  lesson: null, custom: null, aiHint: false, aiVoice: true,
+  lesson: null, world: null, custom: null, aiHint: false, aiVoice: true,
 };
 
 export interface Member {
@@ -68,6 +71,7 @@ export type ClassAction =
   | { action: 'check'; uid: string; checks: Checks }
   | { action: 'review'; uid: string; text: string }
   | { action: 'lesson'; ko: string; en: string }
+  | { action: 'places'; home: string; away: string }
   | { action: 'help'; aiHint: boolean; aiVoice: boolean }
   | { action: 'notice'; notice: string };
 

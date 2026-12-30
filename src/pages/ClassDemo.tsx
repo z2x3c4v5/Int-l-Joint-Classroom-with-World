@@ -8,10 +8,12 @@ import { demoFace } from '../lib/demoFaces';
 import { filesToPages, MAX_PAGES, type DeckPage } from '../lib/deck';
 import { cardNow } from '../lib/classMode';
 import { BASIC_LINES, NO_HELP, takeHint, takeVoice, type HintLine, type RoomHelp } from '../../functions/src/help';
-import { addMinute, basicReview, chooseAsk, collect, giveStickers, lastStep, liveStep, newShow, nextStep, turnOf, type AskCard, type Checks, type ShowRecord } from '../../functions/src/show';
+import { addMinute, basicReview, chooseAsk, collect, giveStickers, lastStep, DECK_PROMPT, liveStep, newShow, nextStep, parseDeck, startOrder, turnOf, type AskCard, type Checks, type ShowRecord } from '../../functions/src/show';
 import type { ApprovedAsks, ShowMove } from '../hooks/useShow';
 import { deckKey, visiblePages } from '../lib/deck';
-import { newLesson, pickKey, pickOf, smallAt, smallCards, smallNumber, CHAT_AFTER_MS, type Lesson } from '../../functions/src/smalltalk';
+import { demoAi } from '../lib/demoAi';
+import type { World } from '../../functions/src/world';
+import { LESSON_PROMPT, newLesson, parseLesson, pickKey, pickOf, smallAt, smallCards, smallNumber, CHAT_AFTER_MS, type Lesson, type SmallCard } from '../../functions/src/smalltalk';
 import { makeGroups, metKey, repairGroups } from '../../functions/src/grouping';
 import { useI18n } from '../lib/i18n';
 
@@ -91,13 +93,26 @@ const LESSON: Lesson = {
   ],
 };
 
+/** Sample weather; the live class reads the real one. */
+const WORLD: World = { home: 'busan', away: 'kualalumpur', at: 1, sample: true, w: [{ t: 6, sky: 'sunny' }, { t: 31, sky: 'rainy' }] };
+const SLIDE_TALK: Record<string, SmallCard[]> = {
+  [ME]: [{ q: 'What do you want in your bibimbap?', ko: '비빔밥에 뭘 넣고 싶어?', picks: [
+    { e: '🍳', en: 'I want an egg.', ko: '달걀' }, { e: '🥩', en: 'I want meat.', ko: '고기' }, { e: '🥕', en: 'I want carrots.', ko: '당근' },
+    { e: '🌶️', en: 'I want spicy sauce.', ko: '매운 소스' }, { e: '🧀', en: 'I want cheese!', ko: '치즈' }, { e: '🥬', en: 'I want lots of vegetables.', ko: '채소 많이' },
+  ], more: { q: 'Can you cook it?', ko: '직접 만들 수 있어?', a: "Yes, I can. / No, I can't, but ___." } }],
+  [MARY]: [{ q: 'What do you want to do at the beach?', ko: '바닷가에서 뭐 하고 싶어?', picks: [
+    { e: '🏊', en: 'I want to swim.', ko: '수영' }, { e: '🏖️', en: 'I want to play in the sand.', ko: '모래놀이' }, { e: '🐚', en: 'I want to find shells.', ko: '조개 줍기' },
+    { e: '🍦', en: 'I want to eat ice cream.', ko: '아이스크림 먹기' }, { e: '📸', en: 'I want to take pictures.', ko: '사진 찍기' }, { e: '😎', en: 'I want to rest.', ko: '쉬기' },
+  ], more: { q: 'Who do you want to go with?', ko: '누구랑 가고 싶어?', a: 'I want to go with ___.' } }],
+};
+
 const FACES = new Map([...START.map((m) => m.uid), TEACHER].map((u, i) => [u, demoFace(i)]));
 
 export default function ClassDemo() {
   const { lang } = useI18n();
   const ko = lang === 'ko';
   const [role, setRole] = useState<'student' | 'teacher'>('student');
-  const [state, setState] = useState<ClassState>({ ...EMPTY_CLASS, lesson: LESSON, teacherUid: TEACHER });
+  const [state, setState] = useState<ClassState>({ ...EMPTY_CLASS, lesson: LESSON, world: WORLD, teacherUid: TEACHER });
   const [everyone, setMembers] = useState<Member[]>(START);
   const [waitFrom, setWaitFrom] = useState(Date.now());
   const [now, setNow] = useState(Date.now());
@@ -150,7 +165,32 @@ export default function ClassDemo() {
 
   // Pair presentations: the same rules as the server, with a partner who plays along.
   const [talks, setTalks] = useState<Record<string, ShowRecord>>({});
-  const [asks, setAsks] = useState<Record<string, ApprovedAsks>>({ [ME]: { cards: ASKS[ME].asks, key: deckKey(visiblePages(DECKS[ME])) }, [MARY]: { cards: ASKS[MARY].asks, key: deckKey(visiblePages(DECKS[MARY])) } });
+  const [asks, setAsks] = useState<Record<string, ApprovedAsks>>({ [ME]: { cards: ASKS[ME].asks, key: deckKey(visiblePages(DECKS[ME])), small: SLIDE_TALK[ME] }, [MARY]: { cards: ASKS[MARY].asks, key: deckKey(visiblePages(DECKS[MARY])), small: SLIDE_TALK[MARY] } });
+  // My own pictures get real questions where the page can ask an AI.
+  const [aiState, setAiState] = useState<'reading' | 'basic' | 'demo'>('demo');
+  const mine = decks[ME] ?? [];
+  const myKey = mine.some((x) => x.status === 'pending') || !mine.length ? '' : deckKey(visiblePages(mine));
+  const readSlides = async (u: string) => {
+    const text = await demoAi(`${DECK_PROMPT}\n\nThese are the slides, in order.`, visiblePages(decks[u]).map((x) => x.url));
+    return text === null ? null : parseDeck(text);
+  };
+  useEffect(() => {
+    if (!myKey || asks[ME]?.key === myKey) return;
+    let stop = false;
+    const id = setTimeout(async () => {
+      if (!window.claude?.use) return setAiState('demo');
+      setAiState('reading');
+      const d = await readSlides(ME).catch((err: unknown) => (console.error(err), undefined));
+      if (stop) return;
+      if (d?.asks.length) setAsks((all) => ({ ...all, [ME]: { cards: d.asks, small: d.small, key: myKey } }));
+      else setAiState(d === null ? 'demo' : 'basic');
+    }, 1500);
+    return () => {
+      stop = true;
+      clearTimeout(id);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myKey]);
   const [notes, setNotes] = useState<Record<string, { about?: string; checks?: Checks }>>({});
   const [reports, setReports] = useState<Record<string, string>>({});
   const myShow = state.phase === 'show' ? state.groups.find((g) => g.uids.includes(ME)) : undefined;
@@ -185,7 +225,7 @@ export default function ClassDemo() {
   const myPick = pickOf(everyone[0].pick, state.round, talkAt);
   useEffect(() => {
     if (talkAt < 0 || !myShow) return;
-    const { picks } = (() => { const c = smallCards(myShow.id, state.lesson); return c[talkAt % c.length]; })();
+    const { picks } = (() => { const c = smallCards(myShow.id, { lesson: state.lesson, slides: myShow.uids.map((u) => asks[u]?.small ?? []), world: state.world, at: state.startedAt }); return c[talkAt % c.length]; })();
     const ids = friends.split(',').map((u, i) => setTimeout(() => {
       const k = talkAt % 2 && myPick !== null ? myPick : (talkAt + i + 1) % picks.length;
       setMembers((l) => l.map((m) => (m.uid === u && pickOf(m.pick, state.round, talkAt) === null ? { ...m, pick: pickKey(state.round, talkAt, k), small: smallNumber(state.round, talkAt) } : m)));
@@ -202,16 +242,15 @@ export default function ClassDemo() {
     setNow(t);
     if (a.action === 'show') {
       const groups = makeGroups(everyone, met.current).map((uids) => ({ id: newId(), uids }));
-      // Mary has slides, so she is my partner here; I go first.
+      // Mary has slides, so she is my partner here.
       const mine = groups.find((g) => g.uids.includes(ME))!;
       const foreign = (u: string) => everyone.find((x) => x.uid === u)?.country === 'INTL';
       const other = mine.uids.find(foreign)!;
       if (!mine.uids.includes(MARY)) for (const g of groups) g.uids = g.uids.map((u) => (u === MARY ? other : u === other ? MARY : u));
-      const rank = (u: string) => (u === ME ? 0 : u === MARY ? 2 : foreign(u) ? 3 : 1);
-      mine.uids.sort((x, y) => rank(x) - rank(y));
       const endsAt = t + a.minutes * 60_000;
       setTalks((all) => ({ ...all, ...Object.fromEntries(groups.map((g) => [g.id, newShow(
-        g.uids, Object.fromEntries(g.uids.map((u) => { const m = everyone.find((x) => x.uid === u)!; return [u, { name: m.name, country: m.country }]; })), a.minutes * 60_000, t,
+        // I start the first time, then we take turns, as in class.
+        startOrder(g.uids, talks, (u) => !!asks[u], () => (g === mine ? 0 : Math.random())), Object.fromEntries(g.uids.map((u) => { const m = everyone.find((x) => x.uid === u)!; return [u, { name: m.name, country: m.country }]; })), a.minutes * 60_000, t,
       )])) }));
       setState({ ...state, phase: 'show', waiting: false, round: state.round + 1, topicId: '', custom: null, groups, notice: '', startedAt: t, endsAt, plannedMs: a.minutes * 60_000 });
     } else if (a.action === 'cards') {
@@ -219,7 +258,15 @@ export default function ClassDemo() {
       setNotes((n) => ({ ...n, [a.uid]: { ...n[a.uid], about: a.about } }));
     } else if (a.action === 'check') setNotes((n) => ({ ...n, [a.uid]: { ...n[a.uid], checks: a.checks } }));
     else if (a.action === 'review') setReports((r) => ({ ...r, [a.uid]: a.text }));
-    else if (a.action === 'lesson') setState({ ...state, lesson: newLesson(a.ko, a.en) });
+    else if (a.action === 'places') setState({ ...state, world: { home: a.home, away: a.away, at: 0, w: null } });
+    else if (a.action === 'lesson') {
+      const was = newLesson(a.ko, a.en);
+      setState({ ...state, lesson: was });
+      if (was) {
+        void demoAi(`${LESSON_PROMPT}\n\n${JSON.stringify({ topic: a.ko || a.en, inEnglish: a.en || undefined })}`)
+          .then((text) => text && setState((s) => (s.lesson === was ? { ...s, lesson: parseLesson(text, was) } : s))).catch(console.error);
+      }
+    }
     else if (a.action === 'help') setState({ ...state, aiHint: a.aiHint, aiVoice: a.aiVoice });
     else if (a.action === 'repair' || a.action === 'round') {
       const groups = a.action === 'round'
@@ -293,7 +340,7 @@ export default function ClassDemo() {
         <span className="w-px h-5 bg-white/30 mx-2 shrink-0" />
         {jump(ko ? '대기실' : 'Waiting room', waiting, () => {
           setWaitFrom(Date.now());
-          setState({ ...EMPTY_CLASS, lesson: LESSON, teacherUid: TEACHER });
+          setState({ ...EMPTY_CLASS, lesson: LESSON, world: WORLD, teacherUid: TEACHER });
         })}
         {jump(ko ? '모이기' : 'Gather', phase === 'lobby' && !waiting, () => control({ action: 'lobby' }))}
         {jump(ko ? '1:1 짝꿍 톡: 발표' : 'Buddy Talk: slides', phase === 'show' && talkAt < 0, () => void control({ action: 'show', minutes: 12 }))}
@@ -326,10 +373,12 @@ export default function ClassDemo() {
           decks={decks}
           talks={talks}
           asks={asks}
-          deckAi={!decks[ME]?.length ? undefined : asks[ME]?.key === deckKey(visiblePages(decks[ME])) ? 'ready' : 'demo'}
+          deckAi={!decks[ME]?.length ? undefined : asks[ME]?.key === deckKey(visiblePages(decks[ME])) ? 'ready' : aiState}
           report={reports[ME] ?? ''}
           onShow={onShow}
           onAnalyze={async (u) => {
+            const d = await readSlides(u).catch(() => null);
+            if (d?.asks.length) return d;
             await new Promise((r) => setTimeout(r, 1500));
             return ASKS[u] ?? ASKS[ME];
           }}

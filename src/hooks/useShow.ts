@@ -3,11 +3,14 @@ import { increment, onValue, ref, set } from 'firebase/database';
 import { httpsCallable } from 'firebase/functions';
 import { functions, rtdb } from '../lib/firebase';
 import type { AskCard, DeckRead, ShowRecord } from '../../functions/src/show';
+import type { SmallCard } from '../../functions/src/smalltalk';
 
 export interface ApprovedAsks {
   cards: AskCard[];
   /** Which slides they were made from (deckKey). */
   key: string;
+  /** Small talk about these slides. */
+  small?: SmallCard[];
 }
 export type ShowMove =
   | { kind: 'next'; step: number }

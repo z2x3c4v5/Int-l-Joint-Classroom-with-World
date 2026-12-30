@@ -4,6 +4,8 @@ import { useI18n, type StringKey } from '../../lib/i18n';
 import Icon from '../Icon';
 import { Video } from './People';
 import type { DeckAi } from '../../hooks/useShow';
+import type { AskCard } from '../../../functions/src/show';
+import { Listen } from './Speak';
 
 /** One slide, as large as there is room; its owner also gets the arrows. */
 export function SlideView({ pages, page, mine, onPage, share, low, children }: {
@@ -63,14 +65,16 @@ function Turn({ label, side, low, onClick }: { label: string; side: 'left' | 'ri
 
 /* ─────────────  my presentation  ───────────── */
 
-export function DeckDialog({ pages, ai, onAdd, onRemove, onClose }: {
+export function DeckDialog({ pages, ai, asks, onAdd, onRemove, onClose }: {
   pages: DeckPage[];
   ai?: DeckAi;
+  /** What the partner may ask about these slides. */
+  asks?: AskCard[];
   onAdd: (files: File[], onStep: (s: DeckStep) => void) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -126,6 +130,17 @@ export function DeckDialog({ pages, ai, onAdd, onRemove, onClose }: {
       <p role="status" className={`mt-3 rounded-xl px-4 py-2.5 font-bold ${error || refused ? 'bg-intl text-white' : step || busy || waiting ? 'bg-sun' : 'bg-floor'}`}>{status}</p>
       {ai && !step && !error && (
         <p role="status" className="mt-2 rounded-xl bg-floor px-4 py-2.5 font-bold flex items-center gap-2"><Icon name="spark" size={20} /> {t(`deck.ai.${ai}`)}</p>
+      )}
+      {ai === 'ready' && !step && !!asks?.length && (
+        <ol aria-label={t('deck.asks')} className="mt-2 grid gap-2 wide:grid-cols-3">
+          {asks.map((c) => (
+            <li key={c.q} className="rounded-xl bg-sun/35 px-3 py-2 leading-snug">
+              <div className="flex items-start gap-2"><b lang="en" className="flex-1">{c.q}</b><Listen en={c.q} small /></div>
+              {lang === 'ko' && <span className="block text-sm text-ink/75">{c.ko}</span>}
+              {c.answer && <span lang="en" className="block mt-1 text-sm font-bold text-board">→ {c.answer}</span>}
+            </li>
+          ))}
+        </ol>
       )}
       {step && (
         <div className="mt-2 h-2.5 rounded-full bg-ink/12 overflow-hidden">

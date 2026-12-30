@@ -214,6 +214,8 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
       await httpsCallable(functions, 'classControl')({ code: sessionCode, passcode, ...a });
       // Questions about a new topic write themselves in the background; until then plain ones are ready.
       if (a.action === 'lesson' && a.ko.trim() + a.en.trim()) askAi({ kind: 'lesson' }).catch(console.error);
+      // The weather is read again before each 1:1; the server skips it while it is fresh.
+      if (a.action === 'places' || (state.world && (a.action === 'show' || a.action === 'lobby'))) askAi({ kind: 'weather' }).catch(console.error);
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed.');

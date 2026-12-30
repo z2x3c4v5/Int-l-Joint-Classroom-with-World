@@ -43,7 +43,7 @@ html, body { font-family: "Noto Sans KR", system-ui, sans-serif; }
 .gc-split, .gc-zone, .gc-talk { display: grid; gap: 0.6rem; }
 .gc-split { grid-template: "main" minmax(0, 1fr) "cams" minmax(0, 24%) / minmax(0, 1fr); }
 .gc-zone { grid-template: "main" minmax(0, 1.1fr) "cams" minmax(0, 0.75fr) "letter" minmax(0, auto) / minmax(0, 1fr); }
-.gc-talk { grid-template: "cams" minmax(0, 1fr) "letter" minmax(0, auto) / minmax(0, 1fr); }
+.gc-talk { grid-template: "cams" minmax(22%, 1fr) "letter" minmax(0, auto) / minmax(0, 1fr); }
 .gc-cams { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.6rem; min-width: 0; min-height: 0; }
 @media (min-aspect-ratio: 1/1) {
   .gc-split { grid-template: "main cams" minmax(0, 1fr) / minmax(0, 1fr) clamp(10rem, 24vw, 20rem); }

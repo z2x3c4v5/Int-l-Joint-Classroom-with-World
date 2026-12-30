@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RESCUE, SMALL_TALK, newLesson, parseLesson, pickKey, pickOf, smallAt, smallCards, smallNumber } from './smalltalk';
 import { basicPlan } from './copilot';
+import { AWAY_CITIES, HOME_CITIES, newWorld, parseWeather, weatherUrl, worldCards } from './world';
 
 test('every small-talk answer is a sentence with a meaning, and easy to tell apart', () => {
   for (const c of SMALL_TALK) {
@@ -30,11 +31,16 @@ test('AI topic: translates, keeps the teacher\'s words, drops nonsense', () => {
 
 test('a room shares one order; the topic comes early', () => {
   const lesson = { ...newLesson('부산', 'Busan')!, small: [{ q: 'T1', ko: '', picks: [] }, { q: 'T2', ko: '', picks: [] }] };
-  const a = smallCards('grp-1', lesson);
-  assert.deepEqual(a, smallCards('grp-1', lesson));
+  const a = smallCards('grp-1', { lesson });
+  assert.deepEqual(a, smallCards('grp-1', { lesson }));
   assert.equal(a.length, SMALL_TALK.length + 2);
   assert.equal(new Set(a.map((c) => c.q)).size, a.length);
   assert.deepEqual([a[1].q, a[3].q], ['T1', 'T2']);
+  const slides = [[{ q: 'S1', ko: '', picks: [] }], [], [{ q: 'S3', ko: '', picks: [] }]];
+  const world = { ...newWorld('busan', 'kualalumpur')!, w: parseWeather([{ current: { temperature_2m: 1.6, weather_code: 0 } }, { current: { temperature_2m: 31.2, weather_code: 80 } }]) };
+  const b = smallCards('grp-1', { lesson, slides, world, at: Date.UTC(2026, 11, 30, 3) });
+  assert.deepEqual(b.slice(1, 5).map((c) => c.q), ['S1', 'S3', 'Which city is hotter now?', 'T1']);
+  assert.equal(new Set(b.map((c) => c.q)).size, b.length);
 });
 
 test('both tap next at once: one question on; earlier rounds do not count', () => {
@@ -44,6 +50,26 @@ test('both tap next at once: one question on; earlier rounds do not count', () =
   assert.equal(pickOf(pickKey(3, 2, 4), 3, 2), 4);
   assert.equal(pickOf(pickKey(3, 1, 4), 3, 2), null);
   assert.equal(pickOf('junk', 3, 2), null);
+});
+
+test('every question goes on: a follow-up with a way to begin the answer', () => {
+  for (const c of SMALL_TALK) assert.ok(c.more?.q.endsWith('?') && c.more.ko.endsWith('?') && c.more.a, c.q);
+});
+
+test('weather and time become quizzes with the right answer', () => {
+  const at = Date.UTC(2026, 11, 30, 3); // noon in Korea
+  const w = newWorld('busan', 'kualalumpur')!;
+  assert.match(weatherUrl(w), /latitude=35.18,3.14&longitude=129.08,101.69&current=temperature_2m,weather_code$/);
+  const [time, ...none] = worldCards(w, at);
+  assert.equal(none.length, 0);
+  assert.deepEqual([time.right, time.fact!.en, time.picks[1].ko], [1, '🕐 Busan 12:00 PM · Kuala Lumpur 11:00 AM', '부산이 더 빨라']);
+  assert.equal(worldCards(newWorld('jeju', 'tokyo')!, at)[0].right, 0);
+  assert.equal(worldCards(newWorld('jeju', 'sydney')!, at)[0].right, 2);
+  const cards = worldCards({ ...w, at, w: [{ t: 2, sky: 'sunny' }, { t: 31, sky: 'rainy' }] }, at);
+  assert.deepEqual([cards[0].right, cards[0].fact!.ko], [1, '☀️ 부산 2°C, 맑음 · 🌧️ 쿠알라룸푸르 31°C, 비']);
+  assert.deepEqual(cards.map((c) => c.q).slice(1, 3), ['What do you do on a hot day?', 'What do you do on a cold day?']);
+  assert.deepEqual([newWorld('busan', 'mars'), parseWeather({ error: true }), parseWeather([{}, {}]), worldCards(null, at)], [null, null, null, []]);
+  for (const c of [...HOME_CITIES, ...AWAY_CITIES]) new Intl.DateTimeFormat('en-US', { timeZone: c.tz });
 });
 
 test('basic plan is built around the topic', () => {

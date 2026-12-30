@@ -8,11 +8,12 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getDatabase } from 'firebase-admin/database';
 import { AccessToken } from 'livekit-server-sdk';
 import { ImageAnnotatorClient } from '@google-cloud/vision';
+import { newWorld, parseWeather, weatherUrl, WEATHER_MS, type World } from './world';
 import { makeGroups, metKey, repairGroups, type Group, type GroupMember } from './grouping';
 import { aiChat, OPENAI_API_KEY, voiceSecret } from './ai';
 import { BASIC_LINES, HINT_PROMPT, parseHint, takeHint, takeVoice, targetFor, type HintLine, type Refusal, type RoomHelp, VOICE_ENABLED } from './help';
 import { cardNow } from './topics';
-import { addMinute, basicReview, chooseAsk, CHECKS, collect, deckKey, DECK_PROMPT, giveStickers, joinShow, newShow, nextStep, parseAsks, parseDeck, parseReviews, REVIEW_PROMPT, reviewInput, startRead, type Checks, type DeckRead, type ReportRow, type ShowRecord } from './show';
+import { addMinute, basicReview, chooseAsk, CHECKS, collect, deckKey, DECK_PROMPT, giveStickers, joinShow, newShow, nextStep, parseAsks, parseDeck, parseReviews, REVIEW_PROMPT, reviewInput, startOrder, startRead, type Checks, type DeckRead, type ReportRow, type ShowRecord } from './show';
 import { COPILOT_PROMPT, parseCustom, parseReply, type CustomTopic } from './copilot';
 import { LESSON_PROMPT, newLesson, parseLesson, type Lesson } from './smalltalk';
 import { countryOf } from './country';
@@ -252,6 +253,7 @@ interface ClassState {
   notice: string;
   teacherUid: string;
   lesson: Lesson | null; // today's topic, set before class
+  world: World | null; // the two cities, for small talk
   custom: CustomTopic | null; // this round's own question cards
   aiHint: boolean; // the teacher allows AI help for stuck pairs; off by default, pupils are children
   aiVoice: boolean;
@@ -260,7 +262,7 @@ interface ClassState {
 const EMPTY_CLASS: ClassState = {
   phase: 'lobby', waiting: true, round: 0, topicId: '', startedAt: 0, endsAt: 0, plannedMs: 0,
   groups: [], notice: '', teacherUid: '',
-  lesson: null, custom: null, aiHint: false, aiVoice: true,
+  lesson: null, world: null, custom: null, aiHint: false, aiVoice: true,
 };
 
 /** Only our own uploads. */
@@ -287,6 +289,8 @@ export const classControl = onCall(
       custom?: unknown;
       ko?: string;
       en?: string;
+      home?: string;
+      away?: string;
       aiHint?: boolean;
       aiVoice?: boolean;
       uid?: string;
@@ -360,6 +364,12 @@ export const classControl = onCall(
           next = lesson && cur.lesson?.ko === lesson.ko && cur.lesson.en === lesson.en ? cur : { ...cur, lesson };
           break;
         }
+        case 'places': {
+          const world = newWorld(d.home, d.away);
+          if (!world) throw new HttpsError('invalid-argument', 'Bad city.');
+          next = cur.world?.home === world.home && cur.world.away === world.away ? cur : { ...cur, world };
+          break;
+        }
         case 'help':
           next = { ...cur, aiHint: d.aiHint === true, aiVoice: d.aiVoice === true };
           break;
@@ -407,7 +417,7 @@ async function aboutOnePupil(
   if (d.action === 'cards') {
     const cards = parseAsks(d.cards);
     await room.update({
-      [`cards/${d.uid}`]: cards.length ? { cards, key: String(d.key ?? '').slice(0, 40) } : null,
+      ...(cards.length ? { [`cards/${d.uid}/cards`]: cards, [`cards/${d.uid}/key`]: String(d.key ?? '').slice(0, 40) } : { [`cards/${d.uid}`]: null }),
       ...(cards.length && d.about ? { [`notes/${d.uid}/about`]: String(d.about).slice(0, 200) } : {}),
     });
   } else if (d.action === 'check') {
@@ -426,14 +436,16 @@ async function aboutOnePupil(
 async function syncShow(code: string, cls: ClassState | null, extended: boolean, raw: Record<string, { name?: string; country?: string }> | null) {
   if (cls?.phase !== 'show') return;
   const talks = getDatabase().ref(`rooms/${code}/talks`);
+  const [before, cards] = await Promise.all([talks.get(), getDatabase().ref(`rooms/${code}/cards`).get()]);
+  const all = (before.val() ?? {}) as Record<string, ShowRecord>;
   const person = (u: string) => ({ name: String(raw?.[u]?.name ?? '').slice(0, 16), country: raw?.[u]?.country === 'KR' ? ('KR' as const) : ('INTL' as const) });
   await Promise.all(
     cls.groups.map(async (g) => {
       const ref = talks.child(g.id);
-      const old = (await ref.get()).val() as ShowRecord | null;
+      const old = all[g.id];
       if (!old) {
         const now = Date.now();
-        await ref.set(newShow(g.uids, Object.fromEntries(g.uids.map((u) => [u, person(u)])), cls.endsAt - now, now));
+        await ref.set(newShow(startOrder(g.uids, all, (u) => cards.child(u).exists()), Object.fromEntries(g.uids.map((u) => [u, person(u)])), cls.endsAt - now, now));
         return;
       }
       const joined = g.uids.filter((u) => !old.order.includes(u));
@@ -580,6 +592,7 @@ export const teacherAi = onCall(
     if (!d.code || !SESSION_RE.test(d.code)) throw new HttpsError('invalid-argument', 'Bad code.');
 
     if (d.kind === 'lesson') return writeLesson(d.code);
+    if (d.kind === 'weather') return readWeather(d.code);
     if (d.kind === 'deck') {
       const topic = (await getFirestore().doc(`sessions/${d.code}`).get()).data()?.class?.lesson?.en;
       return readDeck((await deckPages(d.code, d.uid)).urls, topic);
@@ -609,6 +622,21 @@ async function writeLesson(code: string) {
     const now = (await tx.get(ref)).data()?.class?.lesson as Lesson | null | undefined;
     // Meanwhile the teacher may have changed the topic.
     if (now?.ko === was.ko && now.en === was.en) tx.update(ref, { 'class.lesson': lesson });
+  });
+  return { ok: true };
+}
+
+/** The weather in the two cities, read once for the whole class. Without it small talk simply has no weather questions. */
+async function readWeather(code: string) {
+  const ref = getFirestore().doc(`sessions/${code}`);
+  const was = (await ref.get()).data()?.class?.world as World | null | undefined;
+  if (!was || Date.now() - was.at < WEATHER_MS) return { ok: !!was };
+  const res = await fetch(process.env.WEATHER_URL || weatherUrl(was), { signal: AbortSignal.timeout(8000) });
+  const w = res.ok ? parseWeather(await res.json()) : null;
+  if (!w) throw new HttpsError('unavailable', 'No weather now.');
+  await getFirestore().runTransaction(async (tx) => {
+    const now = (await tx.get(ref)).data()?.class?.world as World | null | undefined;
+    if (now?.home === was.home && now.away === was.away) tx.update(ref, { 'class.world': { ...was, at: Date.now(), w } });
   });
   return { ok: true };
 }
@@ -679,11 +707,11 @@ export const readMyDeck = onCall(
   try {
     const total = await room.child('deckReads').transaction((n: number | null) => (n ?? 0) + 1);
     if (total.snapshot.val() > CLASS_READS) throw new HttpsError('resource-exhausted', 'Too many readings.');
-    const { about, asks } = await readDeck(urls, session.data()?.class?.lesson?.en);
+    const { about, asks, small } = await readDeck(urls, session.data()?.class?.lesson?.en);
     // Meanwhile the pupil may have swapped a page, or the teacher written questions.
     const [now, cards] = await Promise.all([lock.get(), room.child(`cards/${uid}/key`).get()]);
     if (now.val()?.key === key && cards.val() !== key) {
-      await room.update({ [`cards/${uid}`]: { cards: asks, key }, [`notes/${uid}/about`]: about });
+      await room.update({ [`cards/${uid}`]: { cards: asks, small, key }, [`notes/${uid}/about`]: about });
     }
     await finish('done');
     return { ok: true };

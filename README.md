@@ -38,6 +38,19 @@ the AI translates it and writes the 1:1 questions and small-talk cards once, and
 it is the background for questions about slides. Without AI, plain questions
 that fit any topic are used. General topics are still one tap away.
 
+**The app hosts the 1:1.** It shows who met whom, picks who presents first
+(whoever has started least often, then whoever has questions ready, then by lot)
+and tells each speaker "Start your presentation!" on screen and by voice. This is
+a free rule in `functions/src/show.ts`, not an AI call. Rooms of three work the
+same way.
+
+**World small talk** (`functions/src/world.ts`): the teacher picks the city nearest
+to each school; the server reads the weather there from
+[Open-Meteo](https://open-meteo.com/) (no key; free for non-commercial use, under
+10,000 calls a day, credit shown on the card) at most every 30 minutes, once for
+the whole class. The time questions need no service. If the weather can't be read,
+those questions are simply left out.
+
 **Small talk with help** (`functions/src/smalltalk.ts`): easy questions with
 answers to tap. The sentence is read aloud on the pupil's own device (built-in
 voice, free) and appears on the friend's screen, so a child with little English
