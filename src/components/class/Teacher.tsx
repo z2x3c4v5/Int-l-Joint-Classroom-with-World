@@ -101,7 +101,7 @@ function ShowLine({ rec, now }: { rec?: ShowRecord; now: number }) {
   const turn = turnOf(rec, step);
   if (turn.kind === 'stickers') return <>{t(now - from > CHAT_AFTER_MS ? 'small.on' : 'show.st')}</>;
   const name = (u: string) => rec.people[u]?.name ?? '';
-  return <>{turn.kind === 'talk' ? t('show.whose', { name: turn.team.map(name).join(' & ') }) : t('show.asking', { name: name(turn.asker) })}</>;
+  return <>{turn.kind === 'talk' ? t('show.whose', { name: name(turn.presenter) }) : t('show.asking', { name: name(turn.asker) })}</>;
 }
 
 /* ─────────────  the side panel: one job per tab  ───────────── */
@@ -121,11 +121,9 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
   const useLesson = !!state.lesson && !other;
   const [minutes, setMinutes] = useState(5);
   const [showMinutes, setShowMinutes] = useState(12);
-  const [team, setTeam] = useState(false);
-  const need = team ? 4 : 2;
   const unchecked = members.filter((m) => p.decks[m.uid]?.some((x) => x.status === 'pending')).length;
   const [notice, setNotice] = useState('');
-  const [activity, setActivity] = useState<'pairs' | 'show'>('pairs');
+  const [activity, setActivity] = useState<'show' | 'pairs'>('show');
   const waiting = isWaiting(state);
   const send = (a: ClassAction) => void p.onControl?.(a);
   const kr = members.filter((m) => m.country === 'KR').length;
@@ -180,7 +178,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
             <fieldset>
               <legend className="font-bold mb-1.5">{t('tc.activity')}</legend>
               <div className="grid grid-cols-2 gap-2">
-                {(['pairs', 'show'] as const).map((x) => (
+                {(['show', 'pairs'] as const).map((x) => (
                   <button key={x} aria-pressed={x === activity} onClick={() => setActivity(x)} className={`p-3 rounded-2xl text-left ${pick(x === activity)}`}>
                     <Icon name={x === 'pairs' ? 'talk' : 'picture'} size={28} />
                     <b className="block mt-1.5">{t(`class.phase.${x}`)}</b>
@@ -207,19 +205,6 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
                 </div>
               </fieldset>
             )}
-            {activity === 'show' && (
-              <fieldset>
-                <legend className="font-bold mb-1.5">{t('sh.size')}</legend>
-                <div className="grid grid-cols-2 gap-2">
-                  {[false, true].map((x) => (
-                    <button key={String(x)} aria-pressed={x === team} onClick={() => setTeam(x)} className={`p-3 rounded-2xl text-left ${pick(x === team)}`}>
-                      <b className="block">{x ? '2:2' : '1:1'}</b>
-                      <span className="block text-xs leading-snug">{t(x ? 'sh.size2' : 'sh.size1')}</span>
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-            )}
             <fieldset>
               <legend className="font-bold mb-1.5">{t('class.t.minutes')}</legend>
               <div className="grid grid-cols-4 gap-1.5">
@@ -231,41 +216,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
           </>
         )}
 
-        {phase === 'present' ? (
-          <div>
-            <p className="font-bold mb-1.5">{t('class.t.pick')}</p>
-            <ul className="space-y-1.5">
-              {byHand.map((m) => {
-                const on = state.presenters.includes(m.uid);
-                const deck = p.decks[m.uid] ?? [];
-                const waiting = deck.filter((x) => x.status === 'pending').map((x) => x.id);
-                return (
-                  <li key={m.uid} className={`rounded-xl ${on ? 'bg-sun' : 'bg-ink/6'}`}>
-                    <button
-                      disabled={busy || (!on && state.presenters.length >= 4)}
-                      aria-pressed={on}
-                      onClick={() => send({ action: 'present', presenters: on ? state.presenters.filter((u) => u !== m.uid) : [...state.presenters, m.uid] })}
-                      className="w-full min-h-14 p-1.5 pr-3 rounded-xl flex items-center gap-2.5 text-left disabled:opacity-50 hover:bg-ink/6"
-                    >
-                      {deck[0] ? <img src={deck[0].url} alt="" className="w-18 h-11 rounded-lg object-cover bg-white" /> : <span className="w-18 h-11 grid place-items-center overflow-hidden"><Face m={m} size={36} /></span>}
-                      <span className="flex-1 min-w-0">
-                        <span className="flex items-center gap-1.5"><b className="truncate">{m.name}</b> <CountryTag m={m} /></span>
-                        <span className="text-xs text-ink/75">{deck.length ? t('tc.pages', { n: deck.length }) : t('tc.noPages')}</span>
-                      </span>
-                      {!!m.hand && <Icon name="hand" size={22} />}
-                    </button>
-                    {waiting.length > 0 && p.onApprove && (
-                      <div className="flex items-center gap-2 px-2 pb-2 text-sm">
-                        <span className="flex-1">{t('tc.waiting', { n: waiting.length })}</span>
-                        <button onClick={() => p.onApprove?.(waiting)} className="min-h-10 px-3 rounded-lg font-bold bg-board text-white">{t('deck.approve', { name: m.name, n: waiting.length })}</button>
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ) : phase === 'show' ? null : (
+        {(phase === 'pairs' || (phase === 'lobby' && activity === 'pairs')) && (
           <fieldset>
             <legend className="font-bold mb-1.5">{t('tc.aiHelp')}</legend>
             <div className="rounded-2xl bg-ink/6 divide-y divide-ink/10">
@@ -294,37 +245,28 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
         </form>
       </div>
 
-      {tab === 'tabRun' && (phase === 'present' || phase === 'lobby') && (
+      {/* One big button at a time: let everyone in, then start the 1:1. */}
+      {tab === 'tabRun' && phase === 'lobby' && (
         <div className="shrink-0 p-3 border-t border-ink/10 space-y-2">
-          {waiting && <button className={PRIMARY} disabled={busy} onClick={() => send({ action: 'lobby' })}>{t('lounge.t.open')}</button>}
-          {phase === 'lobby' && activity === 'pairs' && (
+          {waiting ? (
+            <button className={PRIMARY} disabled={busy} onClick={() => send({ action: 'lobby' })}>{t('lounge.t.open')}</button>
+          ) : (
             <>
-              <button className={waiting ? PLAIN : PRIMARY} disabled={busy || members.length < 2} onClick={() => send({ action: 'round', topicId: useLesson ? 'lesson' : topicId, minutes })}>
+              <button
+                className={PRIMARY}
+                disabled={busy || members.length < 2}
+                onClick={() => send(activity === 'show' ? { action: 'show', minutes: showMinutes } : { action: 'round', topicId: useLesson ? 'lesson' : topicId, minutes })}
+              >
                 {state.round ? t('class.t.startNext', { n: state.round + 1 }) : t('class.t.start')}
               </button>
-              {members.length < 2 && <p className="text-sm text-center">{t('class.t.need2')}</p>}
+              {members.length < 2 ? (
+                <p className="text-sm text-center">{t('class.t.need2')}</p>
+              ) : activity === 'show' && (
+                <p className="text-sm text-center">{t('sh.readyN', { n: members.filter((m) => p.asks[m.uid]).length, total: members.length })}</p>
+              )}
             </>
           )}
-          {phase === 'lobby' && activity === 'show' && (
-            <>
-              <button className={waiting ? PLAIN : PRIMARY} disabled={busy || members.length < need} onClick={() => send({ action: 'show', minutes: showMinutes, team })}>{t(team ? 'sh.startTeam' : 'sh.start')}</button>
-              <p className="text-sm text-center">{members.length < need ? t(team ? 'sh.need4' : 'class.t.need2') : t('sh.readyN', { n: members.filter((m) => p.asks[m.uid]).length, total: members.length })}</p>
-              {unchecked > 0 && <button className={`${PLAIN} text-intl`} onClick={() => setTab('tabShow')}>{t('sh.unchecked', { n: unchecked })}</button>}
-            </>
-          )}
-          {waiting ? null : phase === 'lobby' ? (
-            <button className={PLAIN} disabled={busy} onClick={() => send({ action: 'present', presenters: [] })}>{t('class.t.toStage')}</button>
-          ) : (
-            <div className="grid grid-cols-2 gap-2">
-              <button className={PLAIN} disabled={busy || !state.presenters.length} onClick={() => send({ action: 'present', presenters: [] })}>{t('class.t.clearStage')}</button>
-              <button className={PLAIN} disabled={busy} onClick={() => send({ action: 'lobby' })}>{t('class.t.toLobby')}</button>
-            </div>
-          )}
-        </div>
-      )}
-      {tab === 'tabRun' && running && (
-        <div className="shrink-0 p-3 border-t border-ink/10">
-          <button className={PLAIN} disabled={busy} onClick={() => send({ action: 'present', presenters: [] })}>{t('class.t.toStage')}</button>
+          {activity === 'show' && unchecked > 0 && <button className={`${PLAIN} text-intl`} onClick={() => setTab('tabShow')}>{t('sh.unchecked', { n: unchecked })}</button>}
         </div>
       )}
 
@@ -342,7 +284,6 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
               const room = running?.[i];
               const where = room ? t('tc.room', { n: i + 1 })
                 : running ? t('tc.away')
-                : state.presenters.includes(m.uid) && phase === 'present' ? t('tc.stage')
                 : t('tc.here');
               return (
                 <li key={m.uid} className="flex items-center gap-2.5 py-1.5">

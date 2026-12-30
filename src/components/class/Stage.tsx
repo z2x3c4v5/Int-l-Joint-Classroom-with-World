@@ -1,80 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Member } from '../../lib/classMode';
-import { MAX_PAGES, visiblePages, type DeckPage, type DeckStep } from '../../lib/deck';
+import { MAX_PAGES, type DeckPage, type DeckStep } from '../../lib/deck';
 import { useI18n, type StringKey } from '../../lib/i18n';
 import Icon from '../Icon';
-import { Crowd, PersonTile, Video, type PersonMedia } from './People';
+import { Video } from './People';
 import type { DeckAi } from '../../hooks/useShow';
-
-/**
- * Show time, the same picture for everybody: the slides take the room, faces
- * stand to the right of them (below on an upright phone) and never on top.
- */
-export default function Stage({
-  presenters, members, myUid, now, media, teacherUid, share, decks, onPage,
-}: {
-  presenters: string[];
-  members: Member[];
-  myUid: string;
-  now: number;
-  media: Record<string, PersonMedia>;
-  teacherUid: string;
-  share: { name: string; videoEl: HTMLVideoElement } | null;
-  decks: Record<string, DeckPage[]>;
-  onPage: (page: number) => void;
-}) {
-  const { t } = useI18n();
-  const [big, setBig] = useState(false);
-  const byId = (uid: string) => members.find((m) => m.uid === uid);
-  const owner = presenters.find((u) => visiblePages(decks[u]).length);
-  const pages = owner ? visiblePages(decks[owner]) : [];
-  const page = Math.min(pages.length - 1, Math.max(0, byId(owner ?? '')?.page ?? 0));
-  const mine = !!owner && owner === myUid && !share;
-  const hasSlides = !!share || pages.length > 0;
-
-  const tile = (uid: string, className = '') => (
-    <PersonTile key={uid} member={byId(uid)} name={byId(uid)?.name ?? t('class.away')} media={media[uid]} isMe={uid === myUid} className={className} />
-  );
-  const teacher = teacherUid && media[teacherUid] ? <PersonTile key="teacher" name={t('class.teacher')} media={media[teacherUid]} /> : null;
-  const audience = members.filter((m) => !presenters.includes(m.uid));
-
-  return (
-    <div className="flex-1 min-h-0 flex flex-col gap-2 px-2 sm:px-4 pb-1">
-      <div className={`flex-1 min-h-0 ${hasSlides || (presenters.length && teacher) ? `gc-split ${big ? 'gc-split-big' : ''}` : 'grid'}`}>
-        {hasSlides ? (
-          <SlideView pages={pages} page={page} mine={mine} onPage={onPage} share={share?.videoEl}>
-            <button hidden={mine} onClick={() => setBig(!big)} aria-pressed={big} aria-label={t(big ? 'deck.small' : 'deck.big')} title={t(big ? 'deck.small' : 'deck.big')} className="absolute right-2 bottom-2 w-11 h-11 rounded-full bg-ink/80 text-white grid place-items-center">
-              <Icon name={big ? 'shrink' : 'grow'} size={20} />
-            </button>
-          </SlideView>
-        ) : presenters.length ? (
-          <div className={`min-h-0 min-w-0 grid gap-2 sm:gap-3 auto-rows-fr ${presenters.length > 1 ? 'grid-cols-2' : ''}`} style={{ gridArea: 'main' }}>
-            {presenters.map((u) => tile(u, 'gc-rise'))}
-          </div>
-        ) : (
-          <div className="relative grid min-h-0">
-            {teacher ?? <div className="rounded-2xl bg-board-deep" />}
-            <div className="absolute inset-x-0 top-0 p-4 sm:p-6 text-center text-white bg-linear-to-b from-ink/80 to-transparent rounded-t-2xl">
-              <p className="text-2xl sm:text-4xl font-extrabold text-balance">{t('class.nextUp')}</p>
-              <p className="sm:text-lg">{t('class.wantStage')}</p>
-            </div>
-          </div>
-        )}
-        {(hasSlides || (presenters.length > 0 && teacher)) && (
-          <div className="gc-cams" style={{ gridArea: 'cams' }}>
-            {hasSlides && presenters.map((u) => tile(u))}
-            {teacher}
-          </div>
-        )}
-      </div>
-      {!big && (
-        <div className="shrink-0 short:hidden">
-          <Crowd members={audience} myUid={myUid} now={now} line />
-        </div>
-      )}
-    </div>
-  );
-}
 
 /** One slide, as large as there is room; its owner also gets the arrows. */
 export function SlideView({ pages, page, mine, onPage, share, low, children }: {

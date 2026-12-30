@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { InviteCard, RoomGrid, TeacherRail } from './Teacher';
 import { CountryTag, Crowd, Face, PersonTile, type PersonMedia } from './People';
-import Stage, { DeckDialog } from './Stage';
+import { DeckDialog, SlideView } from './Stage';
 import Icon, { type IconName } from '../Icon';
 import DeviceCheck from './DeviceCheck';
 import ShowRoom from './ShowRoom';
@@ -106,7 +106,8 @@ export interface ClassViewProps {
 const INTRO_MS = 4000;
 const AFTER_VOICE_MS = 8000;
 const HELP_BUTTON = 'min-h-12 tight:min-h-11 px-2 rounded-xl font-bold bg-board text-white hover:bg-board-deep disabled:bg-ink/10 disabled:text-ink/50 flex items-center justify-center gap-1.5 whitespace-nowrap text-sm sm:text-base';
-const PHASES: ClassPhase[] = ['lobby', 'pairs', 'show', 'present'];
+/** The whole lesson, as pupils see it: waiting room → gather → 1:1. */
+const STEPS = ['lobby', 'buddy'] as const;
 /**
  * Class mode, drawn from props only (no Firebase, no LiveKit), so the live
  * class and the offline demo share exactly the same screens.
@@ -160,18 +161,6 @@ export default function ClassView(p: ClassViewProps) {
             <TalkRoom key={room.id} {...p} room={room} />
           ) : teacher && inGroups ? (
             <RoomGrid {...p} rooms={rooms} />
-          ) : phase === 'present' ? (
-            <Stage
-              presenters={p.state.presenters}
-              members={p.members}
-              myUid={p.myUid}
-              now={p.now}
-              media={p.media}
-              teacherUid={p.state.teacherUid}
-              share={p.share}
-              decks={p.decks}
-              onPage={p.onPage}
-            />
           ) : waiting && !teacher ? (
             <WaitingRoom lesson={p.state.lesson} members={p.members} myUid={p.myUid} now={p.now} pages={p.decks[p.myUid] ?? []} onDeck={() => setDeckOpen(true)} />
           ) : (
@@ -195,16 +184,17 @@ export interface Room {
 
 function Steps({ phase, waiting }: { phase: ClassPhase; waiting: boolean }) {
   const { t } = useI18n();
+  const at = waiting ? '' : isTimed(phase) ? 'buddy' : 'lobby';
   return (
     <ol className="flex items-center gap-1 text-sm">
       {waiting && <li aria-current="step" className="px-3 py-1 rounded-full font-bold whitespace-nowrap bg-sun text-ink">{t('lounge.title')}</li>}
-      {PHASES.map((x) => (
+      {STEPS.map((x) => (
         <li
           key={x}
-          aria-current={x === phase && !waiting ? 'step' : undefined}
-          className={`px-3 py-1 rounded-full font-bold whitespace-nowrap ${x === phase && !waiting ? 'bg-sun text-ink' : 'text-white/75 hidden lg:block'}`}
+          aria-current={x === at ? 'step' : undefined}
+          className={`px-3 py-1 rounded-full font-bold whitespace-nowrap ${x === at ? 'bg-sun text-ink' : 'text-white/75 hidden lg:block'}`}
         >
-          {t(`class.phase.${x}` as StringKey)}
+          {t(`class.phase.${x}`)}
         </li>
       ))}
     </ol>
@@ -229,6 +219,19 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
   const waiting = isWaiting(state);
   const late = phase === 'pairs' || phase === 'show';
   const roundJustEnded = isTimed(state.phase) && phase === 'lobby';
+
+  // The teacher shows a screen to everyone: it takes the room, the teacher's face beside it.
+  if (p.share) {
+    return (
+      <div className="flex-1 min-h-0 flex flex-col px-2 sm:px-4 gap-2">
+        <div className="gc-split flex-1 min-h-0">
+          <SlideView pages={[]} page={0} mine={false} onPage={p.onPage} share={p.share.videoEl} />
+          <div className="gc-cams" style={{ gridArea: 'cams' }}>{teacherMedia && <PersonTile name={t('class.teacher')} media={teacherMedia} />}</div>
+        </div>
+        <div className="shrink-0 short:hidden"><Crowd members={members} myUid={p.myUid} now={p.now} line /></div>
+      </div>
+    );
+  }
 
   return (
     <div className="relative flex-1 min-h-0 flex flex-col px-2 sm:px-4 gap-2">
@@ -478,15 +481,13 @@ function Toolbar(p: ClassViewProps & { phase: ClassPhase; inTalk: boolean; onDec
   const { t } = useI18n();
   const me = p.members.find((m) => m.uid === p.myUid);
   const student = p.role === 'student';
-  const onStage = p.phase === 'present' && p.state.presenters.includes(p.myUid);
-  const talking = !student || p.inTalk || onStage;
+  const talking = !student || p.inTalk;
   const [saying, setSaying] = useState(false);
   useEffect(() => setSaying(false), [p.inTalk]);
 
   return (
     <footer className="relative shrink-0 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] short:pt-1 short:pb-1">
       {saying && <RescuePanel onSay={p.onSay} onClose={() => setSaying(false)} />}
-      {onStage && <p className="text-center font-bold text-white pb-1.5 tight:hidden">{t('class.onStage')}</p>}
       <div className="flex flex-wrap items-start short:items-center justify-center gap-x-1 gap-y-2 tight:gap-y-1.5 short:gap-x-4">
         {p.needsTapForSound && <Tool icon="sound" label={t('hud.tapAudio')} on onClick={p.onSound} />}
         {talking && (
@@ -495,9 +496,9 @@ function Toolbar(p: ClassViewProps & { phase: ClassPhase; inTalk: boolean; onDec
             <Tool icon={!p.canTalk || p.camOn ? 'cam' : 'camOff'} label={t('class.cam')} warn={p.canTalk && !p.camOn} disabled={!p.canTalk} onClick={p.onCam} />
           </>
         )}
-        {(!student || onStage) && !!navigator.mediaDevices?.getDisplayMedia && <Tool icon="screen" label={t('hud.share')} on={p.screenOn} disabled={!p.canTalk} onClick={p.onShare} />}
+        {!student && !!navigator.mediaDevices?.getDisplayMedia && <Tool icon="screen" label={t('hud.share')} on={p.screenOn} disabled={!p.canTalk} onClick={p.onShare} />}
         {student && p.inTalk && <Tool icon="talk" label={t('say.tool')} on={saying} onClick={() => setSaying(!saying)} />}
-        {student && !onStage && (
+        {student && (
           <Tool
             icon="hand"
             label={p.inTalk ? t(me?.hand ? 'class.called' : 'class.callTeacher') : t(me?.hand ? 'class.handDown' : 'class.hand')}
@@ -506,7 +507,7 @@ function Toolbar(p: ClassViewProps & { phase: ClassPhase; inTalk: boolean; onDec
           />
         )}
         {student && !p.inTalk && !isWaiting(p.state) && <Tool icon="picture" label={t('deck.button')} onClick={p.onDeck} />}
-        {student && !p.inTalk && !onStage && (
+        {student && !p.inTalk && (
           <div className="flex bg-white rounded-full px-1.5 h-13 tight:h-11 items-center max-sm:order-first max-sm:mx-[10vw] short:order-none short:mx-0">
             {CLASS_EMOJIS.map((e) => (
               <button key={e} onClick={() => p.onEmo(e)} aria-label={e} className="w-11 h-11 short:h-9 text-2xl rounded-full hover:bg-ink/10 active:scale-125 transition-transform">

@@ -18,7 +18,7 @@ export interface CustomTopic {
 }
 export type Step =
   | { type: 'pairs'; minutes: number; topicId: string; custom?: CustomTopic }
-  | { type: 'show' | 'present' | 'lobby'; minutes: number }
+  | { type: 'show' | 'lobby'; minutes: number }
   | { type: 'repair' | 'extend' }
   | { type: 'notice'; text: string };
 
@@ -56,7 +56,6 @@ function parseStep(raw: unknown): Step | null {
     }
     case 'show':
       return { type: 'show', minutes: Math.max(6, minutes(r.minutes)) };
-    case 'present':
     case 'lobby':
       return { type: r.type, minutes: minutes(r.minutes) };
     case 'repair':
@@ -98,16 +97,16 @@ export const COPILOT_PROMPT = [
   'Step is one of:',
   '{"type":"pairs","minutes":1-30,"topicId":"lesson|hello|school|food|festival|hobby|town"} everyone talks 1:1 with a new partner from the other country, guided by question cards; "lesson" is today\'s topic from the status, the others are general;',
   'the same with "custom":{"ko":string,"en":string,"cards":[{"q":string,"starter":string,"ko":string}]} instead of topicId when no listed topic fits: 5 cards, q and starter in A1-A2 English with ___ for blanks, ko a short Korean explanation;',
-  '{"type":"show","minutes":6-30} pupils present their slides to one partner from abroad, with question stops; 12 minutes suits a pair, and whoever finishes early goes on with guided small talk;',
-  '{"type":"present","minutes":n} pupils present on stage; {"type":"lobby","minutes":n} everyone gathers and listens to the teacher;',
+  '{"type":"show","minutes":6-30} pupils present their slides 1:1 to one partner from abroad, with question stops; 12 minutes suits a pair, and whoever finishes early goes on with guided small talk;',
+  '{"type":"lobby","minutes":n} everyone gathers and listens to the teacher;',
   '{"type":"repair"} find partners for pupils without one; {"type":"extend"} one more minute; {"type":"notice","text":string} short message to all pupils, in simple English plus Korean.',
-  'For a lesson plan, make the minutes add up to the requested length minus about 10% for moving, start with an easy topic, build the lesson around today\'s topic if there is one, and end with present or lobby.',
+  'For a lesson plan, make the minutes add up to the requested length minus about 10% for moving, start with an easy topic, build the lesson around today\'s topic if there is one, and end with lobby, where the teacher wraps up. Pupils never present to the whole class.',
   'For a question about the class, answer in "say" and add steps only if they help. Never invent facts that are not in the status.',
 ].join('\n');
 
 /**
  * A sensible lesson without any AI: used by the button "basic plan" and the
- * demo. Break the ice, present to a partner, talk about the topic, show some.
+ * demo. Break the ice, present to a partner, talk about the topic, wrap up together.
  */
 export function basicPlan(total: number, lesson = false): Step[] {
   const n = Math.min(90, Math.max(15, Math.round(total) || 40));
@@ -117,6 +116,6 @@ export function basicPlan(total: number, lesson = false): Step[] {
     { type: 'pairs', minutes: talk, topicId: 'hello' },
     { type: 'show', minutes: Math.min(30, Math.max(6, Math.round(n * 0.4))) },
     { type: 'pairs', minutes: talk, topicId: lesson ? 'lesson' : 'food' },
-    { type: 'present', minutes: Math.max(3, Math.round(n * 0.2)) },
+    { type: 'lobby', minutes: Math.max(3, Math.round(n * 0.2)) },
   ];
 }

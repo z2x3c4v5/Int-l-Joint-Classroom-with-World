@@ -107,7 +107,7 @@ export default function AiPanel(p: {
     if (s.type === 'notice') return `“${s.text}”`;
     if (s.type === 'pairs') {
       const topic = s.custom ?? ((s.topicId === 'lesson' && p.state.lesson) || topicById(s.topicId));
-      return `${t('class.phase.pairs')}: ${topic[lang]}${min}`;
+      return `${t('ai.step.pairs')}: ${topic[lang]}${min}`;
     }
     return t(`ai.step.${s.type}` as StringKey) + min;
   };

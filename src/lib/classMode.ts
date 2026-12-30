@@ -6,7 +6,7 @@ import type { Lesson } from '../../functions/src/smalltalk';
 export { TOPICS, cardNow, currentCard, roundTopic, topicById } from '../../functions/src/topics';
 export type { TalkCard, Topic } from '../../functions/src/topics';
 
-export type ClassPhase = 'lobby' | 'pairs' | 'show' | 'present';
+export type ClassPhase = 'lobby' | 'pairs' | 'show';
 export type ClassCountry = 'KR' | 'INTL';
 
 /** The whole lesson state: one map on the session doc, written only by the server. */
@@ -20,7 +20,6 @@ export interface ClassState {
   endsAt: number;
   plannedMs: number;
   groups: { id: string; uids: string[] }[];
-  presenters: string[];
   notice: string;
   teacherUid: string;
   /** Today's topic, set by the teacher before class. */
@@ -34,7 +33,7 @@ export interface ClassState {
 
 export const EMPTY_CLASS: ClassState = {
   phase: 'lobby', waiting: true, round: 0, topicId: '', startedAt: 0, endsAt: 0, plannedMs: 0,
-  groups: [], presenters: [], notice: '', teacherUid: '',
+  groups: [], notice: '', teacherUid: '',
   lesson: null, custom: null, aiHint: false, aiVoice: true,
 };
 
@@ -64,13 +63,12 @@ export const CLASS_EMOJIS = ['👏', '😀', '👍', '❤️', '🎉', '👋'];
 export type ClassAction =
   | { action: 'hello' | 'lobby' | 'repair' | 'extend' }
   | { action: 'round'; topicId: string; minutes: number; custom?: CustomTopic }
-  | { action: 'show'; minutes: number; team?: boolean }
+  | { action: 'show'; minutes: number }
   | { action: 'cards'; uid: string; cards: AskCard[]; about: string; key: string }
   | { action: 'check'; uid: string; checks: Checks }
   | { action: 'review'; uid: string; text: string }
   | { action: 'lesson'; ko: string; en: string }
   | { action: 'help'; aiHint: boolean; aiVoice: boolean }
-  | { action: 'present'; presenters: string[] }
   | { action: 'notice'; notice: string };
 
 export const isTimed = (phase: ClassPhase) => phase === 'pairs' || phase === 'show';
@@ -97,8 +95,6 @@ export function stepAction(step: Step): ClassAction {
       return { action: 'round', topicId: step.topicId, minutes: step.minutes, ...(step.custom ? { custom: step.custom } : {}) };
     case 'show':
       return { action: 'show', minutes: step.minutes };
-    case 'present':
-      return { action: 'present', presenters: [] };
     case 'notice':
       return { action: 'notice', notice: step.text };
     default:

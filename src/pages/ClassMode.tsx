@@ -10,7 +10,7 @@ import { usePresentationObjects } from '../hooks/usePresentationObjects';
 import { functions, keepAwake } from '../lib/firebase';
 import { cardNow, isWaiting, livePhase, type ClassAction, type ClassCountry } from '../lib/classMode';
 import { HINTS_PER_ROUND, STUCK_MS } from '../../functions/src/help';
-import { liveStep, startPage, turnOf, type AskCard, type ReportRow } from '../../functions/src/show';
+import { liveStep, turnOf, type AskCard, type ReportRow } from '../../functions/src/show';
 import type { AiReply } from '../../functions/src/copilot';
 import { removePresentationImage, uploadPresentationImage } from '../lib/uploadImage';
 import { deckKey, visiblePages, decksFrom, filesToPages, MAX_PAGES, type DeckStep } from '../lib/deck';
@@ -39,7 +39,7 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
   const phase = livePhase(state, now);
 
   // A pupil needs their own slides and those of the people they are listening to.
-  const near = uid ? [uid, ...(state.groups.find((g) => g.uids.includes(uid))?.uids ?? []), ...state.presenters] : [];
+  const near = uid ? [uid, ...(state.groups.find((g) => g.uids.includes(uid))?.uids ?? [])] : [];
   const decks = decksFrom(usePresentationObjects(sessionCode, isTeacher ? undefined : [...new Set(near)].sort()));
   const [visiting, setVisiting] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,7 +57,7 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
   const visitOk = rooms.some((g) => g.id === visiting && g.uids.length > 0);
   const mine = rooms.find((g) => !!uid && g.uids.includes(uid));
   const roomId = isTeacher ? (visitOk ? visiting! : HALL) : mine?.id ?? HALL;
-  const publish = isTeacher || !!mine || (phase === 'present' && !!uid && state.presenters.includes(uid));
+  const publish = isTeacher || !!mine;
 
   // Pupils in the waiting room are not in a call: nobody is seen, no minutes are used.
   const lk = useLiveKitForPA(sessionCode, cls.active && !(isWaiting(state) && !isTeacher) ? roomId : null, name, {
@@ -108,14 +108,10 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
   const myTalk = turn?.kind === 'talk' && turn.presenter === uid;
 
   // Every presentation starts on its first slide.
-  const presenting = phase === 'present' && !!uid && state.presenters.includes(uid);
   useEffect(() => {
-    if (presenting) cls.setPage(0);
-    if (!rec || !myTalk) return;
-    const page = startPage(rec, step, (u) => visiblePages(decks[u]).length > 0, (u) => cls.members.find((m) => m.uid === u)?.page ?? 0);
-    if (page !== null) cls.setPage(page);
+    if (myTalk && !turn.n) cls.setPage(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [presenting, myTalk, step]);
+  }, [myTalk, step]);
 
   // Fetch the slides of my room at once, so that no page turn waits for the network.
   const roomSlides = phase === 'show' && mine ? mine.uids.flatMap((u) => visiblePages(decks[u]).map((p) => p.url)).join('\n') : '';

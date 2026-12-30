@@ -8,11 +8,11 @@ import { demoFace } from '../lib/demoFaces';
 import { filesToPages, MAX_PAGES, type DeckPage } from '../lib/deck';
 import { cardNow } from '../lib/classMode';
 import { BASIC_LINES, NO_HELP, takeHint, takeVoice, type HintLine, type RoomHelp } from '../../functions/src/help';
-import { addMinute, basicReview, chooseAsk, collect, giveStickers, lastStep, liveStep, newShow, nextStep, startPage, turnOf, type AskCard, type Checks, type ShowRecord } from '../../functions/src/show';
+import { addMinute, basicReview, chooseAsk, collect, giveStickers, lastStep, liveStep, newShow, nextStep, turnOf, type AskCard, type Checks, type ShowRecord } from '../../functions/src/show';
 import type { ApprovedAsks, ShowMove } from '../hooks/useShow';
 import { deckKey, visiblePages } from '../lib/deck';
 import { newLesson, pickKey, pickOf, smallAt, smallCards, smallNumber, CHAT_AFTER_MS, type Lesson } from '../../functions/src/smalltalk';
-import { makeGroups, makeTeams, metKey, repairGroups } from '../../functions/src/grouping';
+import { makeGroups, metKey, repairGroups } from '../../functions/src/grouping';
 import { useI18n } from '../lib/i18n';
 
 /**
@@ -116,15 +116,6 @@ export default function ClassDemo() {
     const id = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(id);
   }, []);
-  // Mary turns her own pages, as a real presenter would.
-  const maryOn = state.phase === 'present' && state.presenters.includes(MARY);
-  useEffect(() => {
-    if (!maryOn) return;
-    const go = (f: (n: number) => number) => setMembers((l) => l.map((m) => (m.uid === MARY ? { ...m, page: f(m.page ?? 0) } : m)));
-    go(() => 0);
-    const id = setInterval(() => go((n) => (n + 1) % 3), 5000);
-    return () => clearInterval(id);
-  }, [maryOn]);
   // Classmates react now and then.
   useEffect(() => {
     const id = setInterval(() => {
@@ -169,13 +160,12 @@ export default function ClassDemo() {
   useEffect(() => {
     if (!myRec || !at || !myShow) return;
     const turn = turnOf(myRec, at.step);
-    const start = startPage(myRec, at.step, (u) => visiblePages(decks[u]).length > 0, (u) => members.find((m) => m.uid === u)?.page ?? 0);
-    if (turn.kind === 'talk' && start !== null) setMembers((l) => l.map((m) => (m.uid === turn.presenter ? { ...m, page: start } : m)));
+    if (turn.kind === 'talk' && !turn.n) setMembers((l) => l.map((m) => (m.uid === turn.presenter ? { ...m, page: 0 } : m)));
     const later = (ms: number, f: (r: ShowRecord) => ShowRecord | null) => setTimeout(() => patchRec(myShow.id, f), ms);
     const ids: ReturnType<typeof setTimeout>[] = [];
     if (turn.kind === 'stickers') for (const u of myRec.order) { if (u !== ME) ids.push(later(2500, (r) => giveStickers(r, u, ME, ['clear', 'fun']))); }
     else if (turn.kind === 'ask' && turn.asker !== ME) ids.push(later(2500, (r) => chooseAsk(r, turn.asker, at.step, 'read', turn.n, Date.now())));
-    if (turn.kind === 'ask' && turn.asker !== ME && !turn.team.includes(ME)) ids.push(later(9000, (r) => nextStep(r, at.step, Date.now())));
+    if (turn.kind === 'ask' && turn.asker !== ME && turn.presenter !== ME) ids.push(later(9000, (r) => nextStep(r, at.step, Date.now())));
     else if (turn.kind === 'talk' && turn.presenter !== ME) {
       ids.push(setTimeout(() => setMembers((l) => l.map((m) => (m.uid === turn.presenter ? { ...m, page: (m.page ?? 0) + 1 } : m))), 5000));
       ids.push(later(10_000, (r) => nextStep(r, at.step, Date.now())));
@@ -211,10 +201,7 @@ export default function ClassDemo() {
     const t = Date.now();
     setNow(t);
     if (a.action === 'show') {
-      let list = (a.team ? makeTeams : makeGroups)(everyone, met.current);
-      // 14 pupils leave one pair over; that should not be me.
-      while (a.team && list.find((g) => g.includes(ME))!.length < 4) list = makeTeams(everyone, met.current);
-      const groups = list.map((uids) => ({ id: newId(), uids }));
+      const groups = makeGroups(everyone, met.current).map((uids) => ({ id: newId(), uids }));
       // Mary has slides, so she is my partner here; I go first.
       const mine = groups.find((g) => g.uids.includes(ME))!;
       const foreign = (u: string) => everyone.find((x) => x.uid === u)?.country === 'INTL';
@@ -226,7 +213,7 @@ export default function ClassDemo() {
       setTalks((all) => ({ ...all, ...Object.fromEntries(groups.map((g) => [g.id, newShow(
         g.uids, Object.fromEntries(g.uids.map((u) => { const m = everyone.find((x) => x.uid === u)!; return [u, { name: m.name, country: m.country }]; })), a.minutes * 60_000, t,
       )])) }));
-      setState({ ...state, phase: 'show', waiting: false, round: state.round + 1, topicId: '', custom: null, groups, presenters: [], notice: '', startedAt: t, endsAt, plannedMs: a.minutes * 60_000 });
+      setState({ ...state, phase: 'show', waiting: false, round: state.round + 1, topicId: '', custom: null, groups, notice: '', startedAt: t, endsAt, plannedMs: a.minutes * 60_000 });
     } else if (a.action === 'cards') {
       setAsks((all) => ({ ...all, [a.uid]: { cards: a.cards, key: a.key } }));
       setNotes((n) => ({ ...n, [a.uid]: { ...n[a.uid], about: a.about } }));
@@ -240,15 +227,14 @@ export default function ClassDemo() {
         : repairGroups(state.groups, members, met.current, newId);
       for (const g of groups) g.uids.forEach((x, i) => g.uids.slice(i + 1).forEach((y) => met.current.add(metKey(x, y))));
       setState(a.action !== 'round' ? { ...state, groups } : {
-        ...state, phase: 'pairs', waiting: false, round: state.round + 1, topicId: a.topicId, custom: a.topicId === 'lesson' ? state.lesson : a.custom ?? null, groups, presenters: [], notice: '',
+        ...state, phase: 'pairs', waiting: false, round: state.round + 1, topicId: a.topicId, custom: a.topicId === 'lesson' ? state.lesson : a.custom ?? null, groups, notice: '',
         startedAt: t, endsAt: t + a.minutes * 60_000, plannedMs: a.minutes * 60_000,
       });
-    } else if (a.action === 'lobby') setState({ ...state, phase: 'lobby', waiting: false, groups: [], presenters: [] });
+    } else if (a.action === 'lobby') setState({ ...state, phase: 'lobby', waiting: false, groups: [] });
     else if (a.action === 'extend') {
       if (state.phase === 'show') for (const g of state.groups) patchRec(g.id, (r) => addMinute(r, t));
       setState({ ...state, endsAt: Math.max(t, state.endsAt) + 60_000 });
     }
-    else if (a.action === 'present') setState({ ...state, phase: 'present', waiting: false, groups: [], presenters: a.presenters });
     else if (a.action === 'notice') setState({ ...state, notice: a.notice });
     return true;
   }
@@ -263,7 +249,7 @@ export default function ClassDemo() {
   const phase = livePhase(state, now);
   const rooms = phase === 'pairs' || phase === 'show' ? state.groups : [];
   const group = rooms.length ? rooms.find((g) => (role === 'teacher' ? g.id === visiting : g.uids.includes(ME))) : undefined;
-  const talking = group?.uids ?? (phase === 'present' ? state.presenters : []);
+  const talking = group?.uids ?? [];
   const aid = group && helps[group.id];
   const captions: Record<string, string> = {};
   if (aid?.voiceUntil && group) {
@@ -310,7 +296,12 @@ export default function ClassDemo() {
           setState({ ...EMPTY_CLASS, lesson: LESSON, teacherUid: TEACHER });
         })}
         {jump(ko ? '모이기' : 'Gather', phase === 'lobby' && !waiting, () => control({ action: 'lobby' }))}
-        {jump(ko ? '1:1 대화' : '1:1 talk', phase === 'pairs' && !stuckAt, () => {
+        {jump(ko ? '1:1 짝꿍 톡: 발표' : 'Buddy Talk: slides', phase === 'show' && talkAt < 0, () => void control({ action: 'show', minutes: 12 }))}
+        {jump(ko ? '먼저 끝난 짝: 스몰톡' : 'Finished early: small talk', talkAt >= 0, () => {
+          setRole('student');
+          void control({ action: 'show', minutes: 12 }).then(() => setTalks((all) => Object.fromEntries(Object.entries(all).map(([id, r]) => [id, r.order.includes(ME) ? { ...r, step: lastStep(r), from: Date.now() - CHAT_AFTER_MS } : r]))));
+        })}
+        {jump(ko ? '1:1 짝꿍 톡: 질문 카드' : 'Buddy Talk: cards', phase === 'pairs' && !stuckAt, () => {
           setStuckAt(0);
           void control({ action: 'round', topicId: 'lesson', minutes: 5 });
         })}
@@ -318,17 +309,6 @@ export default function ClassDemo() {
           setRole('student');
           setStuckAt(Date.now());
           void control({ action: 'round', topicId: 'food', minutes: 5 }).then(() => setState((s) => ({ ...s, aiHint: true })));
-        })}
-        {jump(ko ? '1:1 발표' : '1:1 talks', phase === 'show' && !myRec?.teams, () => void control({ action: 'show', minutes: 12 }))}
-        {jump(ko ? '2:2 발표' : '2:2 talks', !!myRec?.teams, () => void control({ action: 'show', minutes: 12, team: true }))}
-        {jump(ko ? '먼저 끝난 짝: 스몰톡' : 'Finished early: small talk', talkAt >= 0, () => {
-          setRole('student');
-          void control({ action: 'show', minutes: 12 }).then(() => setTalks((all) => Object.fromEntries(Object.entries(all).map(([id, r]) => [id, r.order.includes(ME) ? { ...r, step: lastStep(r), from: Date.now() - CHAT_AFTER_MS } : r]))));
-        })}
-        {jump(ko ? '친구 발표 보기' : "Friend's talk", phase === 'present' && !state.presenters.includes(ME), () => void control({ action: 'present', presenters: [MARY] }))}
-        {jump(ko ? '내가 발표하기' : 'My talk', phase === 'present' && state.presenters.includes(ME), () => {
-          patchMe({ page: 0 });
-          void control({ action: 'present', presenters: [ME] });
         })}
       </div>
       <div className="relative flex-1 min-h-0" style={{ transform: 'translateZ(0)' }}>

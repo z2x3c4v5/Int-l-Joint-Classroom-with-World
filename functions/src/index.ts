@@ -8,7 +8,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getDatabase } from 'firebase-admin/database';
 import { AccessToken } from 'livekit-server-sdk';
 import { ImageAnnotatorClient } from '@google-cloud/vision';
-import { makeGroups, makeTeams, metKey, repairGroups, type Group, type GroupMember } from './grouping';
+import { makeGroups, metKey, repairGroups, type Group, type GroupMember } from './grouping';
 import { aiChat, OPENAI_API_KEY, voiceSecret } from './ai';
 import { BASIC_LINES, HINT_PROMPT, parseHint, takeHint, takeVoice, targetFor, type HintLine, type Refusal, type RoomHelp, VOICE_ENABLED } from './help';
 import { cardNow } from './topics';
@@ -55,7 +55,7 @@ async function roomAccess(
   }
   const cls = session.class as ClassState | undefined;
   if (roomId === 'stage-main') {
-    return { publish: cls?.phase === 'present' && cls.presenters.includes(uid) };
+    return { publish: false }; // pupils speak only in their own 1:1 room
   }
   const mine = (cls?.phase === 'pairs' || cls?.phase === 'show') && cls.groups.some((g) => g.id === roomId && g.uids.includes(uid));
   return mine ? { publish: true } : null;
@@ -241,7 +241,7 @@ export const moderateObject = onCall(
  * 1:1 rooms (and back) at the same moment.
  */
 interface ClassState {
-  phase: 'lobby' | 'pairs' | 'show' | 'present'; // show = pupils present to their partner
+  phase: 'lobby' | 'pairs' | 'show'; // show = pupils present to their partner
   waiting: boolean; // pupils stay in the waiting room until the first activity
   round: number;
   topicId: string;
@@ -249,7 +249,6 @@ interface ClassState {
   endsAt: number;
   plannedMs: number; // round length as started; question pacing ignores +1 min
   groups: Group[];
-  presenters: string[];
   notice: string;
   teacherUid: string;
   lesson: Lesson | null; // today's topic, set before class
@@ -260,7 +259,7 @@ interface ClassState {
 
 const EMPTY_CLASS: ClassState = {
   phase: 'lobby', waiting: true, round: 0, topicId: '', startedAt: 0, endsAt: 0, plannedMs: 0,
-  groups: [], presenters: [], notice: '', teacherUid: '',
+  groups: [], notice: '', teacherUid: '',
   lesson: null, custom: null, aiHint: false, aiVoice: true,
 };
 
@@ -284,14 +283,12 @@ export const classControl = onCall(
       action?: string;
       minutes?: number;
       topicId?: string;
-      presenters?: unknown;
       notice?: string;
       custom?: unknown;
       ko?: string;
       en?: string;
       aiHint?: boolean;
       aiVoice?: boolean;
-      team?: boolean;
       uid?: string;
       cards?: unknown;
       about?: string;
@@ -332,7 +329,7 @@ export const classControl = onCall(
         case 'hello': // teacher opened the console; claim the teacher seat
           break;
         case 'lobby':
-          next = { ...cur, phase: 'lobby', waiting: false, groups: [], presenters: [] };
+          next = { ...cur, phase: 'lobby', waiting: false, groups: [] };
           break;
         case 'round': {
           const minutes = Math.min(30, Math.max(1, Number(d.minutes) || 5));
@@ -342,17 +339,17 @@ export const classControl = onCall(
           const groups = makeGroups(members, met).map((uids) => ({ id: newGroupId(), uids }));
           if (!groups.length) throw new HttpsError('failed-precondition', 'Need at least 2 students.');
           next = {
-            ...cur, phase: 'pairs', waiting: false, round: cur.round + 1, topicId: d.topicId, custom, groups, presenters: [], notice: '',
+            ...cur, phase: 'pairs', waiting: false, round: cur.round + 1, topicId: d.topicId, custom, groups, notice: '',
             startedAt: now, endsAt: now + minutes * 60_000, plannedMs: minutes * 60_000,
           };
           break;
         }
         case 'show': {
           const minutes = Math.min(30, Math.max(6, Number(d.minutes) || 12));
-          const groups = (d.team === true ? makeTeams : makeGroups)(members, met).map((uids) => ({ id: newGroupId(), uids }));
+          const groups = makeGroups(members, met).map((uids) => ({ id: newGroupId(), uids }));
           if (!groups.length) throw new HttpsError('failed-precondition', 'Need at least 2 students.');
           next = {
-            ...cur, phase: 'show', waiting: false, round: cur.round + 1, topicId: '', custom: null, groups, presenters: [], notice: '',
+            ...cur, phase: 'show', waiting: false, round: cur.round + 1, topicId: '', custom: null, groups, notice: '',
             startedAt: now, endsAt: now + minutes * 60_000, plannedMs: minutes * 60_000,
           };
           break;
@@ -374,12 +371,6 @@ export const classControl = onCall(
           if (cur.phase !== 'pairs' && cur.phase !== 'show') throw new HttpsError('failed-precondition', 'No round is running.');
           next = { ...cur, endsAt: Math.max(now, cur.endsAt) + 60_000 };
           break;
-        case 'present': {
-          const list = Array.isArray(d.presenters) ? d.presenters : [];
-          const presenters = list.filter((u): u is string => typeof u === 'string' && u.length < 129).slice(0, 4);
-          next = { ...cur, phase: 'present', waiting: false, groups: [], presenters };
-          break;
-        }
         case 'notice':
           next = { ...cur, notice: String(d.notice ?? '').slice(0, 120) };
           break;
@@ -758,10 +749,9 @@ function classStatus(
     korea: members.filter(([, m]) => m.country === 'KR').length,
     overseas: members.filter(([, m]) => m.country !== 'KR').length,
     handsUp: members.filter(([, m]) => m.hand).length,
-    activity: running || cls.phase === 'present' ? cls.phase : 'lobby',
+    activity: running ? cls.phase : 'lobby',
     secondsLeft: running ? Math.round((cls.endsAt - now) / 1000) : 0,
     roundsDone: cls.round,
-    pupilsOnStage: cls.presenters.length,
     todaysTopic: cls.lesson?.ko ?? null,
     withoutRoom,
     rooms,

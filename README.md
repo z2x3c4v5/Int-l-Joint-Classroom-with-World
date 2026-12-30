@@ -10,18 +10,19 @@ The teacher picks the mode when creating a session in `/teacher`.
 
 ### 🎓 Led class (default)
 The teacher moves the whole class from step to step; nobody wanders off.
-1. **Gather** – students see the teacher large, with the class below. Their own
-   camera and mic are off.
-2. **1:1 talk** – one click pairs Korea with overseas and opens every private
-   room at once. Shared timer, question cards, whose turn it is. Partners don't
-   repeat until they have to; a surplus becomes trios so nobody sits alone.
-   The teacher can visit any room, add a minute, or re-match latecomers.
-3. **Pair presentations** – pupils present slides to a partner (see below).
-   Whoever finishes early goes on to small talk instead of waiting.
-4. **Show time** – the teacher puts up to 4 students on stage. Only they can
-   send camera/mic (enforced in the LiveKit token).
-   Students upload up to 10 pages (pictures or a PDF); the presenter's arrows
-   turn the page on every screen. Each page is moderated on its own.
+1. **Waiting room** – pupils arrive, check camera and mic, add their slides.
+2. **Gather** – "Let everyone in" brings all of them in at once. They see the
+   teacher large; their own camera and mic are off. The teacher can share a screen.
+3. **1:1 Buddy Talk** (1:1 짝꿍 톡) – one button pairs Korea with overseas and
+   puts every pair in its own private room straight away. Pupils present slides
+   to their buddy (default) or talk with question cards. Whoever finishes early
+   goes on to small talk. Partners don't repeat until they have to. The teacher
+   can visit any room, add a minute, or re-match latecomers.
+
+Presentations are always 1:1: there is no stage and no team mode. Only with
+uneven numbers does a third pupil join a pair, so that nobody sits alone.
+Pupils can send camera and mic only in their own room (enforced in the LiveKit
+token). Slides are up to 10 pages, pictures or a PDF, each page moderated.
 
 Every screen follows one rule: what the class looks at is biggest, faces are to
 its right (below it on an upright phone), buttons are at the bottom.
@@ -47,8 +48,8 @@ way in every pair room. Ready-made sentences only: no typing, no AI, no cost.
 slides and practise a greeting until the teacher presses start. No call is open
 yet, so waiting uses no LiveKit minutes (only the teacher's own connection does).
 
-**Pair presentations** (짝 발표), 1:1 or 2:2: each pupil (or team of two from
-one country) presents slides to the other side and is stopped twice for a question. As soon as
+**Presentations in Buddy Talk**, always 1:1: each pupil presents slides to the
+buddy and is stopped twice for a question. As soon as
 a pupil's slides pass the automatic safety check, the AI reads them and writes
 three questions (`readMyDeck`); the teacher can change them but need not. At a
 stop the listener chooses "I will ask my own question" (sees only the first
