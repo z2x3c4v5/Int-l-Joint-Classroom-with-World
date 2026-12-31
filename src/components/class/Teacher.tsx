@@ -10,7 +10,7 @@ import { PHRASES } from '../../lib/drill';
 import { TOPICS, cardNow, chatFrom, clock, isWaiting, type ClassAction, type ClassPhase, type ClassState } from '../../lib/classMode';
 import { useI18n } from '../../lib/i18n';
 import { findLonely } from '../../../functions/src/grouping';
-import { askedCount, chatting, liveStep, MIN_ASKS, turnOf, type ShowRecord } from '../../../functions/src/show';
+import { askedCount, chatting, lastStep, liveStep, MIN_ASKS, planOf, turnOf, type ShowRecord } from '../../../functions/src/show';
 import { HINTS_PER_ROUND, NO_HELP, VOICES_PER_ROUND, VOICE_ENABLED } from '../../../functions/src/help';
 
 const PRIMARY = 'w-full min-h-13 px-3 py-2 rounded-xl text-lg font-extrabold bg-sun hover:brightness-95 disabled:opacity-40';
@@ -35,7 +35,7 @@ export function InviteCard({ code }: { code: string }) {
       <div className="flex-1 min-w-0"><p className="font-bold text-sm">{t('tc.code')}</p>
       <p className="text-2xl max-sm:text-xl 2xl:text-4xl font-extrabold break-all text-board">{code}</p></div>
       <button onClick={() => void copy()} className="mt-2 max-sm:mt-0 min-h-11 px-4 rounded-xl font-bold bg-white hover:bg-white/70 flex items-center gap-2">
-        <Icon name="copy" size={18} /> <span role="status">{t(done ? 'tc.copied' : 'tc.copy')}</span>
+        <Icon name="copy" size={18} /> <span role="status" className={done ? '' : 'max-sm:sr-only'}>{t(done ? 'tc.copied' : 'tc.copy')}</span>
       </button>
     </div>
   );
@@ -60,6 +60,8 @@ export function RoomGrid(p: ClassViewProps & { rooms: Room[] }) {
   const order = { help: 0, quiet: 1, voice: 2, ok: 3 };
   rooms.sort((a, b) => order[a.mood] - order[b.mood] || a.n - b.n);
   const count = (m: keyof typeof order) => rooms.filter((r) => r.mood === m).length;
+  /** Thirty rooms have to fit without much scrolling. */
+  const compact = rooms.length > 12;
   const badge = { help: 'bg-intl text-white', quiet: 'bg-sun', voice: 'bg-board text-white', ok: 'bg-ink/8' };
   const words = { help: 'class.t.needsHelp', quiet: 'class.t.quiet', voice: 'tc.voice', ok: 'tc.ok' } as const;
 
@@ -70,40 +72,95 @@ export function RoomGrid(p: ClassViewProps & { rooms: Room[] }) {
         {state.phase === 'pairs' && <p className="font-bold order-last w-full">{now >= chatFrom(state) ? t('small.on') : <span lang="en">{cardNow(state, now).card.q}</span>}</p>}
         <p className="font-bold">{t(VOICE_ENABLED ? 'tc.sum' : 'tc.sumHints', { help: count('help'), quiet: count('quiet'), voice: count('voice') })}</p>
       </div>
-      <ul className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(210px,1fr))]">
-        {rooms.map(({ g, n, people, aid, mood }) => (
+      <ul className={`grid gap-3 ${compact ? 'grid-cols-[repeat(auto-fill,minmax(180px,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(210px,1fr))]'}`}>
+        {rooms.map(({ g, n, people, aid, mood }) => {
+          const slide = slideOf(p, g.id);
+          return (
           <li key={g.id} className={`bg-white rounded-2xl overflow-hidden flex flex-col ${mood === 'help' ? 'ring-4 ring-intl' : mood === 'quiet' ? 'ring-4 ring-sun' : ''}`}>
-            <div className="flex items-center gap-2 px-3 pt-3">
+            <div className={`flex items-center gap-2 px-3 ${compact ? 'pt-2' : 'pt-3'}`}>
               <b className="flex-1 text-lg">{t('tc.room', { n })}</b>
-              <span className={`rounded-full px-2.5 py-0.5 text-sm font-bold ${badge[mood]}`}>{t(words[mood])}</span>
+              {(mood !== 'ok' || state.phase !== 'show') && <span className={`rounded-full px-2.5 py-0.5 text-sm font-bold whitespace-nowrap ${badge[mood]}`}>{t(words[mood])}</span>}
+              {compact && <button onClick={() => p.onVisit?.(g.id)} aria-label={`${t('tc.room', { n })} ${t('class.t.visit')}`} title={t('class.t.visit')} className="w-10 h-10 -mr-1 rounded-xl bg-board text-white hover:bg-board-deep grid place-items-center"><Icon name="next" size={18} /></button>}
             </div>
-            <div className="relative mx-3 mt-2 rounded-xl overflow-hidden bg-floor h-21 flex justify-around items-end">
+            {compact ? (
+              <p className="px-3 mt-0.5 text-sm font-bold flex gap-2 min-w-0">
+                {people.map((m, i) => <span key={g.uids[i]} className={`truncate ${!m ? 'text-ink/60' : m.country === 'KR' ? 'text-kr' : 'text-intl'}`}>{m?.name ?? t('class.away')}</span>)}
+              </p>
+            ) : <div className="relative mx-3 mt-2 rounded-xl overflow-hidden bg-floor h-21 flex justify-around items-end">
               {people.map((m, i) => (
                 <div key={g.uids[i]} className="relative flex flex-col items-center min-w-0 pb-1.5">
                   {m && <Face m={m} size={46} />}
                   <span className={`max-w-24 truncate rounded-full px-2 text-xs leading-5 font-bold bg-white ${!m ? 'text-ink/60' : m.country === 'KR' ? 'text-kr' : 'text-intl'}`}>{m?.name ?? t('class.away')}</span>
                 </div>
               ))}
-            </div>
-            <div className="p-3 pt-2 flex items-center gap-2">
+              {slide && <img src={slide} alt="" className="order-first self-center w-20 h-15 rounded-lg object-contain bg-white" />}
+            </div>}
+            <div className={`p-3 flex items-center gap-2 ${compact ? 'pt-0.5' : 'pt-2'}`}>
               <span className="flex-1 min-w-0 text-sm font-bold leading-snug tabular-nums">{state.phase === 'show' ? <ShowLine rec={p.talks[g.id]} now={now} /> : state.aiHint && t(VOICE_ENABLED ? 'tc.used' : 'tc.usedHints', { h: aid.hints, hm: HINTS_PER_ROUND, v: aid.voices, vm: VOICES_PER_ROUND })}</span>
-              <button onClick={() => p.onVisit?.(g.id)} className="h-11 px-4 rounded-xl font-bold bg-board text-white hover:bg-board-deep whitespace-nowrap">{t('class.t.visit')}</button>
+              {!compact && <button onClick={() => p.onVisit?.(g.id)} className="h-11 px-3 rounded-xl font-bold bg-board text-white hover:bg-board-deep whitespace-nowrap">{t('class.t.visit')}</button>}
             </div>
           </li>
-        ))}
+          );
+        })}
       </ul>
     </div>
   );
 }
 
+/** The slide a room is looking at right now. */
+function slideOf(p: ClassViewProps, id: string): string | undefined {
+  const rec = p.state.phase === 'show' ? p.talks[id] : undefined;
+  const turn = rec && turnOf(rec, liveStep(rec, p.now).step);
+  if (!turn || turn.kind === 'stickers') return;
+  const pages = visiblePages(p.decks[turn.presenter]);
+  return pages[Math.min(pages.length - 1, Math.max(0, p.members.find((m) => m.uid === turn.presenter)?.page ?? 0))]?.url;
+}
+
+/** Where a pair is: who presents, how many questions, how far along. */
 function ShowLine({ rec, now }: { rec?: ShowRecord; now: number }) {
   const { t } = useI18n();
   if (!rec) return null;
-  const { step } = liveStep(rec, now);
+  const { step, until } = liveStep(rec, now);
   const turn = turnOf(rec, step);
-  if (turn.kind === 'stickers') return <>{t(chatting(rec, now) ? 'small.on' : 'show.st')}</>;
-  const name = (u: string) => rec.people[u]?.name ?? '';
-  return <>{turn.kind === 'talk' ? t('show.whose', { name: name(turn.presenter) }) : `${t('show.asking', { name: name(turn.presenter) })} · ${t('show.count', { n: askedCount(rec, step), total: MIN_ASKS })}`}</>;
+  const name = turn.kind === 'stickers' ? '' : rec.people[turn.presenter]?.name ?? '';
+  return (
+    <>
+      <span className="block truncate">
+        {turn.kind === 'stickers' ? t(chatting(rec, now) ? 'small.on' : 'show.st')
+          : turn.kind === 'talk' ? t('tc.stTalk', { name })
+          : t('tc.stAsk', { name, n: askedCount(rec, step), total: MIN_ASKS })}
+      </span>
+      <span className="mt-1.5 flex gap-1" aria-hidden>
+        {Array.from({ length: lastStep(rec) }, (_, i) => <span key={i} className={`h-1.5 flex-1 rounded-full ${i < step ? 'bg-board' : i === step ? (now >= until ? 'bg-intl' : 'bg-sun') : 'bg-ink/12'}`} />)}
+      </span>
+    </>
+  );
+}
+
+/** Ends something for the whole class, so one slip of the finger is not enough. */
+function Sure({ label, ask, className, disabled, onSure }: { label: string; ask: boolean; className: string; disabled?: boolean; onSure: () => void }) {
+  const { t } = useI18n();
+  const [at, setAt] = useState(0);
+  useEffect(() => {
+    if (!at) return;
+    const id = setTimeout(() => setAt(0), 5000);
+    return () => clearTimeout(id);
+  }, [at]);
+  return (
+    <button
+      className={`${className} ${at ? 'bg-intl! text-white!' : ''}`}
+      disabled={disabled}
+      onClick={() => {
+        if (ask && !at) return setAt(Date.now());
+        // A double tap is still one slip.
+        if (ask && Date.now() - at < 500) return;
+        setAt(0);
+        onSure();
+      }}
+    >
+      {at ? t('class.t.sure') : label}
+    </button>
+  );
 }
 
 /* ─────────────  the side panel: one job per tab  ───────────── */
@@ -136,6 +193,9 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
   const hands = members.filter((m) => m.hand).length;
   const byHand = [...members].sort((a, b) => (a.hand || Infinity) - (b.hand || Infinity) || 0);
   const left = state.endsAt - p.now;
+  const plan = planOf(showMinutes * 60_000);
+  const tens = (ms: number) => clock(Math.round(ms / 10_000) * 10_000);
+  const seen = running?.findIndex((g) => g.id === p.visiting) ?? -1;
   /** The same again with new buddies, straight out of small talk. */
   const nextPair = () => {
     const minutes = Math.max(1, Math.round(state.plannedMs / 60_000));
@@ -143,7 +203,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
   };
 
   return (
-    <aside className={`shrink-0 lg:w-88 max-h-[48%] ${running ? '' : 'max-sm:max-h-[60%]'} lg:max-h-none flex flex-col bg-white border-t-4 lg:border-t-0 border-ink/15`}>
+    <aside className={`shrink-0 lg:w-88 max-h-[48%] ${running ? '' : 'max-sm:max-h-[52%]'} lg:max-h-none flex flex-col bg-white border-t-4 lg:border-t-0 border-ink/15`}>
       <div role="tablist" className="shrink-0 grid grid-cols-4 gap-1 p-2">
         {TABS.map((x) => (
           <button key={x} role="tab" aria-selected={x === tab} onClick={() => setTab(x)} className={`min-h-11 rounded-xl font-extrabold flex items-center justify-center gap-1.5 ${x === tab ? 'bg-ink text-white' : 'hover:bg-ink/8'}`}>
@@ -167,12 +227,11 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
               </div>
               <div className="mt-4 grid grid-cols-2 gap-2">
                 <button className="min-h-11 rounded-xl font-bold bg-white/20 hover:bg-white/30 disabled:opacity-40" disabled={busy} onClick={() => send({ action: 'extend' })}>{t('class.t.extend')}</button>
-                <button className="min-h-11 rounded-xl font-bold bg-white text-board disabled:opacity-40" disabled={busy} onClick={() => send({ action: 'lobby' })}>{t('class.t.stop')}</button>
+                <Sure label={t('class.t.stop')} ask={left > 0} className="min-h-11 rounded-xl font-bold bg-white text-board disabled:opacity-40" disabled={busy} onSure={() => send({ action: 'lobby' })} />
               </div>
             </div>
             {left <= 0 && <p role="status" className="rounded-xl bg-sun/35 px-4 py-3 font-bold">{t('small.t.until')}</p>}
-            <button className={left <= 0 ? PRIMARY : PLAIN} disabled={busy} onClick={nextPair}>{t('small.t.next')}</button>
-            {p.visiting && <button className={PRIMARY} onClick={() => p.onVisit?.(null)}>{t('class.t.leaveRoom')}</button>}
+            <Sure label={t('small.t.next')} ask={left > 0} className={left <= 0 ? PRIMARY : PLAIN} disabled={busy} onSure={nextPair} />
             {lonely > 0 && (
               <button className={PRIMARY} disabled={busy} onClick={() => send({ action: 'repair' })}>
                 {t('class.t.repair', { n: lonely })}
@@ -212,6 +271,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
                   <button key={n} aria-pressed={n === (activity === 'show' ? showMinutes : minutes)} onClick={() => (activity === 'show' ? setShowMinutes : setMinutes)(n)} className={`h-11 rounded-xl text-sm font-bold ${pick(n === (activity === 'show' ? showMinutes : minutes))}`}>{t('class.t.min', { n })}</button>
                 ))}
               </div>
+              {activity === 'show' && <p className="mt-1.5 text-sm leading-snug">{t('tc.plan', { talk: tens(plan.talk), ask: tens(plan.ask), chat: tens(plan.chat) })}</p>}
             </fieldset>
             <button aria-pressed={activity === 'pairs'} onClick={() => setActivity(activity === 'pairs' ? 'show' : 'pairs')} className={`w-full min-h-11 px-3 py-1.5 rounded-xl text-sm text-left leading-snug ${pick(activity === 'pairs')}`}>
               <b className="block">{t('class.phase.pairs')}</b>{t('tc.sub.pairs')}
@@ -297,7 +357,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
                     <span className="text-xs text-ink/75">{[where, p.decks[m.uid]?.length ? t('tc.pages', { n: p.decks[m.uid].length }) : ''].filter(Boolean).join(' · ')}</span>
                   </span>
                   {!!m.hand && <span className="rounded-full bg-intl text-white p-1.5"><Icon name="hand" size={18} /></span>}
-                  {room && <button onClick={() => p.onVisit?.(room.id)} className="min-h-10 px-3 rounded-lg text-sm font-bold bg-ink/8 hover:bg-ink/15 whitespace-nowrap">{t('class.t.visit')}</button>}
+                  {room && (room.id === p.visiting ? <b className="px-3 text-sm text-board whitespace-nowrap">{t('tc.here')}</b> : <button onClick={() => p.onVisit?.(room.id)} className="min-h-10 px-3 rounded-lg text-sm font-bold bg-ink/8 hover:bg-ink/15 whitespace-nowrap">{t('class.t.visit')}</button>)}
                 </li>
               );
             })}
@@ -320,23 +380,28 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
           />
         </div>
       )}
+      {/* The way out of a room, whichever tab is open. */}
+      {running && seen >= 0 && (
+        <div className="shrink-0 p-3 border-t border-ink/10 grid grid-cols-2 gap-2">
+          <button className={PRIMARY} onClick={() => p.onVisit?.(null)}>{t('class.t.leaveRoom')}</button>
+          <button className={PLAIN} disabled={running.length < 2} onClick={() => p.onVisit?.(running[(seen + 1) % running.length].id)}>{t('tc.nextRoom')}</button>
+        </div>
+      )}
     </aside>
   );
 }
 
-/** How far the slides are: the one thing the whole lesson hangs on. */
+/** Who still has no slide: the one thing a teacher can do something about before the start. */
 function DeckCount({ members, decks, asks, onOpen }: ClassViewProps & { onOpen: () => void }) {
   const { t } = useI18n();
-  const made = members.filter((m) => decks[m.uid]?.length);
-  const read = made.filter((m) => asks[m.uid]?.key === deckKey(visiblePages(decks[m.uid]))).length;
+  const without = members.filter((m) => !decks[m.uid]?.length);
+  const reading = members.filter((m) => decks[m.uid]?.length && asks[m.uid]?.key !== deckKey(visiblePages(decks[m.uid]))).length;
   return (
-    <button onClick={onOpen} className="w-full rounded-2xl bg-floor hover:bg-wall p-3 text-left">
-      <b className="flex items-center gap-1.5"><Icon name="spark" size={18} /> {t('sh.count')}</b>
-      <span className="mt-1.5 grid grid-cols-2 gap-2 text-sm">
-        <span>{t('sh.countDecks')} <b className="block text-2xl tabular-nums">{made.length} / {members.length}</b></span>
-        <span>{t('sh.countRead')} <b className="block text-2xl tabular-nums">{read} / {made.length}</b></span>
-      </span>
-      <span className="block mt-1 text-xs text-ink/75">{t('sh.countSub')}</span>
+    <button onClick={onOpen} className="w-full rounded-2xl bg-floor hover:bg-wall p-3 text-left leading-snug">
+      <b className="flex items-center gap-1.5"><Icon name="picture" size={18} /> <span className="flex-1">{t('sh.count')}</span> <Icon name="next" size={16} /></b>
+      {!!members.length && <span className="block mt-1 font-bold">{without.length ? t('sh.missing', { n: without.length }) : t('sh.allIn')}</span>}
+      {!!without.length && <span className="text-sm text-ink/75 line-clamp-2">{without.map((m) => m.name).join(', ')}</span>}
+      {reading > 0 && <span className="block mt-1 text-sm font-bold">{t('sh.reading', { n: reading })}</span>}
     </button>
   );
 }

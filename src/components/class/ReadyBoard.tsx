@@ -20,16 +20,16 @@ export default function ReadyBoard(p: ClassViewProps) {
     { icon: 'talk', label: t('ready.drill'), n: members.filter((m) => said(m.drill)).length },
   ] as const;
   return (
-    <section className="flex-1 min-h-0 min-w-0 rounded-2xl bg-white p-4 sm:p-5 flex flex-col gap-3" aria-label={t('ready.title')}>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h2 className="flex-1 min-w-max text-2xl xl:text-3xl font-extrabold">{waiting ? t('lounge.t.title', { n: members.length }) : p.state.round ? t('class.roundDone', { n: p.state.round }) : t('class.lobbyTitle')}</h2>
+    <section className="flex-1 min-h-0 min-w-0 rounded-2xl bg-white p-3 sm:p-5 flex flex-col gap-2 sm:gap-3 max-sm:overflow-y-auto" aria-label={t('ready.title')}>
+      <div className="flex flex-wrap items-center gap-x-4 max-sm:gap-x-1.5 gap-y-2">
+        <h2 className="flex-1 max-sm:basis-full min-w-max text-xl sm:text-2xl xl:text-3xl font-extrabold">{waiting ? t('lounge.t.title', { n: members.length }) : p.state.round ? t('class.roundDone', { n: p.state.round }) : t('class.lobbyTitle')}</h2>
         {members.length > 0 && sum.map((x) => (
-          <p key={x.icon} className="rounded-full bg-floor px-3 py-1.5 font-bold flex items-center gap-1.5 whitespace-nowrap"><Icon name={x.icon} size={18} /> {x.label} <b className="tabular-nums">{x.n} / {members.length}</b></p>
+          <p key={x.icon} className="rounded-full bg-floor px-3 py-1.5 max-sm:px-2 max-sm:py-1 max-sm:text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"><Icon name={x.icon} size={18} /> {x.label} <b className="tabular-nums">{x.n} / {members.length}</b></p>
         ))}
       </div>
-      <p className="text-ink/80 text-sm sm:text-base">{waiting ? t('lounge.t.sub') : t('class.t.lobbySub')}</p>
+      <p className="text-ink/80 max-sm:hidden">{waiting ? t('lounge.t.sub') : t('class.t.lobbySub')}</p>
       {!members.length && <p className="m-auto text-lg font-bold">{t('tc.nobody')}</p>}
-      <div className="flex-1 min-h-0 overflow-y-auto grid sm:grid-cols-2 gap-3 content-start">
+      <div className="sm:flex-1 sm:min-h-0 sm:overflow-y-auto grid sm:grid-cols-2 gap-3 content-start">
         {members.length > 0 && (['KR', 'INTL'] as const).map((c) => {
           const here = members.filter((m) => m.country === c);
           return (

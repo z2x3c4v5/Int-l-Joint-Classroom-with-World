@@ -165,7 +165,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
             ))}
           </ul>
         )}
-        {!made && <p className="sm:text-lg tight:text-sm text-ink/75">{t('show.soon')}</p>}
+        {!made && inRoom && <p className="sm:text-lg tight:text-sm text-ink/75">{t('show.soon')}</p>}
         {inRoom && (
           <ul aria-label={t('lead.react')} className="flex flex-wrap gap-1.5 short:hidden">
             {REACT.map((k) => (

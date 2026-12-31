@@ -94,7 +94,7 @@ export default function ShowTeacher(p: ClassViewProps & { phase: ClassPhase }) {
             </li>
           ))}
         </ul>
-        {without > 0 && withDeck.length > 0 && <p className="mt-1.5 text-sm text-ink/75">{t('sh.without', { n: without })}</p>}
+        {without > 0 && withDeck.length > 0 && <p className="mt-1.5 text-sm text-ink/75">{t('sh.without', { n: without })} {people.filter((x) => !x.pages.length).map((x) => x.m.name).join(', ')}</p>}
       </section>
       <section>
         <h2 className="font-extrabold">{t('sh.reports')}</h2>

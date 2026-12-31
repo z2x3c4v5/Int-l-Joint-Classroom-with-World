@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { graceMs, whoEnds, sayOn, askedAt, ASKS_MAX, deckCards, addMinute, chooseAsk, joinShow, newShow, collect, eachMs, giveStickers, lastStep, liveStep, nextStep, parseAsks, parseDeck, parseReviews, reviewInput, turnOf, type ShowRecord, deckKey, DECK_READS, startOrder, startRead, chatting, STICKER_MS } from './show';
+import { MEET_MS, planOf, graceMs, whoEnds, sayOn, askedAt, ASKS_MAX, deckCards, addMinute, chooseAsk, joinShow, newShow, collect, eachMs, giveStickers, lastStep, liveStep, nextStep, parseAsks, parseDeck, parseReviews, reviewInput, turnOf, type ShowRecord, deckKey, DECK_READS, startOrder, startRead, chatting, STICKER_MS } from './show';
 
 const rec = (order: string[]): ShowRecord => ({
   order, people: Object.fromEntries(order.map((u, i) => [u, { name: `Name${u}`, country: i ? 'INTL' : 'KR' }])), each: 100_000, step: 0, from: 0,
@@ -77,6 +77,8 @@ test('stickers go to partners only, known kinds only', () => {
 test('time is shared between the presenters', () => {
   assert.equal(eachMs(12 * 60_000, 2), 262_500);
   assert.equal(eachMs(60_000, 3), 60_000);
+  const p = planOf(8 * 60_000);
+  assert.ok(Math.abs(2 * (p.talk + p.ask) + p.chat + MEET_MS + STICKER_MS - 8 * 60_000) < 5);
 });
 
 test('AI answers are cut to size; nonsense is dropped; lines stay with their slide', () => {

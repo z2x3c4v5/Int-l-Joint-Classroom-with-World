@@ -258,7 +258,7 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
         {roundJustEnded && <Confetti key={state.round} />}
         <ReadyBoard {...p} />
         <div className="shrink-0 wide:w-56 xl:w-64 flex wide:flex-col gap-2 sm:gap-3">
-          {teacherMedia && <div className="grid aspect-[4/3] max-wide:w-36 max-wide:max-sm:hidden">
+          {teacherMedia && <div className="grid aspect-[4/3] max-wide:w-36 max-sm:hidden">
             <PersonTile name={t('class.teacher')} media={teacherMedia} />
           </div>}
           <div className="flex-1 wide:flex-none min-w-0"><InviteCard code={p.code} /></div>

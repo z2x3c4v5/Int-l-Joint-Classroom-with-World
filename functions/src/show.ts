@@ -62,6 +62,11 @@ export const eachMs = (total: number, presenters: number) => Math.max(60_000, Ma
 
 /** Meeting the partner and hearing who starts, before the first talk. */
 export const MEET_MS = 7000;
+/** What a pair gets out of a round, for the teacher choosing its length. */
+export function planOf(total: number, presenters = 2) {
+  const each = eachMs(total - MEET_MS, presenters);
+  return { talk: each * PARTS[0], ask: each * PARTS[1], chat: Math.max(0, total - MEET_MS - each * presenters - STICKER_MS) };
+}
 /** "Start your presentation!" between two speakers. */
 export const CUE_MS = 3000;
 
