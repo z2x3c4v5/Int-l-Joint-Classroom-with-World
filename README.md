@@ -67,8 +67,8 @@ a buddy who gets stuck. They practise their first words in Korean.
 weather and time in the two schools' cities. `WORLD_TALK` switches it back on.
 
 **The pupils' own work is the lesson** (`functions/src/show.ts`): the AI reads
-every deck once, right after the upload, and prepares a sentence to say for each
-slide, a short summary and key words for the listener, five questions about these
+every deck once, right after the upload, and prepares what to say (pupils usually bring
+one slide: 4-6 short sentences that lead through its parts), a short summary and key words for the listener, five questions about these
 very slides, and two small-talk questions. When a talk ends the list of questions
 comes up in English (with Korean), to pick from, hear and read out; the presenter
 sees the chosen question and how an answer can begin.
@@ -90,9 +90,8 @@ yet, so waiting uses no LiveKit minutes (only the teacher's own connection does)
 **Presentations in Buddy Talk**, always 1:1: each pupil presents slides to the
 buddy and answers questions from the list afterwards. As soon as
 a pupil's slides pass the automatic safety check, the AI reads them and writes
-the lines, the summary and five questions (`readMyDeck`); the teacher can change them but need not. At a
-stop the listener chooses "I will ask my own question" (sees only the first
-words) or "I will read a question". Pairs then give each other stickers, and the
+the lines, the summary and five questions (`readMyDeck`); the teacher can change them but need not. After
+the talk the listener chooses "I will ask my own question" or one from the list. Pairs then give each other stickers, and the
 AI drafts feedback for everyone from the counts and the teacher's quick checks; the
 teacher edits it and sends it to all at once. The AI gets slide pictures and counts, never names or voices.
 Without slides or an AI key, basic questions and sentences are used. The rules

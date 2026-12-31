@@ -110,7 +110,7 @@ function ShowLine({ rec, now }: { rec?: ShowRecord; now: number }) {
 
 const MINUTES = [3, 5, 7, 10];
 /** Pair presentations need time for two talks and four question stops. */
-const SHOW_MINUTES = [8, 12, 16, 20];
+const SHOW_MINUTES = [6, 8, 12, 16];
 const TABS = ['tabRun', 'tabPupils', 'tabShow', 'tabAi'] as const;
 
 export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
@@ -122,7 +122,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
   const [other, setOther] = useState(false);
   const useLesson = !!state.lesson && !other;
   const [minutes, setMinutes] = useState(5);
-  const [showMinutes, setShowMinutes] = useState(12);
+  const [showMinutes, setShowMinutes] = useState(8);
   const unchecked = members.filter((m) => p.decks[m.uid]?.some((x) => x.status === 'pending')).length;
   const [notice, setNotice] = useState('');
   const [activity, setActivity] = useState<'show' | 'pairs'>('show');

@@ -32,21 +32,11 @@ const POSTER = `data:image/svg+xml,${encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"><rect width="800" height="500" fill="#fff4d6"/><text x="400" y="85" font-family="sans-serif" font-size="46" font-weight="800" text-anchor="middle" fill="#21302b">My favorite food: Bibimbap</text><ellipse cx="400" cy="395" rx="190" ry="24" fill="#dcbf8c"/><path d="M200 250h400q-10 150-200 150T200 250z" fill="#8a4b2a"/><ellipse cx="400" cy="250" rx="200" ry="70" fill="#a85f38"/><ellipse cx="400" cy="250" rx="178" ry="58" fill="#fff"/><path d="M400 250L250 219Q310 190 400 192z" fill="#4c9a4e"/><path d="M400 250L400 192Q500 190 550 219z" fill="#ef8a32"/><path d="M400 250L550 219Q600 255 545 283z" fill="#7a4a30"/><path d="M400 250L545 283Q480 310 400 308z" fill="#d9e2a0"/><path d="M400 250L400 308Q310 310 255 283z" fill="#c2392b"/><path d="M400 250L255 283Q200 255 250 219z" fill="#e9d9b0"/><ellipse cx="400" cy="248" rx="62" ry="30" fill="#fffdf6"/><ellipse cx="400" cy="244" rx="28" ry="15" fill="#ffb81f"/><text x="400" y="468" font-family="sans-serif" font-size="30" text-anchor="middle" fill="#21302b">rice + vegetables + egg + spicy sauce</text></svg>`,
 )}`;
 
-const page = (title: string, body: string) =>
-  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450"><rect width="800" height="450" fill="#fff4d6"/><text x="400" y="80" font-family="sans-serif" font-size="46" font-weight="800" text-anchor="middle" fill="#14204a">${title}</text>${body}</svg>`)}`;
-const line = (y: number, color: string, text: string) =>
-  `<circle cx="190" cy="${y - 14}" r="24" fill="${color}"/><text x="240" y="${y}" font-family="sans-serif" font-size="38" fill="#14204a">${text}</text>`;
 const deck = (id: string, urls: string[]): DeckPage[] => urls.map((url, order) => ({ id: `${id}-${order}`, url, status: 'approved', order }));
 const MARY = 'u7';
 const TEACHER = 'teacher';
-const DECKS: Record<string, DeckPage[]> = {
-  [ME]: deck(ME, [
-    POSTER,
-    page('What is in it?', line(170, '#f4f1ea', 'rice') + line(235, '#4c9a4e', 'spinach and cucumber') + line(300, '#ef8a32', 'carrots') + line(365, '#ffb81f', 'a fried egg')),
-    page('How do we eat it?', line(180, '#d63a22', '1. Add spicy sauce.') + line(260, '#1f4fd8', '2. Mix it all together.') + line(340, '#ffcb3d', '3. Enjoy it with friends!')),
-  ]),
-  [MARY]: deck(MARY, [DEMO_ART.beach, DEMO_ART.night, page('Thank you!', line(230, '#d63a22', 'Any questions?'))]),
-};
+/** One slide each, as pupils usually bring. */
+const DECKS: Record<string, DeckPage[]> = { [ME]: deck(ME, [POSTER]), [MARY]: deck(MARY, [DEMO_ART.beach]) };
 /** Sample AI hints for the food cards; the live class asks the AI. */
 const HINTS: HintLine[][] = [
   [{ en: 'My favorite food is bibimbap.', ko: '내가 가장 좋아하는 음식은 비빔밥이야.' }, { en: 'I like chicken because it is yummy.', ko: '맛있어서 치킨을 좋아해.' }, { en: 'Do you like spicy food?', ko: '너는 매운 음식을 좋아해?' }],
@@ -59,16 +49,18 @@ const typed = (s: string, from: number, ms: number, now: number) => s.slice(0, M
 /** What the AI would make of these slides. */
 const MADE: Record<string, Omit<DeckHelp, 'small'> & { about: string }> = {
   [ME]: {
-    about: 'Bibimbap: what is in it and how to eat it.',
+    about: 'One poster about bibimbap and what is in it.',
     sum: { en: 'This talk is about bibimbap, a Korean food. You mix rice, vegetables and an egg.', ko: '한국 음식 비빔밥 이야기예요. 밥에 채소와 달걀을 넣고 비벼 먹어요.' },
     words: [{ en: 'rice', ko: '밥' }, { en: 'vegetables', ko: '채소' }, { en: 'spicy sauce', ko: '매운 소스' }, { en: 'mix', ko: '비비다' }],
     say: [
-      { en: 'Hello! Today I will talk about my favorite food, bibimbap.', ko: '안녕! 오늘은 내가 가장 좋아하는 음식, 비빔밥을 이야기할게.' },
-      { en: 'It has rice, spinach, cucumber, carrots and a fried egg.', ko: '밥, 시금치, 오이, 당근, 달걀 프라이가 들어 있어.' },
-      { en: 'Add spicy sauce and mix it all together. Thank you for listening!', ko: '매운 소스를 넣고 모두 비벼. 들어 줘서 고마워!' },
+      { p: 0, en: 'Hello! Today I will talk about my favorite food, bibimbap.', ko: '안녕! 오늘은 내가 가장 좋아하는 음식, 비빔밥을 이야기할게.' },
+      { p: 0, en: 'It has rice and vegetables.', ko: '밥이랑 채소가 들어 있어.' },
+      { p: 0, en: 'There is an egg on top.', ko: '위에는 달걀이 있어.' },
+      { p: 0, en: 'We add spicy sauce and mix it.', ko: '매운 소스를 넣고 비벼.' },
+      { p: 0, en: 'Thank you for listening!', ko: '들어 줘서 고마워!' },
     ],
     asks: [
-      { q: 'What is in bibimbap?', answer: 'It has ___ and ___ in it.', ko: '비빔밥에는 뭐가 들어 있어?' },
+      { q: 'What is on top of the rice?', answer: 'There is ___ on top.', ko: '밥 위에 뭐가 있어?' },
       { q: 'Is the sauce very spicy?', answer: "Yes, it is. / No, it isn't.", ko: '소스가 많이 매워?' },
       { q: 'Why do you like bibimbap?', answer: 'I like it because ___.', ko: '왜 비빔밥을 좋아해?' },
       { q: 'Who makes bibimbap at your home?', answer: 'My ___ makes it.', ko: '집에서 누가 비빔밥을 만들어?' },
@@ -76,18 +68,20 @@ const MADE: Record<string, Omit<DeckHelp, 'small'> & { about: string }> = {
     ],
   },
   [MARY]: {
-    about: 'A beach by day and by night.',
-    sum: { en: 'This talk is about a beach. You can see it in the day and at night.', ko: '바닷가 이야기예요. 낮의 모습과 밤의 모습을 보여 줘요.' },
-    words: [{ en: 'beach', ko: '바닷가' }, { en: 'lantern', ko: '등불' }, { en: 'fireworks', ko: '불꽃놀이' }, { en: 'at night', ko: '밤에' }],
+    about: 'One picture of a day at the beach.',
+    sum: { en: 'This talk is about a beach. Two friends play in the sand by the sea.', ko: '바닷가 이야기예요. 두 친구가 모래밭에서 놀고 있어요.' },
+    words: [{ en: 'beach', ko: '바닷가' }, { en: 'sandcastle', ko: '모래성' }, { en: 'boat', ko: '배' }, { en: 'swim', ko: '수영하다' }],
     say: [
-      { en: 'Hello! Today I will talk about the beach.', ko: '안녕! 오늘은 바닷가를 이야기할게.' },
-      { en: 'At night, there are lanterns and fireworks.', ko: '밤에는 등불과 불꽃놀이가 있어.' },
-      { en: 'Any questions? Thank you for listening!', ko: '질문 있어? 들어 줘서 고마워!' },
+      { p: 0, en: 'Hello! Today I will talk about the beach.', ko: '안녕! 오늘은 바닷가를 이야기할게.' },
+      { p: 0, en: 'We can swim in the blue sea.', ko: '파란 바다에서 수영할 수 있어.' },
+      { p: 0, en: 'My friend and I make a sandcastle.', ko: '나는 친구랑 모래성을 만들어.' },
+      { p: 0, en: 'Look! There is a red boat.', ko: '봐! 빨간 배가 있어.' },
+      { p: 0, en: 'Thank you for listening!', ko: '들어 줘서 고마워!' },
     ],
     asks: [
       { q: 'What do you do at the beach?', answer: 'I usually ___ at the beach.', ko: '바닷가에서 뭘 해?' },
-      { q: 'What can I eat there at night?', answer: 'You can eat ___.', ko: '밤에 거기서 뭘 먹을 수 있어?' },
-      { q: 'Do you like the day or the night more?', answer: 'I like the ___ more because ___.', ko: '낮이 좋아, 밤이 좋아?' },
+      { q: 'Who made the sandcastle?', answer: '___ made it.', ko: '모래성은 누가 만들었어?' },
+      { q: 'Why do you like the beach?', answer: 'I like it because ___.', ko: '왜 바닷가를 좋아해?' },
       { q: 'Who do you go there with?', answer: 'I go there with my ___.', ko: '거기 누구랑 가?' },
       { q: 'Do you want to see a beach in Korea?', answer: 'Yes! I want to ___.', ko: '한국 바닷가도 보고 싶어?' },
     ],
@@ -231,7 +225,6 @@ export default function ClassDemo() {
       ids.push(later(38_000, (r) => nextStep(r, at.step, Date.now())));
     }
     else if (turn.kind === 'talk' && turn.presenter !== ME) {
-      ids.push(setTimeout(() => setMembers((l) => l.map((m) => (m.uid === turn.presenter ? { ...m, page: 1 } : m))), 6000), setTimeout(() => setMembers((l) => l.map((m) => (m.uid === turn.presenter ? { ...m, page: 2 } : m))), 12_000));
       ids.push(later(18_000, (r) => nextStep(r, at.step, Date.now())));
     }
     return () => ids.forEach(clearTimeout);
@@ -359,10 +352,10 @@ export default function ClassDemo() {
           setState({ ...EMPTY_CLASS, lesson: LESSON, teacherUid: TEACHER });
         })}
         {jump(ko ? '모이기' : 'Gather', phase === 'lobby' && !waiting, () => control({ action: 'lobby' }))}
-        {jump(ko ? '1:1 짝꿍 톡: 발표' : 'Buddy Talk: slides', phase === 'show' && talkAt < 0, () => void control({ action: 'show', minutes: 12 }))}
+        {jump(ko ? '1:1 짝꿍 톡: 발표' : 'Buddy Talk: slides', phase === 'show' && talkAt < 0, () => void control({ action: 'show', minutes: 8 }))}
         {jump(ko ? '1:1 짝꿍 톡: 스몰톡' : 'Buddy Talk: small talk', talkAt >= 0, () => {
           setRole('student');
-          void control({ action: 'show', minutes: 12 }).then(() => setTalks((all) => Object.fromEntries(Object.entries(all).map(([id, r]) => [id, r.order.includes(ME) ? { ...r, step: lastStep(r), from: Date.now() - STICKER_MS } : r]))));
+          void control({ action: 'show', minutes: 8 }).then(() => setTalks((all) => Object.fromEntries(Object.entries(all).map(([id, r]) => [id, r.order.includes(ME) ? { ...r, step: lastStep(r), from: Date.now() - STICKER_MS } : r]))));
         })}
       </div>
       <div className="relative flex-1 min-h-0" style={{ transform: 'translateZ(0)' }}>

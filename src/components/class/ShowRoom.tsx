@@ -12,7 +12,7 @@ import Icon, { type IconName } from '../Icon';
 import { clock } from '../../lib/classMode';
 import { deckKey, visiblePages } from '../../lib/deck';
 import { useI18n } from '../../lib/i18n';
-import { BASIC_ASKS, CUE_MS, MEET_MS, STICKERS, STICKER_MS, askedAt, basicSay, chatting, lastStep, liveStep, turnOf, type Line } from '../../../functions/src/show';
+import { BASIC_ASKS, CUE_MS, MEET_MS, STICKERS, STICKER_MS, askedAt, chatting, lastStep, liveStep, sayOn, turnOf, type Line } from '../../../functions/src/show';
 
 const BIG = 'min-h-13 px-4 py-2 rounded-xl font-extrabold flex items-center justify-center gap-2 disabled:opacity-50';
 export const STICKER_ICON: Record<(typeof STICKERS)[number], IconName> = { clear: 'sound', fun: 'heart', new: 'spark' };
@@ -131,7 +131,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
       <>
         <Title>{t('show.you')}</Title>
         <div className={`grid gap-2.5 tight:gap-1.5 ${pages.length ? 'lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center' : ''}`}>
-          {pages.length ? <SayLine key={page} line={(made?.say?.[page]?.en && made.say[page]) || basicSay(page, pages.length)} label={t('show.sayPage', { n: page + 1 })} lead={lead} /> : <Script lead={lead} />}
+          <Script key={page} lines={sayOn(made?.say, Math.max(0, page), Math.max(1, pages.length))} lead={lead} />
           {next(t('show.toAsk'))}
         </div>
         {slow && <p className="tight:hidden text-ink/75">{t('class.slow')}</p>}
@@ -288,28 +288,24 @@ function ByAi() {
 
 const Title = ({ children }: { children: ReactNode }) => <p className="text-xl sm:text-2xl tight:text-lg font-extrabold leading-tight text-balance">{children}</p>;
 
-/** What to say about the slide on screen: it changes when the slide does. */
-function SayLine({ line, label, lead }: { line: Line; label: string; lead: boolean }) {
-  const { lang } = useI18n();
-  return (
-    <div className="min-w-0">
-      <Say label={label} en={line.en} lead={lead} />
-      {lang === 'ko' && line.ko && <p className="mt-1 px-3 text-sm text-ink/75 short:hidden">{line.ko}</p>}
-    </div>
-  );
-}
-
-/** Without slides: one sentence at a time, so that nobody gets lost. */
-function Script({ lead }: { lead: boolean }) {
-  const { t } = useI18n();
+/** What to say about the slide on screen, one sentence at a time, so that nobody gets lost. */
+function Script({ lines, lead }: { lines: Line[]; lead: boolean }) {
+  const { t, lang } = useI18n();
   const [k, setK] = useState(0);
+  const line = lines[Math.min(k, lines.length - 1)];
+  const step = 'min-h-10 px-3 rounded-xl bg-ink/8 hover:bg-ink/15 font-bold text-sm flex items-center justify-center gap-1';
   return (
-    <div className="grid short:grid-cols-[minmax(0,1fr)_auto] gap-1.5">
-      <SayLine key={k} label={`${t('class.sayIt')} ${k + 1} / 3`} line={basicSay(k, 3)} lead={lead} />
-      <div className="flex gap-2">
-        {k > 0 && <button onClick={() => setK(k - 1)} className="short:hidden min-h-10 px-3 rounded-xl bg-ink/8 font-bold text-sm">{t('lead.back')}</button>}
-        {k < 2 && <button aria-label={t('lead.next')} onClick={() => setK(k + 1)} className="flex-1 min-h-10 px-3 rounded-xl bg-ink/8 hover:bg-ink/15 font-bold text-sm flex items-center justify-center gap-1"><span className="short:hidden">{t('lead.next')}</span> <Icon name="next" size={16} /></button>}
+    <div className="min-w-0 grid short:grid-cols-[minmax(0,1fr)_auto] gap-1.5">
+      <div className="min-w-0">
+        <Say key={k} label={lines.length > 1 ? `${t('class.sayIt')} ${k + 1} / ${lines.length}` : t('class.sayIt')} en={line.en} lead={lead} />
+        {lang === 'ko' && line.ko && <p className="mt-1 px-3 text-sm text-ink/75 short:hidden">{line.ko}</p>}
       </div>
+      {lines.length > 1 && (
+        <div className="flex gap-2">
+          {k > 0 && <button onClick={() => setK(k - 1)} className={`${step} short:hidden`}>{t('lead.back')}</button>}
+          {k < lines.length - 1 && <button aria-label={t('lead.next')} onClick={() => setK(k + 1)} className={`${step} flex-1`}><span className="short:hidden">{t('lead.next')}</span> <Icon name="next" size={16} /></button>}
+        </div>
+      )}
     </div>
   );
 }

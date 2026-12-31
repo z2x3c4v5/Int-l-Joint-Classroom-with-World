@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { askedAt, ASKS_MAX, deckCards, addMinute, chooseAsk, joinShow, newShow, collect, eachMs, giveStickers, lastStep, liveStep, nextStep, parseAsks, parseDeck, parseReviews, reviewInput, turnOf, type ShowRecord, deckKey, DECK_READS, startOrder, startRead, chatting, STICKER_MS } from './show';
+import { sayOn, askedAt, ASKS_MAX, deckCards, addMinute, chooseAsk, joinShow, newShow, collect, eachMs, giveStickers, lastStep, liveStep, nextStep, parseAsks, parseDeck, parseReviews, reviewInput, turnOf, type ShowRecord, deckKey, DECK_READS, startOrder, startRead, chatting, STICKER_MS } from './show';
 
 const rec = (order: string[]): ShowRecord => ({
   order, people: Object.fromEntries(order.map((u, i) => [u, { name: `Name${u}`, country: i ? 'INTL' : 'KR' }])), each: 100_000, step: 0, from: 0,
@@ -15,15 +15,15 @@ test('the whole talk, then questions, then the other pupil', () => {
 
 test('the clock moves on by itself and "next" shortens a step', () => {
   const r = rec(['a', 'b']);
-  assert.equal(liveStep(r, 49_999).step, 0);
-  assert.equal(liveStep(r, 50_000).step, 1);
+  assert.equal(liveStep(r, 39_999).step, 0);
+  assert.equal(liveStep(r, 40_000).step, 1);
   assert.equal(liveStep(r, 100_000).step, 2);
   assert.equal(liveStep(r, 999_999).step, 4);
   const n = nextStep(r, 0, 10_000)!;
   assert.equal(liveStep(n, 10_000).step, 1);
   // Both pupils tap at once: the second tap must not skip a step.
   assert.equal(nextStep(n, 0, 10_001), null);
-  assert.equal(liveStep(addMinute(r, 51_000), 159_999).step, 1);
+  assert.equal(liveStep(addMinute(r, 41_000), 159_999).step, 1);
 });
 
 test('listeners ask as many questions as they like, only in question time', () => {
@@ -53,10 +53,15 @@ test('time is shared between the presenters', () => {
 
 test('AI answers are cut to size; nonsense is dropped; lines stay with their slide', () => {
   const d = parseDeck(JSON.stringify({ about: 'A beach', sum: { en: 'A beach.', ko: '바닷가' }, words: [{ en: 'sea', ko: '바다' }, { ko: 'x' }, null],
-    say: [{ en: 'Hello!', ko: '안녕' }, null, { en: 'Bye.' }], asks: [{ q: 'What can you see here?' }, { q: '' }, ...'bcdefg'.split('').map((q) => ({ q }))] }));
+    say: [{ slide: 1, en: 'Hello!', ko: '안녕' }, null, { slide: 1, en: 'Look.' }, { slide: 9, en: 'Bye.' }, { en: 'x' }], asks: [{ q: 'What can you see here?' }, { q: '' }, ...'bcdefg'.split('').map((q) => ({ q }))] }));
   assert.equal(d.asks.length, ASKS_MAX);
   assert.deepEqual(d.words, [{ en: 'sea', ko: '바다' }]);
-  assert.deepEqual(d.say.map((x) => x.en), ['Hello!', '', 'Bye.']);
+  assert.deepEqual(d.say.map((x) => x.p), [0, 0, 8, 0]);
+  // One slide carries the whole talk; a wrong number lands on the last slide.
+  assert.deepEqual(sayOn(d.say, 0, 1).map((x) => x.en), ['Hello!', 'Look.', 'Bye.', 'x']);
+  assert.deepEqual(sayOn(d.say, 1, 2).map((x) => x.en), ['Bye.']);
+  assert.equal(sayOn(undefined, 0, 1).length, 4);
+  assert.ok(sayOn(undefined, 1, 3).length === 1);
   assert.equal(d.sum!.ko, '바닷가');
   assert.ok(!('about' in deckCards(d, 'k')) && !JSON.stringify(deckCards(parseDeck('{"asks":[{"q":"a"}]}'), 'k')).includes('undefined'));
   assert.deepEqual([parseDeck('sorry').asks, parseDeck('sorry').sum], [[], null]);

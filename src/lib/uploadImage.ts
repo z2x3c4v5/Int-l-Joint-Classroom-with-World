@@ -1,7 +1,8 @@
 import { deleteDoc, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db, auth } from './firebase';
 
-const MAX_DIM = 1280;
+/** One slide with small writing must stay readable when enlarged, and for the AI. */
+const MAX_DIM = 1600;
 const JPEG_QUALITY = 0.8;
 
 async function downscale(file: File): Promise<Blob> {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MAX_PAGES, type DeckPage, type DeckStep } from '../../lib/deck';
 import { useI18n, type StringKey } from '../../lib/i18n';
+import { sayOn } from '../../../functions/src/show';
 import Icon from '../Icon';
 import { Video } from './People';
 import type { ApprovedAsks, DeckAi } from '../../hooks/useShow';
@@ -18,6 +19,7 @@ export function SlideView({ pages, page, mine, onPage, share, low, children }: {
   children?: ReactNode;
 }) {
   const { t } = useI18n();
+  const [big, setBig] = useState(false);
   const turn = (d: number) => {
     const next = Math.min(pages.length - 1, Math.max(0, page + d));
     if (next !== page) onPage(next);
@@ -49,8 +51,38 @@ export function SlideView({ pages, page, mine, onPage, share, low, children }: {
       {!share && pages.length > 1 && (
         <span className={`absolute ${low ? 'left-2 bottom-2' : 'left-1/2 -translate-x-1/2 wide:left-2 wide:translate-x-0 bottom-3'} bg-ink/80 text-white rounded-full px-3 py-1 text-sm font-bold tabular-nums`}>{page + 1} / {pages.length}</span>
       )}
+      {!share && (
+        <button onClick={() => setBig(true)} aria-label={t('deck.big')} title={t('deck.big')} className="absolute top-2 right-2 w-11 h-11 max-sm:w-9 max-sm:h-9 rounded-full bg-white/90 text-ink grid place-items-center shadow-md active:scale-95"><Icon name="zoom" size={20} /></button>
+      )}
+      {big && !share && <Big url={pages[page].url} onClose={() => setBig(false)} />}
       {children}
     </figure>
+  );
+}
+
+/** One slide can hold a lot of small writing: as large as the screen, to be moved with a finger. */
+function Big({ url, onClose }: { url: string; onClose: () => void }) {
+  const { t } = useI18n();
+  const ref = useRef<HTMLDialogElement>(null);
+  const [width, setWidth] = useState('100%');
+  useEffect(() => {
+    const d = ref.current!;
+    d.showModal();
+    return () => d.close();
+  }, []);
+  return (
+    <dialog ref={ref} aria-label={t('deck.big')} onCancel={(e) => { e.preventDefault(); onClose(); }} className="m-0 w-screen h-dvh max-w-none max-h-none bg-white overflow-auto backdrop:bg-ink/60">
+      {/* Fills the screen both ways; what does not fit is a swipe away. */}
+      <img
+        src={url}
+        alt=""
+        onLoad={({ currentTarget: i }) => setWidth(`max(100vw, min(250vw, ${(100 * i.naturalWidth) / Math.max(1, i.naturalHeight)}dvh))`)}
+        onClick={onClose}
+        className="block max-w-none h-auto"
+        style={{ width }}
+      />
+      <button onClick={onClose} className="fixed right-3 bottom-3 min-h-12 px-5 rounded-xl font-extrabold bg-sun shadow-lg">{t('common.close')}</button>
+    </dialog>
   );
 }
 
@@ -155,11 +187,16 @@ export function DeckDialog({ pages, ai, made, onAdd, onRemove, onClose }: {
               {at > 0 && <Turn label={t('deck.seePrev')} side="left" onClick={() => setShown(pages[at - 1].id)} />}
               {at < pages.length - 1 && <Turn label={t('deck.seeNext')} side="right" onClick={() => setShown(pages[at + 1].id)} />}
             </div>
-            {ai === 'ready' && made?.say?.[at]?.en && (
-              <div className="mt-2 rounded-xl bg-floor px-3 py-2 leading-snug flex items-center gap-2">
-                <p className="flex-1"><span className="block text-xs font-bold text-ink/75">{t('show.sayPage', { n: at + 1 })}</span><b lang="en">{made.say[at].en}</b>{lang === 'ko' && <span className="block text-sm text-ink/75">{made.say[at].ko}</span>}</p>
-                <Listen en={made.say[at].en} small />
-              </div>
+            {ai === 'ready' && !!made?.say?.length && (
+              <ol aria-label={t('deck.say')} className="mt-2 rounded-xl bg-floor px-3 py-2 grid gap-1.5">
+                <li className="text-sm font-extrabold">{t('deck.say')}</li>
+                {sayOn(made.say, at, pages.length).map((x) => (
+                  <li key={x.en} className="leading-snug flex items-center gap-2">
+                    <p className="flex-1"><b lang="en">{x.en}</b>{lang === 'ko' && <span className="block text-sm text-ink/75">{x.ko}</span>}</p>
+                    <Listen en={x.en} small />
+                  </li>
+                ))}
+              </ol>
             )}
             <figcaption className="mt-2 flex items-center gap-3 text-sm">
               <span className="flex-1">{t('deck.seen')}</span>

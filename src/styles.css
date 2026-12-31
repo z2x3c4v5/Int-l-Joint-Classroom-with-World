@@ -60,8 +60,7 @@ html, body { font-family: "Noto Sans KR", system-ui, sans-serif; }
 
 /* Picking a question: the list is what counts, slide and faces step aside. */
 @media (max-width: 639px) and (max-aspect-ratio: 1/1) {
-  .gc-pick { grid-template: "cams" minmax(0, 18%) "letter" minmax(0, 1fr) / minmax(0, 1fr); }
-  .gc-pick > :first-child { display: none; }
+  .gc-pick { grid-template: "main cams" minmax(0, 18%) "letter letter" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.15fr); }
 }
 @media (min-aspect-ratio: 1/1) {
   .gc-pick { grid-template: "letter main" minmax(0, 1.2fr) "letter cams" minmax(0, 1fr) / minmax(0, 1.9fr) minmax(0, 1fr); }

@@ -64,7 +64,7 @@ async function pdfPages(file: File, max: number, onStep?: (s: DeckStep) => void)
       onStep?.({ kind: 'pdf', n, total });
       const page = await pdf.getPage(n);
       const size = page.getViewport({ scale: 1 });
-      const viewport = page.getViewport({ scale: 1280 / Math.max(size.width, size.height) });
+      const viewport = page.getViewport({ scale: 1600 / Math.max(size.width, size.height) });
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(viewport.width);
       canvas.height = Math.round(viewport.height);
