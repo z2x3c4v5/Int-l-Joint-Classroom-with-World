@@ -73,6 +73,13 @@ very slides, and two small-talk questions. When a talk ends the list of question
 comes up in English (with Korean), to pick from, hear and read out; the presenter
 sees the chosen question and how an answer can begin.
 
+**Who moves the pair on** (`whoEnds`, `mayEnd`, `graceMs`): talk, questions,
+talk, questions, then small talk with the time that is left. Speakers end their
+own talk; the next talk begins when the next speaker says so, after at least two
+different questions; the last speaker ends the last question time. When the time
+is up a step runs on for up to 30 seconds, taken from small talk, and then moves
+on by itself, so no room gets stuck. The server checks all of this.
+
 **The room leads itself** (`useQuiet.ts`, `Lead.tsx`): after 12 seconds of silence the
 sentence to say lights up (and is read aloud on Korean screens), a question is
 chosen, and small talk moves on by itself once everybody has answered.

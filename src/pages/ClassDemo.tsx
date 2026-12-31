@@ -8,7 +8,7 @@ import { demoFace } from '../lib/demoFaces';
 import { filesToPages, MAX_PAGES, type DeckPage } from '../lib/deck';
 import { cardNow } from '../lib/classMode';
 import { BASIC_LINES, NO_HELP, takeHint, takeVoice, type HintLine, type RoomHelp } from '../../functions/src/help';
-import { addMinute, basicReview, chooseAsk, collect, deckCards, type DeckHelp, giveStickers, lastStep, DECK_PROMPT, liveStep, newShow, nextStep, parseDeck, startOrder, STICKER_MS, chatting, turnOf, type Checks, type ShowRecord } from '../../functions/src/show';
+import { addMinute, askedCount, MIN_ASKS, whoEnds, basicReview, chooseAsk, collect, deckCards, type DeckHelp, giveStickers, lastStep, DECK_PROMPT, liveStep, newShow, nextStep, parseDeck, startOrder, STICKER_MS, chatting, turnOf, type Checks, type ShowRecord } from '../../functions/src/show';
 import type { ApprovedAsks, ShowMove } from '../hooks/useShow';
 import { deckKey, visiblePages } from '../lib/deck';
 import { demoAi } from '../lib/demoAi';
@@ -221,19 +221,30 @@ export default function ClassDemo() {
     else if (turn.kind === 'ask' && turn.presenter === ME) {
       // My buddy asks three of the questions, one after the other.
       const u = turn.listeners[0];
-      [0, 2, 4].forEach((k, i) => ids.push(later(2500 + i * 12_000, (r) => chooseAsk(r, u, at.step, 'read', k, Date.now()))));
-      ids.push(later(38_000, (r) => nextStep(r, at.step, Date.now())));
+      [0, 2, 4].forEach((k, i) => ids.push(later(2500 + i * 8000, (r) => chooseAsk(r, u, at.step, 'read', k, Date.now()))));
+      ids.push(later(27_000, (r) => nextStep(r, u, at.step, Date.now())));
     }
     else if (turn.kind === 'talk' && turn.presenter !== ME) {
-      ids.push(later(18_000, (r) => nextStep(r, at.step, Date.now())));
+      ids.push(later(18_000, (r) => nextStep(r, turn.presenter, at.step, Date.now())));
     }
     return () => ids.forEach(clearTimeout);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myShow?.id, at?.step]);
+  // After my last question the buddy answers, then says that it is over.
+  const askedMine = myRec && at ? askedCount(myRec, at.step) : 0;
+  useEffect(() => {
+    if (!myRec || !at || !myShow || askedMine < MIN_ASKS) return;
+    const ender = whoEnds(myRec, at.step);
+    const turn = turnOf(myRec, at.step);
+    if (ender === ME || turn.kind !== 'ask' || turn.presenter === ME) return;
+    const id = setTimeout(() => patchRec(myShow.id, (r) => nextStep(r, ender, at.step, Date.now())), 9000);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myShow?.id, at?.step, askedMine]);
   async function onShow(m: ShowMove) {
     if (!myShow) return;
     const t = Date.now();
-    patchRec(myShow.id, (r) => (m.kind === 'next' ? nextStep(r, m.step, t) : m.kind === 'ask' ? chooseAsk(r, ME, m.step, m.how, m.k, t) : giveStickers(r, ME, m.to, m.stickers)));
+    patchRec(myShow.id, (r) => (m.kind === 'next' ? nextStep(r, ME, m.step, t) : m.kind === 'ask' ? chooseAsk(r, ME, m.step, m.how, m.k, t) : giveStickers(r, ME, m.to, m.stickers)));
   }
 
   // In small talk the friends answer too, sometimes the same as I did.

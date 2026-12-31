@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sayOn, askedAt, ASKS_MAX, deckCards, addMinute, chooseAsk, joinShow, newShow, collect, eachMs, giveStickers, lastStep, liveStep, nextStep, parseAsks, parseDeck, parseReviews, reviewInput, turnOf, type ShowRecord, deckKey, DECK_READS, startOrder, startRead, chatting, STICKER_MS } from './show';
+import { graceMs, whoEnds, sayOn, askedAt, ASKS_MAX, deckCards, addMinute, chooseAsk, joinShow, newShow, collect, eachMs, giveStickers, lastStep, liveStep, nextStep, parseAsks, parseDeck, parseReviews, reviewInput, turnOf, type ShowRecord, deckKey, DECK_READS, startOrder, startRead, chatting, STICKER_MS } from './show';
 
 const rec = (order: string[]): ShowRecord => ({
   order, people: Object.fromEntries(order.map((u, i) => [u, { name: `Name${u}`, country: i ? 'INTL' : 'KR' }])), each: 100_000, step: 0, from: 0,
@@ -15,26 +15,54 @@ test('the whole talk, then questions, then the other pupil', () => {
 
 test('the clock moves on by itself and "next" shortens a step', () => {
   const r = rec(['a', 'b']);
-  assert.equal(liveStep(r, 39_999).step, 0);
-  assert.equal(liveStep(r, 40_000).step, 1);
-  assert.equal(liveStep(r, 100_000).step, 2);
+  // 40 s to talk, 60 s to ask, and each time up to 16.7 s to finish the sentence.
+  const g = graceMs(r);
+  assert.equal(liveStep(r, 40_000 + g - 1).step, 0);
+  assert.equal(liveStep(r, 40_000 + g).step, 1);
+  assert.equal(liveStep(r, 100_000 + 2 * g).step, 2);
   assert.equal(liveStep(r, 999_999).step, 4);
-  const n = nextStep(r, 0, 10_000)!;
+  const n = nextStep(r, 'a', 0, 10_000)!;
   assert.equal(liveStep(n, 10_000).step, 1);
   // Both pupils tap at once: the second tap must not skip a step.
-  assert.equal(nextStep(n, 0, 10_001), null);
-  assert.equal(liveStep(addMinute(r, 41_000), 159_999).step, 1);
+  assert.equal(nextStep(n, 'a', 0, 10_001), null);
+  assert.equal(liveStep(addMinute(n, 41_000), 129_999).step, 1);
+  assert.deepEqual(addMinute({ ...r, step: 4, from: 5 }, 9_000), { ...r, step: 4, from: 5 });
+});
+
+test('question time: two different questions first, then the next speaker begins', () => {
+  let r = { ...rec(['a', 'b']), step: 1 };
+  assert.equal(nextStep(r, 'b', 1, 5000), null);
+  r = chooseAsk(r, 'b', 1, 'read', 0, 5000)!;
+  r = chooseAsk(r, 'b', 1, 'read', 0, 6000)!;
+  assert.equal(nextStep(r, 'b', 1, 7000), null);
+  r = chooseAsk(r, 'b', 1, 'own', 0, 8000)!;
+  assert.equal(nextStep(r, 'a', 1, 9000), null);
+  assert.equal(nextStep(r, 'b', 1, 9000)!.step, 2);
+  // Out of questions: the time ends it too, and nobody is stuck.
+  assert.equal(nextStep({ ...rec(['a', 'b']), step: 1 }, 'b', 1, 60_000)!.step, 2);
+  // Last question time: whoever answers says when it is over.
+  assert.deepEqual([0, 1, 2, 3, 4].map((s) => whoEnds(r, s)), ['a', 'b', 'b', 'b', '']);
+  assert.deepEqual([1, 3, 5].map((s) => whoEnds(rec(['a', 'b', 'c']), s)), ['b', 'c', 'c']);
+});
+
+test('even with every step running over, all is done when the round ends', () => {
+  for (const min of [6, 8, 12, 16, 30]) for (const order of [['a', 'b'], ['a', 'b', 'c']]) {
+    const r = newShow(order, {}, min * 60_000, 0);
+    const over = r.from + order.length * (r.each + 2 * graceMs(r));
+    assert.equal(liveStep(r, over + 1).step, lastStep(r));
+    assert.ok(over + STICKER_MS <= min * 60_000 + 1000, `${min} ${order.length} ${over}`);
+  }
 });
 
 test('listeners ask as many questions as they like, only in question time', () => {
   let r = rec(['a', 'b', 'c']);
-  assert.equal(chooseAsk(r, 'a', 1, 'own', 0, 51_000), null);
+  assert.equal(chooseAsk(r, 'a', 1, 'own', 0, 61_000), null);
   assert.equal(chooseAsk(r, 'b', 1, 'own', 0, 1000), null);
-  r = chooseAsk(r, 'b', 1, 'read', 9, 51_000)!;
-  r = chooseAsk(r, 'c', 1, 'own', 0, 52_000)!;
+  r = chooseAsk(r, 'b', 1, 'read', 9, 61_000)!;
+  r = chooseAsk(r, 'c', 1, 'own', 0, 62_000)!;
   assert.deepEqual(askedAt(r, 1).map((x) => [x.uid, x.how, x.k]), [['b', 'read', 4], ['c', 'own', 0]]);
   assert.deepEqual(askedAt(r, 3), []);
-  for (let i = 0; i < 40; i++) r = chooseAsk(r, 'b', 1, 'read', 0, 53_000) ?? r;
+  for (let i = 0; i < 40; i++) r = chooseAsk(r, 'b', 1, 'read', 0, 63_000) ?? r;
   assert.equal(askedAt(r, 1).length, 20);
   assert.deepEqual(askedAt(r, 1)[1].uid, 'c');
 });
@@ -70,7 +98,7 @@ test('AI answers are cut to size; nonsense is dropped; lines stay with their sli
 
 test('the report counts, and the AI sees no names', () => {
   let r = rec(['a', 'b']);
-  r = chooseAsk(r, 'b', 1, 'own', 0, 51_000)!;
+  r = chooseAsk(r, 'b', 1, 'own', 0, 61_000)!;
   r = giveStickers(r, 'a', 'b', ['fun', 'new'])!;
   const rows = collect({ g: r }, { b: 42 }, { b: { about: 'A beach', checks: { voice: 3 } } });
   const b = rows.find((x) => x.uid === 'b')!;

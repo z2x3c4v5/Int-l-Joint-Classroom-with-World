@@ -12,7 +12,7 @@ import Icon, { type IconName } from '../Icon';
 import { clock } from '../../lib/classMode';
 import { deckKey, visiblePages } from '../../lib/deck';
 import { useI18n } from '../../lib/i18n';
-import { BASIC_ASKS, CUE_MS, MEET_MS, STICKERS, STICKER_MS, askedAt, chatting, lastStep, liveStep, sayOn, turnOf, type Line } from '../../../functions/src/show';
+import { BASIC_ASKS, CUE_MS, MEET_MS, MIN_ASKS, STICKERS, STICKER_MS, askedAt, askedCount, chatting, lastStep, liveStep, mayEnd, sayOn, turnOf, whoEnds, type Line } from '../../../functions/src/show';
 
 const BIG = 'min-h-13 px-4 py-2 rounded-xl font-extrabold flex items-center justify-center gap-2 disabled:opacity-50';
 export const STICKER_ICON: Record<(typeof STICKERS)[number], IconName> = { clear: 'sound', fun: 'heart', new: 'spark' };
@@ -89,6 +89,15 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
     <button disabled={busy} onClick={() => void act({ kind: 'next', step })} className={`${BIG} ${tone}`}>{label} <Icon name="next" size={20} /></button>
   );
   const friends = rec.order.filter((u) => u !== me);
+  const wrap = p.now >= live.until;
+  // Question time is about this talk until enough was asked; then the next speaker begins.
+  const ender = whoEnds(rec, step);
+  const lastAsk = step === lastStep(rec) - 1;
+  const goOn = (hint?: string) => !mayEnd(rec, step, p.now)
+    ? <p className="self-center text-center font-extrabold tabular-nums tight:text-sm">{t('show.count', { n: askedCount(rec, step), total: MIN_ASKS })}</p>
+    : ender === me && inRoom
+      ? <div className={`min-w-0 grid gap-1 rounded-2xl ${lead ? 'gc-pop' : ''}`}>{next(t(lastAsk ? 'show.answered' : 'show.myTurn'))}{hint && <span className="tight:hidden text-center text-sm text-ink/75">{hint}</span>}</div>
+      : <p className="self-center text-center text-sm font-bold text-ink/75">{t(lastAsk ? 'show.waitAnswer' : 'show.waitNext', { name: nameOf(ender) })}</p>;
 
   const ask = asked[asked.length - 1];
   // Only what the AI made of the very slides on screen.
@@ -189,7 +198,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
           )}
           <div className="grid grid-cols-2 gap-2">
             <button onClick={() => setList(true)} className={`${BIG} bg-sun`}>{t('show.other')}</button>
-            {next(t('show.asked'), 'bg-ink/8')}
+            {goOn(t('show.hear'))}
           </div>
         </>
       ) : (
@@ -208,7 +217,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
             ))}
             <li className="grid"><button onClick={() => pick('own', 0)} className="min-h-12 tight:min-h-10 px-3 rounded-xl bg-sun font-extrabold tight:text-sm text-left flex items-center gap-2"><Icon name="talk" /> {t('show.own')}</button></li>
           </ul>
-          <button disabled={busy} onClick={() => void act({ kind: 'next', step })} className="self-end min-h-10 tight:min-h-8 px-3 rounded-lg text-sm font-bold bg-ink/8 hover:bg-ink/15">{t('show.asked')}</button>
+          {goOn()}
         </>
       )
     ) : presenter === me ? (
@@ -216,15 +225,16 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
         <Title>{t(ask ? 'show.answer' : 'show.answerSoon', { name: nameOf(ask?.uid ?? turn.listeners[0] ?? '') })}</Title>
         {card && <p lang="en" className="text-xl lg:text-2xl tight:text-base font-extrabold leading-tight">{card.q}</p>}
         {card && lang === 'ko' && <p className="text-ink/75 short:hidden">{card.ko}</p>}
-        <div className="grid gap-2 tight:gap-1.5 lg:grid-cols-[minmax(0,1fr)_auto] short:grid-cols-[minmax(0,1fr)_auto] items-center">
-          {ask ? <Say key={asked.length} label={t('show.answerSay')} en={card?.answer || 'Good question! I think ___.'} lead={lead} /> : <span className="max-lg:hidden" />}
-          <button disabled={busy} onClick={() => void act({ kind: 'next', step })} className="justify-self-end min-h-10 px-3 rounded-lg text-sm font-bold bg-ink/8 hover:bg-ink/15">{t('show.answered')}</button>
+        <div className={`grid gap-2 tight:gap-1.5 items-center ${pages.length ? 'lg:grid-cols-[minmax(0,1fr)_auto] short:grid-cols-[minmax(0,1fr)_auto]' : ''}`}>
+          {ask ? <Say key={asked.length} label={t('show.answerSay')} en={card?.answer || 'Good question! I think ___.'} lead={lead} /> : <span className={pages.length ? 'max-lg:hidden' : 'hidden'} />}
+          {goOn()}
         </div>
       </>
     ) : (
       <>
         <Title>{t('show.asking', { name: nameOf(presenter) })}</Title>
         {card && <p lang="en" className="text-xl font-extrabold">{card.q}</p>}
+        {goOn()}
       </>
     );
   }
@@ -261,8 +271,8 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
         <div className="h-full overflow-y-auto bg-white rounded-lg p-3 sm:px-5 sm:py-4 tight:px-3 tight:py-1.5 flex flex-col gap-2.5 tight:gap-1.5">
           <div className="flex items-center justify-between gap-3 text-sm">
             <span className="font-bold truncate">{turn.kind === 'ask' && byAi ? <ByAi /> : turn.kind === 'stickers' ? t('class.phase.buddy') : t('show.whose', { name: nameOf(presenter) })}</span>
-            <span className={`font-extrabold tabular-nums whitespace-nowrap rounded-full px-3 py-1 text-white ${turn.kind === 'ask' ? 'bg-intl' : 'bg-ink'}`}>
-              {live.until === Infinity ? (p.now < p.state.endsAt ? `${t('class.timeLeft')} ${clock(p.state.endsAt - p.now)}` : t('small.until')) : clock(live.until - p.now)}
+            <span className={`font-extrabold tabular-nums whitespace-nowrap rounded-full px-3 py-1 ${wrap ? 'gc-pop bg-sun text-ink' : turn.kind === 'ask' ? 'bg-intl text-white' : 'bg-ink text-white'}`}>
+              {live.until === Infinity ? (p.now < p.state.endsAt ? `${t('class.timeLeft')} ${clock(p.state.endsAt - p.now)}` : t('small.until')) : wrap ? `${t('show.wrap')} ${clock(live.end - p.now)}` : clock(live.until - p.now)}
             </span>
           </div>
           <div className="flex items-center gap-1.5" role="img" aria-label={t('show.progress', { n: Math.min(step + 1, lastStep(rec)), total: lastStep(rec) })}>

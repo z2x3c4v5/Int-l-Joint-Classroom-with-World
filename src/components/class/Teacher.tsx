@@ -10,7 +10,7 @@ import { PHRASES } from '../../lib/drill';
 import { TOPICS, cardNow, chatFrom, clock, isWaiting, type ClassAction, type ClassPhase, type ClassState } from '../../lib/classMode';
 import { useI18n } from '../../lib/i18n';
 import { findLonely } from '../../../functions/src/grouping';
-import { chatting, liveStep, turnOf, type ShowRecord } from '../../../functions/src/show';
+import { askedCount, chatting, liveStep, MIN_ASKS, turnOf, type ShowRecord } from '../../../functions/src/show';
 import { HINTS_PER_ROUND, NO_HELP, VOICES_PER_ROUND, VOICE_ENABLED } from '../../../functions/src/help';
 
 const PRIMARY = 'w-full min-h-13 px-3 py-2 rounded-xl text-lg font-extrabold bg-sun hover:brightness-95 disabled:opacity-40';
@@ -103,7 +103,7 @@ function ShowLine({ rec, now }: { rec?: ShowRecord; now: number }) {
   const turn = turnOf(rec, step);
   if (turn.kind === 'stickers') return <>{t(chatting(rec, now) ? 'small.on' : 'show.st')}</>;
   const name = (u: string) => rec.people[u]?.name ?? '';
-  return <>{turn.kind === 'talk' ? t('show.whose', { name: name(turn.presenter) }) : t('show.asking', { name: name(turn.presenter) })}</>;
+  return <>{turn.kind === 'talk' ? t('show.whose', { name: name(turn.presenter) }) : `${t('show.asking', { name: name(turn.presenter) })} · ${t('show.count', { n: askedCount(rec, step), total: MIN_ASKS })}`}</>;
 }
 
 /* ─────────────  the side panel: one job per tab  ───────────── */

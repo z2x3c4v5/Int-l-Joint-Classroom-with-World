@@ -48,6 +48,8 @@ export interface ShowRecord {
 
 /** The whole talk, then questions. Most pupils bring one slide: a short talk, and more time to ask. */
 const PARTS = [0.4, 0.6];
+/** So many questions about a talk before the next one may begin. */
+export const MIN_ASKS = 2;
 /** Questions the AI writes about one deck. */
 export const ASKS_MAX = 5;
 /** Stickers for the friend, between the last question and small talk. */
@@ -93,16 +95,24 @@ export function joinShow(r: ShowRecord, uids: string[], people: ShowRecord['peop
   return { ...r, order: [...r.order, ...uids], people: { ...r.people, ...people } };
 }
 
-/** Where the pair is now. Steps nobody ended by hand end by the clock. */
-export function liveStep(r: ShowRecord, now: number): { step: number; from: number; until: number } {
+/**
+ * Nobody is cut off in the middle of a sentence: when the time is up a step
+ * runs on for a moment. It is taken from small talk (a quarter of the round,
+ * see eachMs), so the next speaker never gets less.
+ */
+export const graceMs = (r: ShowRecord) => Math.min(30_000, r.each / 6);
+
+/** Where the pair is now: planned `until`, over at the latest at `end`. Steps nobody ended by hand end there. */
+export function liveStep(r: ShowRecord, now: number): { step: number; from: number; until: number; end: number } {
   let { step, from } = r;
   while (step < lastStep(r)) {
     const until = from + r.each * PARTS[step % PARTS.length];
-    if (now < until) return { step, from, until };
+    const end = until + graceMs(r);
+    if (now < end) return { step, from, until, end };
     step++;
-    from = until;
+    from = end;
   }
-  return { step, from, until: Infinity };
+  return { step, from, until: Infinity, end: Infinity };
 }
 
 export type Turn =
@@ -115,9 +125,27 @@ export function turnOf(r: ShowRecord, step: number): Turn {
   return { kind: step % PARTS.length ? 'ask' : 'talk', presenter, listeners: r.order.filter((u) => u !== presenter) };
 }
 
-/** "Next" pressed at `step`; null when the pair has already moved on. */
-export function nextStep(r: ShowRecord, step: number, now: number): ShowRecord | null {
-  if (step >= lastStep(r) || liveStep(r, now).step !== step) return null;
+/** The one who moves the pair on: speakers end their own talk and begin their own talk; the last one answers to the end. */
+export function whoEnds(r: ShowRecord, step: number): string {
+  const turn = turnOf(r, step);
+  if (turn.kind === 'stickers') return '';
+  return turn.kind === 'ask' && step + 1 < lastStep(r) ? r.order[(step + 1) / PARTS.length] : turn.presenter;
+}
+
+/** Different questions so far: tapping the same one again does not count. */
+export const askedCount = (r: ShowRecord, step: number) => {
+  const all = askedAt(r, step);
+  return all.filter((a) => a.how === 'own').length + new Set(all.filter((a) => a.how === 'read').map((a) => a.k)).size;
+};
+
+/** A talk may end any time, question time only after enough questions, or when the time is up. */
+export function mayEnd(r: ShowRecord, step: number, now: number): boolean {
+  return turnOf(r, step).kind === 'talk' || askedCount(r, step) >= MIN_ASKS || now >= liveStep(r, now).until;
+}
+
+/** "Next" pressed by `uid` at `step`; null when it is not theirs to press or the pair has already moved on. */
+export function nextStep(r: ShowRecord, uid: string, step: number, now: number): ShowRecord | null {
+  if (step >= lastStep(r) || liveStep(r, now).step !== step || whoEnds(r, step) !== uid || !mayEnd(r, step, now)) return null;
   return { ...r, step: step + 1, from: now };
 }
 
@@ -148,7 +176,8 @@ export function giveStickers(r: ShowRecord, from: string, to: string, list: unkn
 /** One more minute, for whatever the pair is doing. */
 export function addMinute(r: ShowRecord, now: number): ShowRecord {
   const { step, from } = liveStep(r, now);
-  return { ...r, step, from: from + 60_000 };
+  // Small talk simply lasts longer; it must not fall back to the stickers.
+  return { ...r, step, from: step < lastStep(r) ? from + 60_000 : from };
 }
 
 /** Only when there is nothing the AI could read: no slides, or no answer from it. */

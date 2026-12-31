@@ -485,7 +485,7 @@ export const showTalk = onCall({ region: REGION }, async (req) => {
   const result = await getDatabase().ref(`rooms/${d.code}/talks/${group.id}`).transaction((cur: ShowRecord | null) => {
     if (!cur) return cur; // an empty cache: Firebase asks again with the real value
     const now = Date.now();
-    const next = d.kind === 'next' ? nextStep(cur, step, now)
+    const next = d.kind === 'next' ? nextStep(cur, uid, step, now)
       : d.kind === 'ask' ? chooseAsk(cur, uid, step, d.how === 'own' ? 'own' : 'read', Number(d.k), now)
       : d.kind === 'stickers' ? giveStickers(cur, uid, to, d.stickers)
       : null;
