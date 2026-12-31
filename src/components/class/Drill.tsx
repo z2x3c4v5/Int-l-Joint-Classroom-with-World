@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { speak } from './Speak';
+import { romanize } from '../../lib/romanize';
 import Icon from '../Icon';
 import { DRILL, PHRASES, readDrill, saveDrill, TIMES } from '../../lib/drill';
 import { useI18n } from '../../lib/i18n';
@@ -26,7 +27,7 @@ export default function Drill({ code, name, onProgress }: { code: string; name: 
   const done = said >= PHRASES * TIMES;
   const at = Math.min(PHRASES - 1, Math.floor(said / TIMES));
   const times = done ? TIMES : said % TIMES;
-  const [say, read, means] = DRILL[lang][at].map((s) => s.replace('{name}', name));
+  const [say, read, means] = DRILL[lang][at].map((s, i) => s.replace('{name}', i ? name : romanize(name)));
 
   const report = useRef(onProgress);
   report.current = onProgress;
@@ -126,7 +127,7 @@ export default function Drill({ code, name, onProgress }: { code: string; name: 
     return (
       <div className="gc-rise rounded-xl bg-sun px-4 py-3">
         <p className="font-extrabold sm:text-lg">{t('drill.done')}</p>
-        <ul className="mt-1 text-sm sm:text-base leading-snug grid sm:grid-cols-2 gap-x-4">{DRILL[lang].map(([s]) => <li key={s} lang={lang === 'ko' ? 'en' : 'ko'}>✓ {s.replace('{name}', name)}</li>)}</ul>
+        <ul className="mt-1 text-sm sm:text-base leading-snug grid sm:grid-cols-2 gap-x-4">{DRILL[lang].map(([s]) => <li key={s} lang={lang === 'ko' ? 'en' : 'ko'}>✓ {s.replace('{name}', romanize(name))}</li>)}</ul>
       </div>
     );
   }
@@ -135,9 +136,9 @@ export default function Drill({ code, name, onProgress }: { code: string; name: 
     <div>
       <div key={at} className="gc-slide rounded-xl bg-floor px-3 py-2.5 flex items-center gap-3">
         <div className="flex-1 min-w-0">
-          <p lang={lang === 'ko' ? 'en' : 'ko'} className="text-lg sm:text-2xl font-extrabold leading-snug text-balance">{say}</p>
+          <p lang={lang === 'ko' ? 'en' : 'ko'} className="text-lg sm:text-2xl short:text-lg font-extrabold leading-snug text-balance">{say}</p>
           {read && <p className="text-sm">{read}</p>}
-          <p className="text-sm sm:text-base text-ink/75">{means}</p>
+          <p className="text-sm sm:text-base short:text-sm text-ink/75">{means}</p>
         </div>
         <div role="img" aria-label={t('drill.times', { n: times, total: TIMES })} className="shrink-0 flex gap-1">
           {Array.from({ length: TIMES }, (_, i) => (
@@ -156,7 +157,7 @@ export default function Drill({ code, name, onProgress }: { code: string; name: 
         </button>
       )}
       {beat === 'talk' && byHand && <button onClick={countByHand} className="mt-2 w-full min-h-13 rounded-xl bg-board text-white font-extrabold">{t('drill.said')}</button>}
-      <p className="mt-1.5 text-sm text-ink/75">{beat === 'quiet' ? <b className="text-intl">{t('drill.quiet')}</b> : byHand ? t('drill.noMic') : t('drill.how')}</p>
+      <p className={`mt-1.5 text-sm text-ink/75 ${beat === 'quiet' || byHand ? '' : 'short:hidden'}`}>{beat === 'quiet' ? <b className="text-intl">{t('drill.quiet')}</b> : byHand ? t('drill.noMic') : t('drill.how')}</p>
     </div>
   );
 }

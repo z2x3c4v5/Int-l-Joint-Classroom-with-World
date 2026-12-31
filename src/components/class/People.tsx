@@ -97,7 +97,7 @@ export function PersonTile({
       <div className="absolute left-1.5 bottom-1.5 right-1.5 flex items-center gap-1 min-w-0">
         <span className="bg-white text-ink text-xs sm:text-sm font-bold rounded-full pl-1.5 pr-2.5 py-0.5 max-w-full flex items-center gap-1.5 min-w-0">
           <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${!member ? 'bg-sun' : member.country === 'KR' ? 'bg-kr' : 'bg-intl'}`} />
-          <span className="truncate">{name}{isMe && ` (${t('class.me')})`}</span>
+          <span className="truncate">{isMe ? t('class.me') : name}</span>
         </span>
         {media && !media.micOn && <span className="bg-intl text-white rounded-full p-1 shrink-0"><Icon name="micOff" size={14} /></span>}
       </div>
@@ -106,6 +106,9 @@ export function PersonTile({
 }
 
 /** The class standing together. One scrolling line while someone presents. */
+/** Kim Minsu → Minsu, where there is no room for more. */
+export const shortName = (m: Member) => (m.country === 'KR' ? m.name.replace(/^[A-Z][a-z]+ (?=[A-Z][a-z]+$)/, '') : m.name);
+
 export function Crowd({ members, myUid, now, line }: { members: Member[]; myUid: string; now: number; line?: boolean }) {
   const { t } = useI18n();
   const kr = members.filter((m) => m.country === 'KR').length;
@@ -118,11 +121,11 @@ export function Crowd({ members, myUid, now, line }: { members: Member[]; myUid:
       )}
       <ul className={line ? 'flex gap-1 overflow-x-auto pt-3 pb-1 [justify-content:safe_center]' : 'flex flex-wrap justify-center gap-x-1.5 gap-y-3 pt-4 pb-3'}>
         {members.map((m) => (
-          <li key={m.uid} className="relative shrink-0 w-16 flex flex-col items-center">
+          <li key={m.uid} className="relative shrink-0 w-17 flex flex-col items-center">
             <Emote m={m} now={now} />
             <Face m={m} size={line ? 34 : 48} />
-            <span className={`max-w-full truncate rounded-full px-2 text-xs leading-5 font-bold ${m.uid === myUid ? 'bg-sun text-ink' : m.country === 'KR' ? 'bg-white text-kr' : 'bg-white text-intl'}`}>
-              {m.name}
+            <span className={`max-w-full truncate rounded-full px-1.5 text-xs leading-5 font-bold ${m.uid === myUid ? 'bg-sun text-ink' : m.country === 'KR' ? 'bg-white text-kr' : 'bg-white text-intl'}`}>
+              {shortName(m)}
             </span>
           </li>
         ))}

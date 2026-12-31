@@ -45,6 +45,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
   }, [cue, speaker]);
 
   const member = (uid: string) => p.members.find((m) => m.uid === uid);
+  const slow = lang === 'en' && !!rec?.order.some((u) => u !== me && rec.people[u]?.country === 'KR');
   const nameOf = (uid: string) => member(uid)?.name ?? rec?.people[uid]?.name ?? t('class.away');
   const tile = (uid: string, className = '') => (
     <PersonTile key={uid} member={member(uid)} name={nameOf(uid)} media={p.media[uid]} isMe={uid === me} says={uid === me ? null : saidBy(member(uid), p.now)} className={className} />
@@ -58,6 +59,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
   const presenter = turn.kind === 'stickers' ? '' : turn.presenter;
   const pages = visiblePages(p.decks[presenter]);
   const page = Math.min(pages.length - 1, Math.max(0, member(presenter)?.page ?? 0));
+  const facesOnly = turn.kind === 'stickers' || !pages.length;
   const act = async (m: Parameters<typeof p.onShow>[0]) => {
     setBusy(true);
     await p.onShow(m);
@@ -111,6 +113,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
           <Say label={t('class.sayIt')} en={turn.n ? 'Next, I want to show you ___.' : 'Hello! Today I will talk about ___.'} />
           {next(t('show.toAsk'))}
         </Row>
+        {slow && <p className="tight:hidden text-ink/75">{t('class.slow')}</p>}
       </>
     ) : (
       <>
@@ -178,9 +181,9 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
         people={rec.order.map((uid) => ({ uid, member: member(uid) }))}
       />
     )}
-    <div className={`${turn.kind === 'stickers' ? 'gc-talk' : 'gc-zone'} min-h-0 min-w-0 px-2 sm:px-4`}>
-      {/* Stickers: the faces are already where small talk will have them. */}
-      {turn.kind === 'stickers' ? (
+    <div className={`${facesOnly ? 'gc-talk' : 'gc-zone'} min-h-0 min-w-0 px-2 sm:px-4`}>
+      {/* Nothing to show but each other: the same big face as in small talk. */}
+      {facesOnly ? (
         <div className="relative min-w-0 min-h-0 grid grid-flow-col auto-cols-fr gap-2" style={{ gridArea: 'cams' }}>
           {(inRoom ? friends : rec.order).map((u) => tile(u))}
           {teacher}
@@ -188,13 +191,11 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
         </div>
       ) : (<>
       <div className="min-w-0 min-h-0 grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] *:[grid-area:auto]!" style={{ gridArea: 'main' }}>
-        {pages.length ? (
-          <SlideView key={presenter} low pages={pages} page={page} mine={presenter === me} onPage={p.onPage} />
-        ) : <div className="min-h-0 grid">{tile(presenter)}</div>}
+        <SlideView key={presenter} low pages={pages} page={page} mine={presenter === me} onPage={p.onPage} />
       </div>
       <div className="gc-cams" style={{ gridArea: 'cams' }}>
         {/* Friends first, my own face last. */}
-        {[...rec.order].sort((a, b) => Number(a === me) - Number(b === me)).filter((u) => pages.length > 0 || u !== presenter).map((u) => tile(u))}
+        {[...rec.order].sort((a, b) => Number(a === me) - Number(b === me)).map((u) => tile(u))}
         {teacher}
       </div>
       </>)}

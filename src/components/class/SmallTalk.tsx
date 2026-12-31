@@ -94,6 +94,7 @@ export default function SmallTalk(p: ClassViewProps & { room: Room }) {
               {next('hidden short:flex min-h-10 px-4')}
               <span className="font-extrabold tabular-nums whitespace-nowrap rounded-full px-3 py-1 bg-ink text-white">{now < state.endsAt ? `${t('class.timeLeft')} ${clock(state.endsAt - now)}` : t('small.until')}</span>
             </div>
+            {lang === 'en' && friends.some((u) => member(u)?.country === 'KR') && <p className="tight:hidden text-sm sm:text-base text-ink/75">{t('class.slow')}</p>}
             <div key={at} className="gc-slide flex-1 flex flex-col justify-center gap-2.5 tight:gap-1.5">
               <div className="flex items-start gap-2">
                 <div className="flex-1 min-w-0">

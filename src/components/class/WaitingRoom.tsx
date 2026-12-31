@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Emote, Face } from './People';
+import { Emote, Face, shortName } from './People';
 import Drill from './Drill';
 import DeviceCheck from './DeviceCheck';
 import Icon, { type IconName } from '../Icon';
@@ -49,7 +49,7 @@ export default function WaitingRoom({ code, lesson, members, myUid, now, pages, 
         </section>
 
         <section className="min-w-0 rounded-2xl bg-white p-4 sm:p-6 tight:p-3 flex flex-col">
-          <h3 className="text-xl sm:text-2xl tight:text-lg font-extrabold">{t('lounge.todo')}</h3>
+          <h3 className="text-xl sm:text-2xl tight:text-lg short:hidden font-extrabold">{t('lounge.todo')}</h3>
           <ul className="flex-1 mt-1 flex flex-col justify-evenly divide-y divide-ink/10">
             <Todo icon="talk" title={t('lounge.say')} done={drilled} note={drilled ? undefined : t('drill.left', { n: phrases, total: PHRASES })}>
               <Drill key={lang} code={code} name={name || '…'} onProgress={(n) => { setPhrases(n); onDrill(n); }} />
@@ -97,10 +97,10 @@ function School({ country, members, myUid, now }: { country: ClassCountry; membe
       {/* One scrolling row on phones; everyone standing together where there is room. */}
       <ul className="wide:flex-1 flex wide:flex-wrap wide:content-end wide:justify-center short:flex-nowrap! short:justify-start! gap-x-1 gap-y-3 pt-4 overflow-x-auto wide:overflow-visible short:overflow-x-auto!">
         {here.map((m) => (
-          <li key={m.uid} className="gc-rise relative shrink-0 w-15 flex flex-col items-center">
+          <li key={m.uid} className="gc-rise relative shrink-0 w-17 flex flex-col items-center">
             <Emote m={m} now={now} />
             <Face m={m} size={48} />
-            <span className={`max-w-full truncate rounded-full px-2 text-xs leading-5 font-bold ${m.uid === myUid ? 'bg-sun' : 'bg-white'}`}>{m.name}</span>
+            <span className={`max-w-full truncate rounded-full px-1.5 text-xs leading-5 font-bold ${m.uid === myUid ? 'bg-sun' : 'bg-white'}`}>{shortName(m)}</span>
           </li>
         ))}
         {!here.length && <li className="m-auto py-5 text-sm font-bold">{t('lounge.nobody')}</li>}

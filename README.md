@@ -59,6 +59,10 @@ Hear it, say it; the next one opens after three. The mic only checks on the
 device that there was a voice, not which words. Overseas pupils practise the
 same phrases in Korean. The teacher sees how far everyone is.
 
+**English screens** are for pupils who speak it well: names in Hangul are shown
+in letters (`src/lib/romanize.ts`), and they are asked to speak slowly and help
+a buddy who gets stuck. They practise their first words in Korean.
+
 **World small talk** (`functions/src/world.ts`) is **on hold**: questions from the
 weather and time in the two schools' cities. `WORLD_TALK` switches it back on.
 

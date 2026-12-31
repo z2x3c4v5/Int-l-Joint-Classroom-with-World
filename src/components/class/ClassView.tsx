@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { InviteCard, RoomGrid, TeacherRail } from './Teacher';
 import Meet from './Meet';
 import SmallTalk from './SmallTalk';
 import { Crowd, PersonTile, type PersonMedia } from './People';
 import { DeckDialog, SlideView } from './Stage';
 import { PHRASES, readDrill, TIMES } from '../../lib/drill';
+import { romanize } from '../../lib/romanize';
 import Icon, { type IconName } from '../Icon';
 import Drill from './Drill';
 import DeviceCheck from './DeviceCheck';
@@ -121,8 +122,14 @@ const STEPS = ['lobby', 'buddy'] as const;
  * One rule for every screen: what we look at is biggest, faces are to its
  * right (below it on an upright phone), buttons are at the bottom.
  */
-export default function ClassView(p: ClassViewProps) {
-  const { t } = useI18n();
+export default function ClassView(props: ClassViewProps) {
+  const { t, lang } = useI18n();
+  // Names in Hangul can't be read overseas: English screens show them in letters.
+  const members = useMemo(() => (lang === 'en' ? props.members.map((m) => ({ ...m, name: romanize(m.name) })) : props.members), [lang, props.members]);
+  const talks = useMemo(() => (lang === 'en' ? Object.fromEntries(Object.entries(props.talks).map(([id, r]) => [id, {
+    ...r, people: Object.fromEntries(Object.entries(r.people ?? {}).map(([u, x]) => [u, { ...x, name: romanize(x.name) }])),
+  }])) : props.talks), [lang, props.talks]);
+  const p = { ...props, members, talks };
   const phase = livePhase(p.state, p.now);
   const teacher = p.role === 'teacher';
   const waiting = isWaiting(p.state);
@@ -134,9 +141,9 @@ export default function ClassView(p: ClassViewProps) {
   return (
     <div className="fixed inset-0 flex flex-col bg-board text-ink break-keep">
       <header className="flex items-center gap-2 sm:gap-3 px-3 sm:px-5 pt-[env(safe-area-inset-top)] min-h-14 short:min-h-11 shrink-0 text-white">
-        <h1 className="font-extrabold truncate min-w-0 flex-1 md:flex-none md:max-w-[28vw]">{p.title}</h1>
+        <h1 className="max-sm:hidden font-extrabold truncate min-w-0 flex-1 md:flex-none md:max-w-[28vw]">{p.title}</h1>
         <Steps phase={phase} waiting={waiting} />
-        <div className="hidden md:block flex-1" />
+        <div className="sm:hidden md:block flex-1" />
         <button
           onClick={p.onSaver}
           aria-pressed={p.saver}
@@ -249,15 +256,15 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
       {roundJustEnded && <Confetti key={state.round} />}
       <div className={`flex-1 min-h-0 grid gap-2 sm:gap-3 ${teacherMedia ? `wide:grid-cols-[3fr_2fr] wide:grid-rows-1 ${student ? 'grid-rows-[1fr_auto]' : 'sm:grid-cols-[1fr_1fr] max-sm:grid-rows-[1fr_auto]'}` : ''}`}>
         {teacherMedia && <PersonTile name={t('class.teacher')} media={teacherMedia} className={student ? '' : 'max-sm:portrait:hidden'} />}
-        <div className="min-h-0 min-w-0 overflow-y-auto rounded-2xl bg-white p-4 sm:p-6 tight:py-3 flex flex-col justify-center gap-4 tight:gap-2">
+        <div className="min-h-0 min-w-0 overflow-y-auto rounded-2xl bg-white p-4 sm:p-6 tight:py-3 flex flex-col justify-center-safe gap-4 tight:gap-2 short:px-3 short:py-2 short:gap-1.5">
           <div>
             <p className="text-2xl sm:text-3xl xl:text-4xl tight:text-xl font-extrabold text-balance">
               {waiting ? t('lounge.t.title', { n: members.length }) : late ? t('class.lateTitle') : roundJustEnded ? t('class.roundDone', { n: state.round }) : t('class.lobbyTitle')}
             </p>
-            <p className="mt-1 text-ink/80 sm:text-lg tight:text-sm text-balance">{waiting ? t('lounge.t.sub') : late ? t('class.lateSub') : t(student ? 'class.lobbySub' : 'class.t.lobbySub')}</p>
+            <p className={`mt-1 text-ink/80 sm:text-lg tight:text-sm text-balance ${student ? 'tight:hidden' : ''}`}>{waiting ? t('lounge.t.sub') : late ? t('class.lateSub') : t(student ? 'class.lobbySub' : 'class.t.lobbySub')}</p>
           </div>
           {student && !late && state.lesson && (
-            <p className={`rounded-2xl bg-sun px-4 py-3 tight:py-1.5 leading-tight ${teacherMedia ? 'max-sm:portrait:hidden' : ''}`}>
+            <p className="rounded-2xl bg-sun px-4 py-3 max-sm:py-2 tight:py-1.5 leading-tight">
               <span className="block text-sm font-bold tight:hidden">{t('lesson.today')}</span>
               <b className="block text-xl xl:text-2xl tight:text-base text-balance">{state.lesson[lang]}</b>
             </p>
@@ -272,17 +279,17 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
             <Drill key={lang} code={p.code} name={me?.name ?? '…'} onProgress={(n) => { setPhrases(n); p.onDrill(n); }} />
           ) : phrases < PHRASES && (
             <button onClick={() => setDrilling(true)} className="min-h-12 px-4 rounded-xl bg-board text-white font-extrabold flex items-center justify-center gap-2 hover:bg-board-deep">
-              <Icon name="talk" /> {t('drill.rest')} <span className="tabular-nums">{phrases} / {PHRASES}</span>
+              <Icon name="talk" /> {t('drill.rest')} <span className="tabular-nums whitespace-nowrap">{phrases} / {PHRASES}</span>
             </button>
           ))}
           {student && !late && !drilling && <DeviceCheck />}
           {!student && <InviteCard code={p.code} />}
         </div>
       </div>
-      <div className={`shrink-0 max-h-[38%] overflow-y-auto tight:hidden ${student ? '' : 'max-lg:hidden'}`}>
+      <div className={`shrink-0 max-h-[38%] overflow-y-auto tight:hidden ${student ? 'max-sm:portrait:hidden' : 'max-lg:hidden'}`}>
         <Crowd members={members} myUid={p.myUid} now={p.now} />
       </div>
-      <div className={`shrink-0 hidden short:hidden ${student ? 'tight:block' : ''}`}>
+      <div className={`shrink-0 hidden short:hidden ${student ? 'tight:block max-sm:portrait:block' : ''}`}>
         <Crowd members={members} myUid={p.myUid} now={p.now} line />
       </div>
     </div>
@@ -300,6 +307,7 @@ function TalkRoom(p: ClassViewProps & { room: Room }) {
   const i = currentCard(state, now);
   const card = cards[i];
   const alone = uids.length < 2;
+  const buddyKR = uids.some((u) => u !== p.myUid && p.members.find((m) => m.uid === u)?.country === 'KR');
   const member = (uid: string) => p.members.find((m) => m.uid === uid);
   const nameOf = (uid: string) => member(uid)?.name ?? t('class.away');
   // Take turns going first. uids has one order for everyone, so all agree.
@@ -377,7 +385,7 @@ function TalkRoom(p: ClassViewProps & { room: Room }) {
           ) : (
           <div className="mt-2 sm:mt-3 tight:mt-1.5 rounded-xl bg-floor px-3 py-2 tight:py-1 tight:text-sm sm:text-xl flex items-center gap-2">
             <p className="flex-1">
-              <span className="block tight:hidden text-xs sm:text-sm font-bold text-ink/70">{t('class.sayIt')}</span>
+              <span className="block tight:hidden text-xs sm:text-sm font-bold text-ink/70">{t('class.starter')}</span>
               <b lang="en">{card.starter}</b>
             </p>
             <Listen en={card.starter} small />
@@ -389,7 +397,7 @@ function TalkRoom(p: ClassViewProps & { room: Room }) {
           </div>
         </div>
         <p className="mt-2 tight:hidden flex flex-wrap justify-between gap-x-4 text-sm text-ink/70">
-          <span>{t('class.thenAsk')}</span>
+          <span>{lang === 'en' && buddyKR ? t('class.slow') : t('class.thenAsk')}</span>
           <span className="tabular-nums">{last ? t('class.last') : t('class.next', { t: clock(nextIn) })}</span>
         </p>
         {me && !alone && (
