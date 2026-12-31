@@ -176,9 +176,9 @@ export default function ClassView(props: ClassViewProps) {
           ) : teacher && inGroups ? (
             <RoomGrid {...p} rooms={rooms} />
           ) : waiting && !teacher ? (
-            <WaitingRoom code={p.code} onDrill={p.onDrill} lesson={p.state.lesson} members={p.members} myUid={p.myUid} now={p.now} pages={p.decks[p.myUid] ?? []} onDeck={() => setDeckOpen(true)} />
+            <WaitingRoom code={p.code} onDrill={p.onDrill} lesson={p.state.lesson} members={p.members} myUid={p.myUid} now={p.now} pages={p.decks[p.myUid] ?? []} ai={p.deckAi} onDeck={() => setDeckOpen(true)} />
           ) : (
-            <Lobby {...p} phase={phase} />
+            <Lobby {...p} phase={phase} onDeck={() => setDeckOpen(true)} />
           )}
           <Toolbar {...p} phase={phase} inTalk={!!room && !teacher} onDeck={() => setDeckOpen(true)} />
         </main>
@@ -225,7 +225,7 @@ function Banner({ children, tone }: { children: ReactNode; tone?: 'bad' }) {
 
 /* ─────────────  gather  ───────────── */
 
-function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
+function Lobby(p: ClassViewProps & { phase: ClassPhase; onDeck: () => void }) {
   const { t, lang } = useI18n();
   const { state, members, phase } = p;
   const student = p.role === 'student';
@@ -291,6 +291,9 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
               <p className="mt-1 sm:text-lg leading-snug whitespace-pre-line">{p.report}</p>
             </div>
           )}
+          {student && !late && !drilling && !state.round && !p.decks[p.myUid]?.length && (
+            <button onClick={p.onDeck} className="min-h-12 px-4 rounded-xl bg-sun font-extrabold flex items-center justify-center gap-2 hover:brightness-95"><Icon name="picture" /> {t('lounge.add')}</button>
+          )}
           {student && !late && (drilling ? (
             <Drill key={lang} code={p.code} name={me?.name ?? '…'} onProgress={(n) => { setPhrases(n); p.onDrill(n); }} />
           ) : phrases < PHRASES && (
@@ -305,7 +308,7 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
       <div className={`shrink-0 max-h-[38%] overflow-y-auto tight:hidden ${student ? 'max-sm:portrait:hidden' : 'max-lg:hidden'}`}>
         <Crowd members={members} myUid={p.myUid} now={p.now} />
       </div>
-      <div className={`shrink-0 hidden short:hidden ${student ? 'tight:block max-sm:portrait:block' : ''}`}>
+      <div className={`shrink-0 hidden short:hidden! ${student ? 'tight:block max-sm:portrait:block' : ''}`}>
         <Crowd members={members} myUid={p.myUid} now={p.now} line />
       </div>
     </div>

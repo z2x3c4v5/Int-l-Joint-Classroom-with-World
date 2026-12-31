@@ -52,7 +52,7 @@ export function SlideView({ pages, page, mine, onPage, share, low, children }: {
         <span className={`absolute ${low ? 'left-2 bottom-2' : 'left-1/2 -translate-x-1/2 wide:left-2 wide:translate-x-0 bottom-3'} bg-ink/80 text-white rounded-full px-3 py-1 text-sm font-bold tabular-nums`}>{page + 1} / {pages.length}</span>
       )}
       {!share && (
-        <button onClick={() => setBig(true)} aria-label={t('deck.big')} title={t('deck.big')} className="absolute top-2 right-2 w-11 h-11 max-sm:w-9 max-sm:h-9 rounded-full bg-white/90 text-ink grid place-items-center shadow-md active:scale-95"><Icon name="zoom" size={20} /></button>
+        <button onClick={() => setBig(true)} aria-label={t('deck.big')} title={t('deck.big')} className="absolute bottom-2 right-2 w-11 h-11 max-sm:w-9 max-sm:h-9 short:w-9 short:h-9 rounded-full bg-white/90 text-ink grid place-items-center shadow-md active:scale-95"><Icon name="zoom" size={20} /></button>
       )}
       {big && !share && <Big url={pages[page].url} onClose={() => setBig(false)} />}
       {children}
@@ -142,7 +142,7 @@ export function DeckDialog({ pages, ai, made, onAdd, onRemove, onClose }: {
     : !pages.length ? t('deck.how')
     : waiting ? t('deck.stepCheck', { n: waiting })
     : refused ? t('deck.refused', { n: refused })
-    : t('deck.ready', { n: pages.length });
+    : t(pages.length > 1 ? 'deck.ready' : 'deck.ready1', { n: pages.length });
 
   return (
     <dialog
@@ -200,7 +200,7 @@ export function DeckDialog({ pages, ai, made, onAdd, onRemove, onClose }: {
             )}
             <figcaption className="mt-2 flex items-center gap-3 text-sm">
               <span className="flex-1">{t('deck.seen')}</span>
-              <button disabled={busy} onClick={() => void run(() => onRemove(page.id))} className="min-h-11 px-3 rounded-lg font-bold bg-ink/8 hover:bg-ink/15 disabled:opacity-50">{t('deck.remove', { n: at + 1 })}</button>
+              <button disabled={busy} onClick={() => void run(() => onRemove(page.id))} className="min-h-11 px-3 rounded-lg font-bold bg-ink/8 hover:bg-ink/15 disabled:opacity-50">{t(pages.length > 1 ? 'deck.remove' : 'deck.remove1', { n: at + 1 })}</button>
             </figcaption>
           </figure>
         ) : (

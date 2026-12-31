@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Emote, Face, shortName } from './People';
 import Drill from './Drill';
 import DeviceCheck from './DeviceCheck';
+import type { DeckAi } from '../../hooks/useShow';
 import Icon, { type IconName } from '../Icon';
 import type { ClassCountry, ClassState, Member } from '../../lib/classMode';
 import { PHRASES } from '../../lib/drill';
@@ -12,13 +13,14 @@ import { useI18n, type StringKey } from '../../lib/i18n';
  * Where pupils arrive before class. No call is open yet, so nobody is seen or
  * heard and waiting uses no LiveKit minutes. The teacher's "gather" ends it.
  */
-export default function WaitingRoom({ code, lesson, members, myUid, now, pages, onDeck, onDrill }: {
+export default function WaitingRoom({ code, lesson, members, myUid, now, pages, ai, onDeck, onDrill }: {
   code: string;
   lesson: ClassState['lesson'];
   members: Member[];
   myUid: string;
   now: number;
   pages: DeckPage[];
+  ai?: DeckAi | null;
   onDeck: () => void;
   onDrill: (phrases: number) => void;
 }) {
@@ -51,17 +53,25 @@ export default function WaitingRoom({ code, lesson, members, myUid, now, pages, 
         <section className="min-w-0 rounded-2xl bg-white p-4 sm:p-6 tight:p-3 flex flex-col">
           <h3 className="text-xl sm:text-2xl tight:text-lg short:hidden font-extrabold">{t('lounge.todo')}</h3>
           <ul className="flex-1 mt-1 flex flex-col justify-evenly divide-y divide-ink/10">
+            {/* First: without a slide there is nothing to talk about. */}
+            <Todo icon="picture" title={t('lounge.deck')} done={pages.length > 0}>
+              {pages.length ? (
+                <div className="flex items-center gap-3">
+                  <img src={pages[0].url} alt="" className="shrink-0 w-24 h-15 tight:w-18 tight:h-11 rounded-lg object-contain bg-floor" />
+                  <button onClick={onDeck} className="flex-1 min-h-12 px-3 rounded-xl bg-board text-white font-extrabold hover:bg-board-deep">{t(ai === 'ready' ? 'lounge.practise' : 'lounge.see')}</button>
+                </div>
+              ) : (
+                <>
+                  <button onClick={onDeck} className="w-full min-h-13 px-4 rounded-xl bg-sun text-ink text-lg tight:text-base font-extrabold flex items-center justify-center gap-2 hover:brightness-95"><Icon name="picture" /> {t('lounge.add')}</button>
+                  <p className="mt-1.5 text-sm text-ink/75">{t('lounge.deckSub')}</p>
+                </>
+              )}
+            </Todo>
             <Todo icon="talk" title={t('lounge.say')} done={drilled} note={drilled ? undefined : t('drill.left', { n: phrases, total: PHRASES })}>
               <Drill key={lang} code={code} name={name || '…'} onProgress={(n) => { setPhrases(n); onDrill(n); }} />
             </Todo>
             <Todo icon="cam" title={t('lounge.check')} done={checked}>
               <DeviceCheck onGood={() => setChecked(true)} />
-            </Todo>
-            <Todo icon="picture" title={t('lounge.deck')} done={pages.length > 0}>
-              <div className="flex items-center gap-3">
-                <button onClick={onDeck} className="min-h-12 px-5 rounded-xl bg-board text-white font-extrabold hover:bg-board-deep">{t('deck.button')}</button>
-                <span className="text-sm text-ink/75">{pages.length ? t('tc.pages', { n: pages.length }) : t('lounge.deckSub')}</span>
-              </div>
             </Todo>
           </ul>
         </section>

@@ -17,6 +17,16 @@ import { BASIC_ASKS, CUE_MS, MEET_MS, MIN_ASKS, STICKERS, STICKER_MS, askedAt, a
 const BIG = 'min-h-13 px-4 py-2 rounded-xl font-extrabold flex items-center justify-center gap-2 disabled:opacity-50';
 export const STICKER_ICON: Record<(typeof STICKERS)[number], IconName> = { clear: 'sound', fun: 'heart', new: 'spark' };
 
+/** How a question can begin. */
+const STARTS = [
+  { en: 'What is ___?', ko: '~은 뭐야?' },
+  { en: 'Why ___?', ko: '왜 ~해?' },
+  { en: 'Do you like ___?', ko: '~ 좋아해?' },
+  { en: 'Can I ___?', ko: '내가 ~해도 돼?' },
+];
+/** For whoever has to answer and did not catch the question. */
+const ASK_AGAIN = [0, 1, 2] as const;
+
 /** Pupils present to their partner; the letter says whose turn it is and what to do. */
 export default function ShowRoom(p: ClassViewProps & { room: Room }) {
   const { t, lang } = useI18n();
@@ -89,6 +99,18 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
     <button disabled={busy} onClick={() => void act({ kind: 'next', step })} className={`${BIG} ${tone}`}>{label} <Icon name="next" size={20} /></button>
   );
   const friends = rec.order.filter((u) => u !== me);
+  /** Short things to say with one tap; they also appear on the friend's screen. */
+  const phrases = (list: readonly number[], label: string) => (
+    <ul aria-label={label} className="flex flex-wrap gap-1.5 short:hidden">
+      {list.map((k) => (
+        <li key={k}>
+          <button title={RESCUE[k][lang]} onClick={() => { p.onSay(k); if (lang === 'ko') void speak(RESCUE[k].en); }} className="min-h-10 px-3 rounded-full bg-ink/8 hover:bg-ink/15 text-sm font-bold flex items-center gap-1.5">
+            <span aria-hidden>{RESCUE[k].e}</span> <span lang={lang}>{RESCUE[k][lang]}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
   const wrap = p.now >= live.until;
   // Question time is about this talk until enough was asked; then the next speaker begins.
   const ender = whoEnds(rec, step);
@@ -147,7 +169,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
       </>
     ) : (
       <>
-        <Title>{t('show.listen', { name: nameOf(presenter) })}</Title>
+        <div className={made ? 'short:hidden' : ''}><Title>{t('show.listen', { name: nameOf(presenter) })}</Title></div>
         {made?.sum && (
           <div className="rounded-xl bg-sun/35 px-3 py-2 tight:py-1 leading-snug">
             <p className="text-xs sm:text-sm font-bold text-ink/75 tight:hidden">{t('show.about')}</p>
@@ -166,17 +188,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
           </ul>
         )}
         {!made && inRoom && <p className="sm:text-lg tight:text-sm text-ink/75">{t('show.soon')}</p>}
-        {inRoom && (
-          <ul aria-label={t('lead.react')} className="flex flex-wrap gap-1.5 short:hidden">
-            {REACT.map((k) => (
-              <li key={k}>
-                <button title={RESCUE[k][lang]} onClick={() => { p.onSay(k); if (lang === 'ko') void speak(RESCUE[k].en); }} className="min-h-10 px-3 rounded-full bg-ink/8 hover:bg-ink/15 text-sm font-bold flex items-center gap-1.5">
-                  <span aria-hidden>{RESCUE[k].e}</span> <span lang={lang}>{RESCUE[k][lang]}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        {inRoom && phrases(REACT, t('lead.react'))}
       </>
     );
   } else {
@@ -186,7 +198,19 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
     body = turn.listeners.includes(me) ? (
       mineNow ? (
         <>
-          {!card ? <Title>{t('show.ownNow')}</Title> : (
+          {!card ? (
+            <>
+              <Title>{t('show.ownNow')}</Title>
+              {/* How a question can begin, for pupils who know what to ask but not how. */}
+              {lang === 'ko' && (
+                <ul aria-label={t('show.starts')} className="flex flex-wrap gap-1.5">
+                  {STARTS.map((x) => (
+                    <li key={x.en}><button onClick={() => void speak(x.en.replace('___', ''))} className="min-h-10 tight:min-h-8 px-3 rounded-full bg-floor hover:bg-wall text-sm flex items-center gap-1.5"><Icon name="sound" size={15} /><b lang="en">{x.en}</b><span className="text-ink/75 short:hidden">{x.ko}</span></button></li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ) : (
             <>
               {lead ? <LeadNote on en={card.q} /> : <p className="font-bold text-ink/75 tight:text-sm">{t('show.readNow')}</p>}
               <div className="flex items-start gap-2">
@@ -217,18 +241,23 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
             ))}
             <li className="grid"><button onClick={() => pick('own', 0)} className="min-h-12 tight:min-h-10 px-3 rounded-xl bg-sun font-extrabold tight:text-sm text-left flex items-center gap-2"><Icon name="talk" /> {t('show.own')}</button></li>
           </ul>
-          {goOn()}
+          <div className={`grid ${mayEnd(rec, step, p.now) ? '' : 'short:hidden'}`}>{goOn()}</div>
         </>
       )
     ) : presenter === me ? (
       <>
-        <Title>{t(ask ? 'show.answer' : 'show.answerSoon', { name: nameOf(ask?.uid ?? turn.listeners[0] ?? '') })}</Title>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Title>{t(ask ? 'show.answer' : 'show.answerSoon', { name: nameOf(ask?.uid ?? turn.listeners[0] ?? '') })}</Title>
+          {/* Beside the title where the letter is wide and low, otherwise at the end. */}
+          {inRoom && <div className="max-lg:hidden">{phrases(ASK_AGAIN, t('lead.react'))}</div>}
+        </div>
         {card && <p lang="en" className="text-xl lg:text-2xl tight:text-base font-extrabold leading-tight">{card.q}</p>}
         {card && lang === 'ko' && <p className="text-ink/75 short:hidden">{card.ko}</p>}
         <div className={`grid gap-2 tight:gap-1.5 items-center ${pages.length ? 'lg:grid-cols-[minmax(0,1fr)_auto] short:grid-cols-[minmax(0,1fr)_auto]' : ''}`}>
           {ask ? <Say key={asked.length} label={t('show.answerSay')} en={card?.answer || 'Good question! I think ___.'} lead={lead} /> : <span className={pages.length ? 'max-lg:hidden' : 'hidden'} />}
           {goOn()}
         </div>
+        {inRoom && <div className="lg:hidden short:hidden">{phrases(ASK_AGAIN, t('lead.react'))}</div>}
       </>
     ) : (
       <>

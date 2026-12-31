@@ -103,19 +103,19 @@ export default function SmallTalk(p: ClassViewProps & { room: Room }) {
             <div className="flex items-center justify-between gap-3 text-sm">
               <b className="truncate short:hidden flex items-center gap-1.5"><Icon name="talk" size={18} /> {t('small.title')}</b>
               {/* No height to spare on a phone held sideways. */}
-              {next('hidden short:flex min-h-10 px-4')}
+              {next('hidden short:flex min-h-9 px-4')}
               <span className="font-extrabold tabular-nums whitespace-nowrap rounded-full px-3 py-1 bg-ink text-white">{now < state.endsAt ? `${t('class.timeLeft')} ${clock(state.endsAt - now)}` : t('small.until')}</span>
             </div>
             {lang === 'en' && friends.some((u) => member(u)?.country === 'KR') && <p className="tight:hidden text-sm sm:text-base text-ink/75">{t('class.slow')}</p>}
             <div key={at} className="gc-slide flex-1 flex flex-col justify-center gap-2.5 tight:gap-1.5">
               <div className="flex items-start gap-2">
                 <div className="flex-1 min-w-0">
-                  <p lang="en" className="text-xl sm:text-3xl tight:text-lg font-extrabold leading-tight text-balance">{card.q}</p>
-                  {lang === 'ko' && <p className={`mt-0.5 sm:text-lg tight:text-sm text-ink/75 ${my ? 'short:hidden' : ''}`}>{card.ko}</p>}
+                  <p lang="en" className="text-xl sm:text-3xl tight:text-lg short:text-base font-extrabold leading-tight text-balance">{card.q}</p>
+                  {lang === 'ko' && <p className={`mt-0.5 sm:text-lg tight:text-sm short:text-xs short:mt-0 text-ink/75 ${my ? 'short:hidden' : ''}`}>{card.ko}</p>}
                 </div>
                 <Listen en={card.q} />
               </div>
-              <p role="status" className={`${all && card.fact ? 'short:hidden' : ''} self-start rounded-full bg-floor px-3 py-1 tight:py-0.5 text-sm sm:text-base tight:text-sm font-extrabold`}>
+              <p role="status" className={`${all && card.fact ? 'short:hidden' : ''} self-start rounded-full bg-floor px-3 py-1 tight:py-0.5 text-sm sm:text-base tight:text-sm short:text-xs font-extrabold`}>
                 {here.length < 2 ? t('class.alone')
                   : all ? t(asksMore === p.myUid ? 'small.moreMe' : 'small.moreFriend', { name: nameOf(asksMore) })
                   : mine !== null ? t('small.waitFor', { name: waitFor.map(nameOf).join(' & ') })
@@ -160,12 +160,12 @@ export default function SmallTalk(p: ClassViewProps & { room: Room }) {
                           p.onPick(pickKey(state.round, at, k), smallNumber(state.round, at));
                           if (lang === 'ko') speak(`${x.en} ${turn}`);
                         }}
-                        className={`min-h-15 sm:min-h-18 tight:min-h-11 short:min-h-8 px-1.5 py-1 short:py-0 rounded-xl font-bold text-sm sm:text-base tight:text-sm leading-tight flex flex-col short:flex-row items-center justify-center gap-0.5 short:gap-1.5 text-center ${k === mine ? 'bg-sun' : by.length ? 'bg-sun/35' : 'bg-floor enabled:hover:bg-wall'}`}
+                        className={`min-h-15 sm:min-h-18 tight:min-h-11 short:min-h-8 px-1.5 py-1 short:py-0 rounded-xl font-bold text-sm sm:text-base tight:text-sm short:text-xs leading-tight flex flex-col short:flex-row items-center justify-center gap-0.5 short:gap-1 text-center ${k === mine ? 'bg-sun' : by.length ? 'bg-sun/35' : 'bg-floor enabled:hover:bg-wall'}`}
                       >
                         <span aria-hidden className="text-xl sm:text-2xl short:text-lg leading-none">{x.e}</span>
                         <span lang={lang}>{lang === 'ko' ? x.ko : x.en}</span>
                       </button>
-                      {by.length > 0 && <span className="gc-pop absolute -top-1.5 right-1 max-w-[85%] truncate rounded-full bg-intl text-white px-2 text-xs font-bold leading-5">{by.map(nameOf).join(' & ')}</span>}
+                      {by.length > 0 && <span className="gc-pop absolute -top-1.5 short:-top-3 right-1 max-w-[85%] truncate rounded-full bg-intl text-white px-2 text-xs font-bold leading-5">{by.map(nameOf).join(' & ')}</span>}
                     </li>
                   );
                 })}
