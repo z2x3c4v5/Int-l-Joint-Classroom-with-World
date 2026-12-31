@@ -1,10 +1,11 @@
 import type { Look } from '../game/sprites';
 import type { CustomTopic, Step } from '../../functions/src/copilot';
 import type { AskCard, Checks } from '../../functions/src/show';
+import { OVERTIME_MS } from '../../functions/src/topics';
 import type { Lesson } from '../../functions/src/smalltalk';
 import type { World } from '../../functions/src/world';
 
-export { TOPICS, cardNow, chatFrom, currentCard, roundTopic, topicById } from '../../functions/src/topics';
+export { TOPICS, OVERTIME_MS, cardNow, chatFrom, currentCard, roundTopic, topicById } from '../../functions/src/topics';
 export type { TalkCard, Topic } from '../../functions/src/topics';
 
 export type ClassPhase = 'lobby' | 'pairs' | 'show';
@@ -51,6 +52,8 @@ export interface Member {
   emoTs?: number;
   /** Which slide of their deck they are showing. */
   page?: number;
+  /** Greetings practised so far. */
+  drill?: number;
   /** Small talk: how far, and the answer tapped (see smalltalk.ts). */
   small?: number;
   pick?: string;
@@ -78,9 +81,12 @@ export type ClassAction =
 
 export const isTimed = (phase: ClassPhase) => phase === 'pairs' || phase === 'show';
 
-/** A finished round returns everyone to the hall by itself, with no server call. */
+/**
+ * When the time is up pairs stay together in small talk until the teacher
+ * starts the next one or gathers everyone. Forgotten calls end by themselves.
+ */
 export function livePhase(s: ClassState, now: number): ClassPhase {
-  return isTimed(s.phase) && now >= s.endsAt ? 'lobby' : s.phase;
+  return isTimed(s.phase) && now >= s.endsAt + OVERTIME_MS ? 'lobby' : s.phase;
 }
 
 /** The waiting room, before the teacher has opened the class. */

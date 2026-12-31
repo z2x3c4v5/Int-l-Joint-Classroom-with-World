@@ -5,6 +5,7 @@ import ShowTeacher from './ShowTeacher';
 import type { ClassViewProps, Room } from './ClassView';
 import { CountryTag, Face } from './People';
 import Icon from '../Icon';
+import { PHRASES } from '../../lib/drill';
 import { TOPICS, cardNow, chatFrom, clock, isWaiting, type ClassAction, type ClassPhase, type ClassState } from '../../lib/classMode';
 import { useI18n } from '../../lib/i18n';
 import { findLonely } from '../../../functions/src/grouping';
@@ -134,6 +135,12 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
   const hands = members.filter((m) => m.hand).length;
   const byHand = [...members].sort((a, b) => (a.hand || Infinity) - (b.hand || Infinity) || 0);
   const left = state.endsAt - p.now;
+  /** The same again with new buddies, straight out of small talk. */
+  const nextPair = () => {
+    const minutes = Math.max(1, Math.round(state.plannedMs / 60_000));
+    send(state.phase === 'show' ? { action: 'show', minutes } : { action: 'round', topicId: state.topicId, minutes, ...(state.topicId === 'custom' && state.custom && { custom: state.custom }) });
+  };
+  const drilled = members.filter((m) => (m.drill ?? 0) >= PHRASES).length;
 
   return (
     <aside className={`shrink-0 lg:w-88 max-h-[48%] ${running ? '' : 'max-sm:max-h-[60%]'} lg:max-h-none flex flex-col bg-white border-t-4 lg:border-t-0 border-ink/15`}>
@@ -163,6 +170,8 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
                 <button className="min-h-11 rounded-xl font-bold bg-white text-board disabled:opacity-40" disabled={busy} onClick={() => send({ action: 'lobby' })}>{t('class.t.stop')}</button>
               </div>
             </div>
+            {left <= 0 && <p role="status" className="rounded-xl bg-sun/35 px-4 py-3 font-bold">{t('small.t.until')}</p>}
+            <button className={left <= 0 ? PRIMARY : PLAIN} disabled={busy} onClick={nextPair}>{t('small.t.next')}</button>
             {p.visiting && <button className={PRIMARY} onClick={() => p.onVisit?.(null)}>{t('class.t.leaveRoom')}</button>}
             {lonely > 0 && (
               <button className={PRIMARY} disabled={busy} onClick={() => send({ action: 'repair' })}>
@@ -250,7 +259,10 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
       {tab === 'tabRun' && phase === 'lobby' && (
         <div className="shrink-0 p-3 border-t border-ink/10 space-y-2">
           {waiting ? (
-            <button className={PRIMARY} disabled={busy} onClick={() => send({ action: 'lobby' })}>{t('lounge.t.open')}</button>
+            <>
+              <button className={PRIMARY} disabled={busy} onClick={() => send({ action: 'lobby' })}>{t('lounge.t.open')}</button>
+              {members.length > 0 && <p className="text-sm text-center font-bold">{t('drill.t', { n: drilled, total: members.length })}</p>}
+            </>
           ) : (
             <>
               <button
@@ -285,6 +297,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
               const room = running?.[i];
               const where = room ? t('tc.room', { n: i + 1 })
                 : running ? t('tc.away')
+                : waiting ? t('drill.t.one', { n: Math.min(PHRASES, m.drill ?? 0), total: PHRASES })
                 : '';
               return (
                 <li key={m.uid} className="flex items-center gap-2.5 py-1.5">

@@ -49,6 +49,16 @@ it, so that slow pairs get it too. After the last question the friends give each
 other a sticker; when all have (or after 15 seconds) the first small-talk question
 appears for the whole room at once. The question-card activity does the same.
 
+**Small talk goes on until the next buddy.** When the time is up nobody is sent
+back: pairs keep talking until the teacher presses "Meet the next buddy" or
+"End and gather". Forgotten calls close after 15 minutes (`OVERTIME_MS`).
+
+**First words, three times each** (`src/lib/drill.ts`, `Drill.tsx`): six phrases
+in the waiting room ("Can I get your name, please?", "Can you see my poster?" …).
+Hear it, say it; the next one opens after three. The mic only checks on the
+device that there was a voice, not which words. Overseas pupils practise the
+same phrases in Korean. The teacher sees how far everyone is.
+
 **World small talk** (`functions/src/world.ts`) is **on hold**: questions from the
 weather and time in the two schools' cities. `WORLD_TALK` switches it back on.
 
@@ -59,7 +69,7 @@ can take part. **Quick phrases** ("Can you say that again, please?") work the sa
 way in every pair room. Ready-made sentences only: no typing, no AI, no cost.
 
 **Waiting room**: pupils land here first and check their camera and mic, add
-slides and practise a greeting until the teacher presses start. No call is open
+slides and practise their first words until the teacher presses start. No call is open
 yet, so waiting uses no LiveKit minutes (only the teacher's own connection does).
 
 **Presentations in Buddy Talk**, always 1:1: each pupil presents slides to the

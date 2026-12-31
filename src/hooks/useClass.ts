@@ -21,6 +21,7 @@ function sanitize(uid: string, raw: unknown): Member | null {
     emo: typeof v.emo === 'string' && CLASS_EMOJIS.includes(v.emo) ? v.emo : undefined,
     emoTs: typeof v.emoTs === 'number' ? v.emoTs : undefined,
     page: typeof v.page === 'number' ? v.page : 0,
+    drill: num(v.drill),
     small: num(v.small),
     pick: typeof v.pick === 'string' ? v.pick.slice(0, 16) : undefined,
     say: num(v.say),
@@ -36,6 +37,7 @@ interface Extra {
   emoTs?: number;
   talkAt?: number;
   page?: number;
+  drill?: number;
   small?: number;
   pick?: string;
   say?: number;
@@ -145,6 +147,7 @@ export function useClass(sessionCode: string, self: Self | null) {
     now,
     setHand: (up: boolean) => patch({ hand: up ? Date.now() + offsetRef.current : 0 }),
     setPage: (page: number) => patch({ page }),
+    setDrill: (drill: number) => patch({ drill }),
     setSmall: (small: number) => patch({ small }),
     setPick: (pick: string, small: number) => patch({ pick, small, sayTs: 0 }), // the newest sentence is the one to show
     /** One of the ready-made phrases; there is no free text between pupils. */

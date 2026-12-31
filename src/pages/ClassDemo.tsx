@@ -120,7 +120,7 @@ export default function ClassDemo() {
   const [decks, setDecks] = useState(DECKS);
   // Classmates arrive one by one in the waiting room.
   const waiting = isWaiting(state);
-  const members = waiting ? everyone.filter((_, i) => i === 0 || now - waitFrom > ((i * 5) % 14) * 700) : everyone;
+  const members = waiting ? everyone.filter((_, i) => i === 0 || now - waitFrom > ((i * 5) % 14) * 700).map((m, i) => (i ? { ...m, drill: Math.min(6, Math.floor((now - waitFrom) / (4000 + ((i * 7) % 5) * 1500))) } : m)) : everyone;
   const met = useRef(new Set<string>());
   const ids = useRef(0);
 
@@ -399,6 +399,7 @@ export default function ClassDemo() {
           onSound={() => {}}
           onHand={(up) => patchMe({ hand: up ? Date.now() : 0 })}
           onEmo={(emo) => patchMe({ emo, emoTs: Date.now() })}
+          onDrill={(drill) => patchMe({ drill })}
           onSmall={(small) => patchMe({ small })}
           onPick={(pick, small) => patchMe({ pick, small, sayTs: 0 })}
           onSay={(say) => patchMe({ say, sayTs: Date.now() })}

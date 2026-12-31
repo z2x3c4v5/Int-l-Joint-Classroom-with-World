@@ -292,6 +292,7 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
       onSound={() => lk.startAudio().catch(console.error)}
       onHand={cls.setHand}
       onEmo={cls.sendEmo}
+      onDrill={cls.setDrill}
       onSmall={cls.setSmall}
       onPick={cls.setPick}
       onSay={cls.sendSay}

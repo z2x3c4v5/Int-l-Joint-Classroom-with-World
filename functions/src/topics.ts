@@ -102,6 +102,9 @@ export function currentCard(s: Pace, now: number): number {
   return Math.max(0, Math.min(n - 1, Math.floor((now - s.startedAt) / slot)));
 }
 
+/** Small talk goes on this long after the time is up, if nobody ends it: open calls cost money. */
+export const OVERTIME_MS = 15 * 60_000;
+
 /** Every 1:1 ends in small talk: this much of its time is kept for it. */
 export const CHAT_SHARE = 0.25;
 export const chatFrom = (s: Pace) => s.startedAt + s.plannedMs * (1 - CHAT_SHARE);

@@ -12,7 +12,7 @@ import { newWorld, withWeather, type World } from './world';
 import { makeGroups, metKey, repairGroups, type Group, type GroupMember } from './grouping';
 import { aiChat, OPENAI_API_KEY, voiceSecret } from './ai';
 import { BASIC_LINES, HINT_PROMPT, parseHint, takeHint, takeVoice, targetFor, type HintLine, type Refusal, type RoomHelp, VOICE_ENABLED } from './help';
-import { cardNow } from './topics';
+import { cardNow, OVERTIME_MS } from './topics';
 import { addMinute, basicReview, chooseAsk, CHECKS, collect, deckKey, DECK_PROMPT, giveStickers, joinShow, newShow, nextStep, parseAsks, parseDeck, parseReviews, REVIEW_PROMPT, reviewInput, startOrder, startRead, type Checks, type DeckRead, type ReportRow, type ShowRecord } from './show';
 import { COPILOT_PROMPT, parseCustom, parseReply, type CustomTopic } from './copilot';
 import { LESSON_PROMPT, newLesson, parseLesson, type Lesson } from './smalltalk';
@@ -741,7 +741,7 @@ function classStatus(
 ) {
   const members = Object.entries(room?.members ?? {}).filter(([uid]) => uid !== cls.teacherUid);
   const now = Date.now();
-  const running = (cls.phase === 'pairs' || cls.phase === 'show') && now < cls.endsAt;
+  const running = (cls.phase === 'pairs' || cls.phase === 'show') && now < cls.endsAt + OVERTIME_MS;
   const roomOf = (uid: string) => {
     const i = cls.groups.findIndex((g) => g.uids.includes(uid));
     return i < 0 ? null : i + 1;
@@ -766,7 +766,7 @@ function classStatus(
     overseas: members.filter(([, m]) => m.country !== 'KR').length,
     handsUp: members.filter(([, m]) => m.hand).length,
     activity: running ? cls.phase : 'lobby',
-    secondsLeft: running ? Math.round((cls.endsAt - now) / 1000) : 0,
+    secondsLeft: running ? Math.max(0, Math.round((cls.endsAt - now) / 1000)) : 0,
     roundsDone: cls.round,
     todaysTopic: cls.lesson?.ko ?? null,
     withoutRoom,

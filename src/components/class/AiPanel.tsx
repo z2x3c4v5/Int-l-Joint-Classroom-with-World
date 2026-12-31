@@ -88,7 +88,7 @@ export default function AiPanel(p: {
   }
 
   // Extra minutes given by hand are respected: a live round is never cut short.
-  const due = !!plan && auto && plan.at >= 0 && plan.at < plan.steps.length - 1 && p.now >= plan.until && !isTimed(p.phase);
+  const due = !!plan && auto && plan.at >= 0 && plan.at < plan.steps.length - 1 && p.now >= plan.until && (!isTimed(p.phase) || p.now >= p.state.endsAt);
   useEffect(() => {
     if (due && plan) void run(plan.at + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps

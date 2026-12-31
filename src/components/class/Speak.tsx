@@ -10,15 +10,23 @@ const SAY_MS = 9000;
 const canSpeak = typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
 
 /** Reads English aloud, slowly, with the voice built into the device: free, and nothing is sent anywhere. */
-export function speak(en: string) {
-  if (!canSpeak) return;
+export function speak(en: string, lang: 'en-US' | 'ko-KR' = 'en-US'): Promise<void> {
+  if (!canSpeak) return Promise.resolve();
   const u = new SpeechSynthesisUtterance(en.replace(/_+/g, ', '));
-  u.lang = 'en-US';
+  u.lang = lang;
   u.rate = 0.8;
-  const voice = speechSynthesis.getVoices().filter((v) => /^en[-_]/i.test(v.lang));
+  const voice = speechSynthesis.getVoices().filter((v) => v.lang.slice(0, 2).toLowerCase() === lang.slice(0, 2));
   u.voice = voice.find((v) => /^en[-_]US/i.test(v.lang)) ?? voice[0] ?? null;
   speechSynthesis.cancel();
-  speechSynthesis.speak(u);
+  // Some devices never say that they are finished, or have no voice at all.
+  return new Promise((ok) => {
+    const id = setTimeout(ok, 2000 + en.length * 120);
+    u.onend = u.onerror = () => {
+      clearTimeout(id);
+      ok();
+    };
+    speechSynthesis.speak(u);
+  });
 }
 
 /** For pupils who can't read or say the English yet. */
@@ -62,7 +70,7 @@ export function RescuePanel({ onSay, onClose }: { onSay: (k: number) => void; on
               onClick={() => {
                 setSent(k);
                 onSay(k);
-                if (lang === 'ko') speak(r.en);
+                if (lang === 'ko') void speak(r.en);
               }}
               className={`min-h-13 px-2.5 py-1.5 rounded-xl text-left flex items-center gap-2 leading-tight ${k === sent ? 'bg-sun' : 'bg-floor hover:bg-wall'}`}
             >

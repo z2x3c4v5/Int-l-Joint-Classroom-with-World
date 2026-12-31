@@ -203,7 +203,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
           <div className="flex items-center justify-between gap-3 text-sm">
             <span className="font-bold truncate">{ask?.how === 'read' && ready[ask.k] ? <ByAi /> : turn.kind === 'stickers' ? t('class.phase.buddy') : t('show.whose', { name: nameOf(presenter) })}</span>
             <span className={`font-extrabold tabular-nums whitespace-nowrap rounded-full px-3 py-1 text-white ${turn.kind === 'ask' ? 'bg-intl' : 'bg-ink'}`}>
-              {live.until === Infinity ? `${t('class.timeLeft')} ${clock(p.state.endsAt - p.now)}` : clock(live.until - p.now)}
+              {live.until === Infinity ? (p.now < p.state.endsAt ? `${t('class.timeLeft')} ${clock(p.state.endsAt - p.now)}` : t('small.until')) : clock(live.until - p.now)}
             </span>
           </div>
           <div className="flex items-center gap-1.5" role="img" aria-label={t('show.progress', { n: Math.min(step + 1, lastStep(rec)), total: lastStep(rec) })}>

@@ -92,7 +92,7 @@ export default function SmallTalk(p: ClassViewProps & { room: Room }) {
               <b className="truncate short:hidden flex items-center gap-1.5"><Icon name="talk" size={18} /> {t('small.title')}</b>
               {/* No height to spare on a phone held sideways. */}
               {next('hidden short:flex min-h-10 px-4')}
-              <span className="font-extrabold tabular-nums whitespace-nowrap rounded-full px-3 py-1 bg-ink text-white">{t('class.timeLeft')} {clock(state.endsAt - now)}</span>
+              <span className="font-extrabold tabular-nums whitespace-nowrap rounded-full px-3 py-1 bg-ink text-white">{now < state.endsAt ? `${t('class.timeLeft')} ${clock(state.endsAt - now)}` : t('small.until')}</span>
             </div>
             <div key={at} className="gc-slide flex-1 flex flex-col justify-center gap-2.5 tight:gap-1.5">
               <div className="flex items-start gap-2">

@@ -4,7 +4,9 @@ import Meet from './Meet';
 import SmallTalk from './SmallTalk';
 import { Crowd, PersonTile, type PersonMedia } from './People';
 import { DeckDialog, SlideView } from './Stage';
+import { PHRASES, readDrill, TIMES } from '../../lib/drill';
 import Icon, { type IconName } from '../Icon';
+import Drill from './Drill';
 import DeviceCheck from './DeviceCheck';
 import ShowRoom from './ShowRoom';
 import type { ApprovedAsks, ShowMove } from '../../hooks/useShow';
@@ -89,6 +91,7 @@ export interface ClassViewProps {
   onHand: (up: boolean) => void;
   onEmo: (e: string) => void;
   /** Small talk: on to this question / this answer tapped. */
+  onDrill: (phrases: number) => void;
   onSmall: (small: number) => void;
   onPick: (pick: string, small: number) => void;
   /** Send a rescue phrase to my room. */
@@ -165,7 +168,7 @@ export default function ClassView(p: ClassViewProps) {
           ) : teacher && inGroups ? (
             <RoomGrid {...p} rooms={rooms} />
           ) : waiting && !teacher ? (
-            <WaitingRoom lesson={p.state.lesson} members={p.members} myUid={p.myUid} now={p.now} pages={p.decks[p.myUid] ?? []} onDeck={() => setDeckOpen(true)} />
+            <WaitingRoom code={p.code} onDrill={p.onDrill} lesson={p.state.lesson} members={p.members} myUid={p.myUid} now={p.now} pages={p.decks[p.myUid] ?? []} onDeck={() => setDeckOpen(true)} />
           ) : (
             <Lobby {...p} phase={phase} />
           )}
@@ -221,7 +224,12 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
   const teacherMedia = state.teacherUid ? p.media[state.teacherUid] : undefined;
   const waiting = isWaiting(state);
   const late = phase === 'pairs' || phase === 'show';
-  const roundJustEnded = isTimed(state.phase) && phase === 'lobby';
+  const roundJustEnded = !waiting && phase === 'lobby' && state.round > 0;
+
+  // Let in before the first words were done: the rest can still be said here.
+  const [phrases, setPhrases] = useState(() => Math.floor(readDrill(p.code, lang) / TIMES));
+  const [drilling, setDrilling] = useState(false);
+  const me = members.find((m) => m.uid === p.myUid);
 
   // The teacher shows a screen to everyone: it takes the room, the teacher's face beside it.
   if (p.share) {
@@ -260,7 +268,14 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
               <p className="mt-1 sm:text-lg leading-snug whitespace-pre-line">{p.report}</p>
             </div>
           )}
-          {student && !late && <DeviceCheck />}
+          {student && !late && (drilling ? (
+            <Drill key={lang} code={p.code} name={me?.name ?? '…'} onProgress={(n) => { setPhrases(n); p.onDrill(n); }} />
+          ) : phrases < PHRASES && (
+            <button onClick={() => setDrilling(true)} className="min-h-12 px-4 rounded-xl bg-board text-white font-extrabold flex items-center justify-center gap-2 hover:bg-board-deep">
+              <Icon name="talk" /> {t('drill.rest')} <span className="tabular-nums">{phrases} / {PHRASES}</span>
+            </button>
+          ))}
+          {student && !late && !drilling && <DeviceCheck />}
           {!student && <InviteCard code={p.code} />}
         </div>
       </div>
