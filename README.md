@@ -88,9 +88,9 @@ slides and practise their first words until the teacher presses start. No call i
 yet, so waiting uses no LiveKit minutes (only the teacher's own connection does).
 
 **Presentations in Buddy Talk**, always 1:1: each pupil presents slides to the
-buddy and is stopped twice for a question. As soon as
+buddy and answers questions from the list afterwards. As soon as
 a pupil's slides pass the automatic safety check, the AI reads them and writes
-three questions (`readMyDeck`); the teacher can change them but need not. At a
+the lines, the summary and five questions (`readMyDeck`); the teacher can change them but need not. At a
 stop the listener chooses "I will ask my own question" (sees only the first
 words) or "I will read a question". Pairs then give each other stickers, and the
 AI drafts feedback for everyone from the counts and the teacher's quick checks; the
