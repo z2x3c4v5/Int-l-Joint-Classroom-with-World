@@ -8,7 +8,7 @@ import { demoFace } from '../lib/demoFaces';
 import { filesToPages, MAX_PAGES, type DeckPage } from '../lib/deck';
 import { cardNow } from '../lib/classMode';
 import { BASIC_LINES, NO_HELP, takeHint, takeVoice, type HintLine, type RoomHelp } from '../../functions/src/help';
-import { addMinute, basicReview, chooseAsk, collect, giveStickers, lastStep, DECK_PROMPT, liveStep, newShow, nextStep, parseDeck, startOrder, STICKER_MS, chatting, turnOf, type AskCard, type Checks, type ShowRecord } from '../../functions/src/show';
+import { addMinute, basicReview, chooseAsk, collect, deckCards, type DeckHelp, giveStickers, lastStep, DECK_PROMPT, liveStep, newShow, nextStep, parseDeck, startOrder, STICKER_MS, chatting, turnOf, type Checks, type ShowRecord } from '../../functions/src/show';
 import type { ApprovedAsks, ShowMove } from '../hooks/useShow';
 import { deckKey, visiblePages } from '../lib/deck';
 import { demoAi } from '../lib/demoAi';
@@ -56,22 +56,65 @@ const HINTS: HintLine[][] = [
 const TURN = ['저는 나시르막을 제일 좋아해요. 코코넛 밥에 매운 소스를 곁들인 음식이에요. 한국에도 비슷한 게 있나요?', 'I like bibimbap best. It is rice with vegetables and spicy sauce, so I think they are a little similar!'];
 const typed = (s: string, from: number, ms: number, now: number) => s.slice(0, Math.max(0, Math.floor(((now - from) / ms) * s.length)));
 
-/** Sample questions, as the AI would draft them from these slides. */
-const ASKS: Record<string, { about: string; asks: AskCard[] }> = {
-  [ME]: { about: 'Bibimbap: what is in it and how to eat it.', asks: [
-    { q: 'What do you put in first?', begin: 'What do you …', answer: 'I put ___ in first.', ko: '뭘 먼저 넣어?' },
-    { q: 'Is it very spicy?', begin: 'Is it …', answer: "Yes, it is. / No, it isn't, because ___.", ko: '많이 매워?' },
-    { q: 'Do you know a dish like this from my country?', begin: 'Do you know …', answer: 'Yes, I know ___.', ko: '우리나라에도 비슷한 음식이 있는 거 알아?' },
-  ] },
-  [MARY]: { about: 'A beach by day and by night.', asks: [
-    { q: 'What do you do at the beach?', begin: 'What do you …', answer: 'I usually ___ at the beach.', ko: '바닷가에서 뭘 해?' },
-    { q: 'Do you like the day or the night more?', begin: 'Do you like …', answer: 'I like the ___ more because ___.', ko: '낮이 좋아, 밤이 좋아?' },
-    { q: 'Is there a beach like this in Korea?', begin: 'Is there …', answer: 'Yes, there is ___.', ko: '한국에도 이런 바닷가가 있어?' },
-  ] },
+/** What the AI would make of these slides. */
+const MADE: Record<string, Omit<DeckHelp, 'small'> & { about: string }> = {
+  [ME]: {
+    about: 'Bibimbap: what is in it and how to eat it.',
+    sum: { en: 'This talk is about bibimbap, a Korean food. You mix rice, vegetables and an egg.', ko: '한국 음식 비빔밥 이야기예요. 밥에 채소와 달걀을 넣고 비벼 먹어요.' },
+    words: [{ en: 'rice', ko: '밥' }, { en: 'vegetables', ko: '채소' }, { en: 'spicy sauce', ko: '매운 소스' }, { en: 'mix', ko: '비비다' }],
+    say: [
+      { en: 'Hello! Today I will talk about my favorite food, bibimbap.', ko: '안녕! 오늘은 내가 가장 좋아하는 음식, 비빔밥을 이야기할게.' },
+      { en: 'It has rice, spinach, cucumber, carrots and a fried egg.', ko: '밥, 시금치, 오이, 당근, 달걀 프라이가 들어 있어.' },
+      { en: 'Add spicy sauce and mix it all together. Thank you for listening!', ko: '매운 소스를 넣고 모두 비벼. 들어 줘서 고마워!' },
+    ],
+    asks: [
+      { q: 'What is in bibimbap?', answer: 'It has ___ and ___ in it.', ko: '비빔밥에는 뭐가 들어 있어?' },
+      { q: 'Is the sauce very spicy?', answer: "Yes, it is. / No, it isn't.", ko: '소스가 많이 매워?' },
+      { q: 'Why do you like bibimbap?', answer: 'I like it because ___.', ko: '왜 비빔밥을 좋아해?' },
+      { q: 'Who makes bibimbap at your home?', answer: 'My ___ makes it.', ko: '집에서 누가 비빔밥을 만들어?' },
+      { q: 'Do you know a food like this from my country?', answer: 'Yes, I know ___. / Not yet. Tell me!', ko: '우리나라에도 비슷한 음식이 있는 거 알아?' },
+    ],
+  },
+  [MARY]: {
+    about: 'A beach by day and by night.',
+    sum: { en: 'This talk is about a beach. You can see it in the day and at night.', ko: '바닷가 이야기예요. 낮의 모습과 밤의 모습을 보여 줘요.' },
+    words: [{ en: 'beach', ko: '바닷가' }, { en: 'lantern', ko: '등불' }, { en: 'fireworks', ko: '불꽃놀이' }, { en: 'at night', ko: '밤에' }],
+    say: [
+      { en: 'Hello! Today I will talk about the beach.', ko: '안녕! 오늘은 바닷가를 이야기할게.' },
+      { en: 'At night, there are lanterns and fireworks.', ko: '밤에는 등불과 불꽃놀이가 있어.' },
+      { en: 'Any questions? Thank you for listening!', ko: '질문 있어? 들어 줘서 고마워!' },
+    ],
+    asks: [
+      { q: 'What do you do at the beach?', answer: 'I usually ___ at the beach.', ko: '바닷가에서 뭘 해?' },
+      { q: 'What can I eat there at night?', answer: 'You can eat ___.', ko: '밤에 거기서 뭘 먹을 수 있어?' },
+      { q: 'Do you like the day or the night more?', answer: 'I like the ___ more because ___.', ko: '낮이 좋아, 밤이 좋아?' },
+      { q: 'Who do you go there with?', answer: 'I go there with my ___.', ko: '거기 누구랑 가?' },
+      { q: 'Do you want to see a beach in Korea?', answer: 'Yes! I want to ___.', ko: '한국 바닷가도 보고 싶어?' },
+    ],
+  },
 };
 
 /** What the AI would make of a topic typed by the teacher. */
-const LESSON: Lesson = newLesson('', '', { unit: 'country' })!;
+const LESSON: Lesson = {
+  ko: '우리가 소개하는 우리나라', en: 'Our country, our stories',
+  cards: [
+    { q: 'What is your country famous for?', starter: 'My country is famous for ___.', ko: '너희 나라는 뭐가 유명해?' },
+    { q: 'What place should I visit first?', starter: 'You should visit ___ first.', ko: '내가 어디를 가장 먼저 가 보면 좋을까?' },
+    { q: 'What food should I try there?', starter: 'You should try ___. It is ___.', ko: '거기서 어떤 음식을 먹어 보면 좋을까?' },
+    { q: 'What do you like most about your country?', starter: 'I like ___ because ___.', ko: '너희 나라의 어떤 점이 가장 좋아?' },
+    { q: 'What do you want to know about my country?', starter: 'I want to know about ___.', ko: '우리나라에 대해 뭐가 궁금해?' },
+  ],
+  small: [
+    { q: 'What should I do in your country?', ko: '너희 나라에 가면 뭘 해 보면 좋을까?', picks: [
+      { e: '🏖️', en: 'Go to the beach.', ko: '바닷가 가기' }, { e: '🍽️', en: 'Eat a lot!', ko: '많이 먹기' }, { e: '⛰️', en: 'Climb a mountain.', ko: '산 오르기' },
+      { e: '🛍️', en: 'Go to a market.', ko: '시장 구경' }, { e: '🏯', en: 'See old buildings.', ko: '옛 건물 보기' }, { e: '🎤', en: 'Sing with me!', ko: '같이 노래하기' },
+    ] },
+    { q: 'What do you want to see in my country?', ko: '우리나라에서 뭘 보고 싶어?', picks: [
+      { e: '🌊', en: 'I want to see the sea.', ko: '바다' }, { e: '🌳', en: 'I want to see the forests.', ko: '숲' }, { e: '🌃', en: 'I want to see the big city.', ko: '큰 도시' },
+      { e: '🏫', en: 'I want to see your school.', ko: '너희 학교' }, { e: '🎆', en: 'I want to see a festival.', ko: '축제' }, { e: '🐯', en: 'I want to see the animals.', ko: '동물' },
+    ] },
+  ],
+};
 
 const SLIDE_TALK: Record<string, SmallCard[]> = {
   [ME]: [{ q: 'What do you want in your bibimbap?', ko: '비빔밥에 뭘 넣고 싶어?', picks: [
@@ -127,7 +170,6 @@ export default function ClassDemo() {
 
   // AI help, simulated with the same limits the server uses.
   const [helps, setHelps] = useState<Record<string, RoomHelp>>({});
-  const [stuckAt, setStuckAt] = useState(0);
   async function helpFor(id: string, kind: 'hint' | 'voice', s: ClassState): Promise<string | null> {
     const t = Date.now();
     const { i } = cardNow(s, t);
@@ -143,7 +185,7 @@ export default function ClassDemo() {
 
   // Pair presentations: the same rules as the server, with a partner who plays along.
   const [talks, setTalks] = useState<Record<string, ShowRecord>>({});
-  const [asks, setAsks] = useState<Record<string, ApprovedAsks>>({ [ME]: { cards: ASKS[ME].asks, key: deckKey(visiblePages(DECKS[ME])), small: SLIDE_TALK[ME] }, [MARY]: { cards: ASKS[MARY].asks, key: deckKey(visiblePages(DECKS[MARY])), small: SLIDE_TALK[MARY] } });
+  const [asks, setAsks] = useState<Record<string, ApprovedAsks>>(() => Object.fromEntries([ME, MARY].map((u) => [u, deckCards({ ...MADE[u], small: SLIDE_TALK[u] }, deckKey(visiblePages(DECKS[u])))])));
   // My own pictures get real questions where the page can ask an AI.
   const [aiState, setAiState] = useState<'reading' | 'basic' | 'demo'>('demo');
   const mine = decks[ME] ?? [];
@@ -160,7 +202,7 @@ export default function ClassDemo() {
       setAiState('reading');
       const d = await readSlides(ME).catch((err: unknown) => (console.error(err), undefined));
       if (stop) return;
-      if (d?.asks.length) setAsks((all) => ({ ...all, [ME]: { cards: d.asks, small: d.small, key: myKey } }));
+      if (d?.asks.length) setAsks((all) => ({ ...all, [ME]: deckCards(d, myKey) }));
       else setAiState(d === null ? 'demo' : 'basic');
     }, 1500);
     return () => {
@@ -178,15 +220,19 @@ export default function ClassDemo() {
   useEffect(() => {
     if (!myRec || !at || !myShow) return;
     const turn = turnOf(myRec, at.step);
-    if (turn.kind === 'talk' && !turn.n) setMembers((l) => l.map((m) => (m.uid === turn.presenter ? { ...m, page: 0 } : m)));
+    if (turn.kind === 'talk') setMembers((l) => l.map((m) => (m.uid === turn.presenter ? { ...m, page: 0 } : m)));
     const later = (ms: number, f: (r: ShowRecord) => ShowRecord | null) => setTimeout(() => patchRec(myShow.id, f), ms);
     const ids: ReturnType<typeof setTimeout>[] = [];
     if (turn.kind === 'stickers') for (const u of myRec.order) { if (u !== ME) ids.push(later(2500, (r) => giveStickers(r, u, ME, ['clear', 'fun']))); }
-    else if (turn.kind === 'ask' && turn.asker !== ME) ids.push(later(2500, (r) => chooseAsk(r, turn.asker, at.step, 'read', turn.n, Date.now())));
-    if (turn.kind === 'ask' && turn.asker !== ME && turn.presenter !== ME) ids.push(later(9000, (r) => nextStep(r, at.step, Date.now())));
+    else if (turn.kind === 'ask' && turn.presenter === ME) {
+      // My buddy asks three of the questions, one after the other.
+      const u = turn.listeners[0];
+      [0, 2, 4].forEach((k, i) => ids.push(later(2500 + i * 12_000, (r) => chooseAsk(r, u, at.step, 'read', k, Date.now()))));
+      ids.push(later(38_000, (r) => nextStep(r, at.step, Date.now())));
+    }
     else if (turn.kind === 'talk' && turn.presenter !== ME) {
-      ids.push(setTimeout(() => setMembers((l) => l.map((m) => (m.uid === turn.presenter ? { ...m, page: (m.page ?? 0) + 1 } : m))), 5000));
-      ids.push(later(10_000, (r) => nextStep(r, at.step, Date.now())));
+      ids.push(setTimeout(() => setMembers((l) => l.map((m) => (m.uid === turn.presenter ? { ...m, page: 1 } : m))), 6000), setTimeout(() => setMembers((l) => l.map((m) => (m.uid === turn.presenter ? { ...m, page: 2 } : m))), 12_000));
+      ids.push(later(18_000, (r) => nextStep(r, at.step, Date.now())));
     }
     return () => ids.forEach(clearTimeout);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -232,15 +278,15 @@ export default function ClassDemo() {
       )])) }));
       setState({ ...state, phase: 'show', waiting: false, round: state.round + 1, topicId: '', custom: null, groups, notice: '', startedAt: t, endsAt, plannedMs: a.minutes * 60_000 });
     } else if (a.action === 'cards') {
-      setAsks((all) => ({ ...all, [a.uid]: { cards: a.cards, key: a.key } }));
+      setAsks((all) => ({ ...all, [a.uid]: all[a.uid]?.key === a.key ? { ...all[a.uid], cards: a.cards } : { cards: a.cards, key: a.key } }));
       setNotes((n) => ({ ...n, [a.uid]: { ...n[a.uid], about: a.about } }));
     } else if (a.action === 'check') setNotes((n) => ({ ...n, [a.uid]: { ...n[a.uid], checks: a.checks } }));
     else if (a.action === 'review') setReports((r) => ({ ...r, [a.uid]: a.text }));
     else if (a.action === 'lesson') {
-      const was = newLesson(a.ko, a.en, { unit: a.unit, keys: a.keys });
+      const was = newLesson(a.ko, a.en);
       setState({ ...state, lesson: was });
-      if (was && !was.unit) {
-        void demoAi(`${LESSON_PROMPT}\n\n${JSON.stringify({ topic: a.ko || a.en, inEnglish: a.en || undefined, keyExpressions: a.keys || undefined })}`)
+      if (was) {
+        void demoAi(`${LESSON_PROMPT}\n\n${JSON.stringify({ topic: a.ko || a.en, inEnglish: a.en || undefined })}`)
           .then((text) => text && setState((s) => (s.lesson === was ? { ...s, lesson: parseLesson(text, was) } : s))).catch(console.error);
       }
     }
@@ -279,13 +325,6 @@ export default function ClassDemo() {
   if (aid?.voiceUntil && group) {
     for (const u of group.uids) captions[u] = u === ME ? typed(TURN[1], aid.voiceFrom + 11_000, 8000, now) : typed(TURN[0], aid.voiceFrom + 1500, 9000, now);
   }
-  // Shows what happens when nobody speaks: a hint comes by itself.
-  const stuck = stuckAt > 0 && !!group && role === 'student' && phase === 'pairs' && now - stuckAt > 8000 && !aid;
-  useEffect(() => {
-    if (stuck && group) void helpFor(group.id, 'hint', state);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stuck]);
-
   const rows = () => collect(talks, Object.fromEntries(members.map((m, i) => [m.uid, 45 + ((i * 37) % 120)])), notes);
 
   const media: Record<string, PersonMedia> = {};
@@ -293,7 +332,7 @@ export default function ClassDemo() {
     const own = u === ME && role === 'student';
     media[u] = {
       videoEl: FACES.get(u) ?? null, camOn: (!own || cam) && (!saver || own), micOn: !own || mic, isLocal: own,
-      speaking: !(stuckAt && phase === 'pairs' && !aid?.lines) && Math.floor(now / 4000) % talking.length === i && (!own || mic),
+      speaking: Math.floor(now / 4000) % talking.length === i && (!own || mic),
     };
   });
   // The teacher is with the class, except while pupils talk among themselves.
@@ -325,15 +364,6 @@ export default function ClassDemo() {
           setRole('student');
           void control({ action: 'show', minutes: 12 }).then(() => setTalks((all) => Object.fromEntries(Object.entries(all).map(([id, r]) => [id, r.order.includes(ME) ? { ...r, step: lastStep(r), from: Date.now() - STICKER_MS } : r]))));
         })}
-        {jump(ko ? '1:1 짝꿍 톡: 질문 카드' : 'Buddy Talk: cards', phase === 'pairs' && !stuckAt, () => {
-          setStuckAt(0);
-          void control({ action: 'round', topicId: 'lesson', minutes: 5 });
-        })}
-        {jump(ko ? '대화가 막혔을 때' : 'When a pair is stuck', phase === 'pairs' && !!stuckAt, () => {
-          setRole('student');
-          setStuckAt(Date.now());
-          void control({ action: 'round', topicId: 'food', minutes: 5 }).then(() => setState((s) => ({ ...s, aiHint: true })));
-        })}
       </div>
       <div className="relative flex-1 min-h-0" style={{ transform: 'translateZ(0)' }}>
         <ClassView
@@ -355,9 +385,12 @@ export default function ClassDemo() {
           onShow={onShow}
           onAnalyze={async (u) => {
             const d = await readSlides(u).catch(() => null);
-            if (d?.asks.length) return d;
+            if (d?.asks.length) {
+              setAsks((all) => ({ ...all, [u]: deckCards(d, deckKey(visiblePages(decks[u]))) }));
+              return d;
+            }
             await new Promise((r) => setTimeout(r, 1500));
-            return ASKS[u] ?? ASKS[ME];
+            return MADE[u] ?? MADE[ME];
           }}
           onReport={async () => ({ rows: rows() })}
           onReviews={async () => {

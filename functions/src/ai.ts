@@ -31,7 +31,7 @@ export async function aiChat(system: string, user: string, images: string[] = []
     body: JSON.stringify({
       model: modelOverride() || p.model,
       // Newer models spend part of this on thinking before they answer.
-      max_completion_tokens: 4000,
+      max_completion_tokens: 6000,
       messages: [
         { role: 'system', content: system },
         {

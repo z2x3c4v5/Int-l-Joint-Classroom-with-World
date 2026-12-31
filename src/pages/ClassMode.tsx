@@ -110,7 +110,7 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
 
   // Every presentation starts on its first slide.
   useEffect(() => {
-    if (myTalk && !turn.n) cls.setPage(0);
+    if (myTalk) cls.setPage(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myTalk, step]);
 
@@ -214,7 +214,7 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
     try {
       await httpsCallable(functions, 'classControl')({ code: sessionCode, passcode, ...a });
       // Questions about a new topic write themselves in the background; until then plain ones are ready.
-      if (a.action === 'lesson' && !a.unit && a.ko.trim() + a.en.trim()) askAi({ kind: 'lesson' }).catch(console.error);
+      if (a.action === 'lesson' && a.ko.trim() + a.en.trim()) askAi({ kind: 'lesson' }).catch(console.error);
       // The weather is read again before each 1:1 unless it is fresh. Without it there are just no weather questions.
       const world = a.action === 'places' ? newWorld(a.home, a.away) : a.action === 'show' || a.action === 'lobby' ? state.world : null;
       if (WORLD_TALK && world && Date.now() - world.at > WEATHER_MS) {

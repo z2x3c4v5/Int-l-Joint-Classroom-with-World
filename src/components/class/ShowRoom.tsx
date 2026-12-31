@@ -12,7 +12,7 @@ import Icon, { type IconName } from '../Icon';
 import { clock } from '../../lib/classMode';
 import { deckKey, visiblePages } from '../../lib/deck';
 import { useI18n } from '../../lib/i18n';
-import { BASIC_ASKS, CUE_MS, MEET_MS, STICKERS, STICKER_MS, chatting, lastStep, liveStep, turnOf } from '../../../functions/src/show';
+import { BASIC_ASKS, CUE_MS, MEET_MS, STICKERS, STICKER_MS, askedAt, basicSay, chatting, lastStep, liveStep, turnOf, type Line } from '../../../functions/src/show';
 
 const BIG = 'min-h-13 px-4 py-2 rounded-xl font-extrabold flex items-center justify-center gap-2 disabled:opacity-50';
 export const STICKER_ICON: Record<(typeof STICKERS)[number], IconName> = { clear: 'sound', fun: 'heart', new: 'spark' };
@@ -40,7 +40,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
   // The host: who my friend is, who starts, and "start now" for every speaker. Nobody has to decide or ask.
   const opening = !!rec && step === 0 && p.now < rec.from;
   const now1 = rec && !finished && step >= 0 ? turnOf(rec, step) : null;
-  const speaker = now1?.kind === 'talk' && !now1.n ? now1.presenter : '';
+  const speaker = now1?.kind === 'talk' ? now1.presenter : '';
   const cue = !!speaker && (opening ? rec!.from - p.now < MEET_MS - 3000 : step > 0 && p.now - live!.from < CUE_MS);
   useEffect(() => {
     if (cue && inRoom) speak(speaker !== me ? 'Now, listen to your friend.' : step ? "It's your turn. Please start your presentation!" : 'You go first. Please start your presentation!');
@@ -48,12 +48,19 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
   }, [cue, speaker]);
 
   // Nobody has to know what to do in a silence: the room goes on by itself.
-  const chosen = !!rec?.asks?.[`s${step}`];
-  const quiet = useQuiet(`${step}${chosen}`, cue || opening || (rec?.order ?? []).some((u) => p.media[u]?.speaking), p.now);
+  const asked = rec && now1?.kind === 'ask' ? askedAt(rec, step) : [];
+  const quiet = useQuiet(`${step}-${asked.length}`, cue || opening || (rec?.order ?? []).some((u) => p.media[u]?.speaking), p.now);
   const lead = inRoom && quiet >= LEAD_MS;
-  const undecided = lead && now1?.kind === 'ask' && now1.asker === me && !chosen;
+  // The list of questions, or the one I am asking right now.
+  const [list, setList] = useState(true);
+  useEffect(() => setList(true), [step]);
+  const pick = (how: 'own' | 'read', k: number) => {
+    setList(false);
+    void p.onShow({ kind: 'ask', step, how, k });
+  };
+  const undecided = lead && now1?.kind === 'ask' && now1.listeners[0] === me && !asked.length;
   useEffect(() => {
-    if (undecided && now1?.kind === 'ask') void p.onShow({ kind: 'ask', step, how: 'read', k: now1.n });
+    if (undecided) pick('read', 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [undecided]);
 
@@ -83,12 +90,12 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
   );
   const friends = rec.order.filter((u) => u !== me);
 
-  const ask = rec.asks?.[`s${step}`];
-  // Only questions about the very slides on screen.
-  const made = p.asks[presenter];
-  const ready = pages.length && made?.key === deckKey(pages) ? made.cards : [];
-  const plain = [...(p.state.lesson?.asks ?? []), ...BASIC_ASKS];
-  const cards = BASIC_ASKS.map((_, i) => ready[i] ?? plain[i]);
+  const ask = asked[asked.length - 1];
+  // Only what the AI made of the very slides on screen.
+  const made = pages.length && p.asks[presenter]?.key === deckKey(pages) ? p.asks[presenter] : null;
+  const cards = made?.cards.length ? made.cards : BASIC_ASKS;
+  const byAi = cards !== BASIC_ASKS;
+  const picking = turn.kind === 'ask' && turn.listeners.includes(me) && (list || ask?.uid !== me);
   let body: ReactNode;
   if (turn.kind === 'stickers') {
     body = (
@@ -122,9 +129,9 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
   } else if (turn.kind === 'talk') {
     body = presenter === me ? (
       <>
-        <Title>{t(turn.n ? 'show.youAgain' : 'show.you')}</Title>
-        <div className={`grid gap-2.5 tight:gap-1.5 ${pages.length ? 'lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start' : ''}`}>
-          <Script key={step} lines={script(p.state.lesson?.say, turn.n)} lead={quiet} />
+        <Title>{t('show.you')}</Title>
+        <div className={`grid gap-2.5 tight:gap-1.5 ${pages.length ? 'lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center' : ''}`}>
+          {pages.length ? <SayLine key={page} line={(made?.say?.[page]?.en && made.say[page]) || basicSay(page, pages.length)} label={t('show.sayPage', { n: page + 1 })} lead={lead} /> : <Script lead={lead} />}
           {next(t('show.toAsk'))}
         </div>
         {slow && <p className="tight:hidden text-ink/75">{t('class.slow')}</p>}
@@ -132,14 +139,30 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
     ) : (
       <>
         <Title>{t('show.listen', { name: nameOf(presenter) })}</Title>
-        <p className="sm:text-lg tight:text-sm text-ink/75">{t(turn.asker === me ? 'show.soonYou' : 'show.soon')}</p>
+        {made?.sum && (
+          <div className="rounded-xl bg-sun/35 px-3 py-2 tight:py-1 leading-snug">
+            <p className="text-xs sm:text-sm font-bold text-ink/75 tight:hidden">{t('show.about')}</p>
+            <p lang={lang} className="font-bold tight:text-sm">{made.sum[lang] || made.sum.en}</p>
+          </div>
+        )}
+        {!!made?.words?.length && (
+          <ul aria-label={t('show.words')} className="flex flex-wrap gap-1.5">
+            {made.words.map((w) => (
+              <li key={w.en}>
+                <button onClick={() => void speak(w.en)} className="min-h-10 tight:min-h-8 px-3 rounded-full bg-floor hover:bg-wall text-sm flex items-center gap-1.5">
+                  <Icon name="sound" size={15} /><b lang="en">{w.en}</b>{lang === 'ko' && <span className="text-ink/75">{w.ko}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!made && <p className="sm:text-lg tight:text-sm text-ink/75">{t('show.soon')}</p>}
         {inRoom && (
-          <ul aria-label={t('lead.react')} className="grid grid-cols-2 gap-2">
+          <ul aria-label={t('lead.react')} className="flex flex-wrap gap-1.5 short:hidden">
             {REACT.map((k) => (
-              <li key={k} className="grid">
-                <button onClick={() => { p.onSay(k); if (lang === 'ko') void speak(RESCUE[k].en); }} className="min-h-12 tight:min-h-10 px-3 py-1 rounded-xl bg-floor hover:bg-wall text-left text-sm sm:text-base leading-tight flex items-center gap-2">
-                  <span aria-hidden className="text-xl">{RESCUE[k].e}</span>
-                  <span><b lang="en" className="block">{RESCUE[k].en}</b>{lang === 'ko' && <span className="block text-xs text-ink/70 tight:hidden">{RESCUE[k].ko}</span>}</span>
+              <li key={k}>
+                <button title={RESCUE[k][lang]} onClick={() => { p.onSay(k); if (lang === 'ko') void speak(RESCUE[k].en); }} className="min-h-10 px-3 rounded-full bg-ink/8 hover:bg-ink/15 text-sm font-bold flex items-center gap-1.5">
+                  <span aria-hidden>{RESCUE[k].e}</span> <span lang={lang}>{RESCUE[k][lang]}</span>
                 </button>
               </li>
             ))}
@@ -148,52 +171,61 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
       </>
     );
   } else {
-    const card = ask && cards[ask.k];
-    const spare = ask && ask.k !== 2 ? 2 : turn.n;
-    body = turn.asker === me ? (
-      !ask ? (
+    const card = ask?.how === 'read' ? cards[ask.k] ?? cards[0] : null;
+    const mineNow = picking ? null : ask;
+    const done = new Set(asked.filter((a) => a.how === 'read').map((a) => a.k));
+    body = turn.listeners.includes(me) ? (
+      mineNow ? (
         <>
-          <Title>{t('show.choose')}</Title>
-          <div className="grid gap-2 short:grid-cols-2">
-            <button disabled={busy} onClick={() => void act({ kind: 'ask', step, how: 'own', k: turn.n })} className={`${BIG} bg-sun`}><Icon name="talk" /> {t('show.own')}</button>
-            <button disabled={busy} onClick={() => void act({ kind: 'ask', step, how: 'read', k: turn.n })} className={`${BIG} bg-floor`}><Icon name="copy" /> {t(ready.length ? 'show.readAi' : 'show.read')}</button>
-          </div>
-        </>
-      ) : ask.how === 'own' ? (
-        <>
-          <Title>{t('show.ownNow')}</Title>
-          <Say label={t('show.begin')} en={card!.begin} lead={lead} />
+          {!card ? <Title>{t('show.ownNow')}</Title> : (
+            <>
+              {lead ? <LeadNote on en={card.q} /> : <p className="font-bold text-ink/75 tight:text-sm">{t('show.readNow')}</p>}
+              <div className="flex items-start gap-2">
+                <p lang="en" className="flex-1 text-2xl lg:text-3xl tight:text-lg font-extrabold leading-tight text-balance">{card.q}</p>
+                <Listen en={card.q} />
+              </div>
+              {lang === 'ko' && <p className="text-ink/75 tight:text-sm">{card.ko}</p>}
+            </>
+          )}
           <div className="grid grid-cols-2 gap-2">
-            <button disabled={busy} onClick={() => void act({ kind: 'ask', step, how: 'read', k: turn.n })} className={`${BIG} bg-ink/8 text-sm`}>{t('show.helpMe')}</button>
-            {next(t('show.asked'))}
+            <button onClick={() => setList(true)} className={`${BIG} bg-sun`}>{t('show.other')}</button>
+            {next(t('show.asked'), 'bg-ink/8')}
           </div>
         </>
       ) : (
         <>
-          {lead ? <LeadNote on en={card!.q} /> : <p className="font-bold text-ink/75">{t('show.readNow')}</p>}
-          <div className="flex items-start gap-2">
-            <p lang="en" className="flex-1 text-2xl lg:text-3xl tight:text-lg font-extrabold leading-tight text-balance">{card!.q}</p>
-            <Listen en={card!.q} />
-          </div>
-          {lang === 'ko' && <p className="text-ink/75">{card!.ko}</p>}
-          <div className="grid grid-cols-2 gap-2">
-            <button disabled={busy} onClick={() => void act({ kind: 'ask', step, how: 'read', k: spare })} className={`${BIG} bg-ink/8 text-sm`}>{t('show.other')}</button>
-            {next(t('show.asked'))}
-          </div>
+          <div className="short:hidden"><Title>{t('show.choose')}</Title></div>
+          {ask && ask.uid !== me && card && <p className="text-sm font-bold">{t('show.theyAsked', { name: nameOf(ask.uid) })} <span lang="en">{card.q}</span></p>}
+          <ul className="grid gap-1.5 sm:gap-2 sm:grid-cols-2">
+            {cards.map((c, k) => (
+              <li key={k} className={`flex items-center gap-1.5 pr-1.5 rounded-xl ${done.has(k) ? 'bg-ink/6 text-ink/70' : 'bg-floor hover:bg-wall'}`}>
+                <button onClick={() => pick('read', k)} className="flex-1 self-stretch min-h-12 tight:min-h-10 pl-3 pr-1 py-1.5 tight:py-1 rounded-xl text-left leading-tight">
+                  <b lang="en" className="block sm:text-lg tight:text-sm short:text-xs">{done.has(k) && '✓ '}{c.q}</b>
+                  {lang === 'ko' && <span className="block text-sm tight:text-xs text-ink/75">{c.ko}</span>}
+                </button>
+                <span className="short:hidden"><Listen en={c.q} small /></span>
+              </li>
+            ))}
+            <li className="grid"><button onClick={() => pick('own', 0)} className="min-h-12 tight:min-h-10 px-3 rounded-xl bg-sun font-extrabold tight:text-sm text-left flex items-center gap-2"><Icon name="talk" /> {t('show.own')}</button></li>
+          </ul>
+          <button disabled={busy} onClick={() => void act({ kind: 'next', step })} className="self-end min-h-10 tight:min-h-8 px-3 rounded-lg text-sm font-bold bg-ink/8 hover:bg-ink/15">{t('show.asked')}</button>
         </>
       )
     ) : presenter === me ? (
       <>
-        <Title>{t('show.answer', { name: nameOf(turn.asker) })}</Title>
-        {ask?.how === 'read' && <p lang="en" className="text-xl lg:text-2xl tight:text-base font-extrabold leading-tight">{card!.q}</p>}
-        {ask?.how === 'read' && lang === 'ko' && <p className="text-ink/75 short:hidden">{card!.ko}</p>}
-        <Row>
-          <Say label={t('show.answerSay')} en={ask?.how === 'read' && card!.answer ? card!.answer : 'Good question! I think ___.'} lead={lead} />
-          {next(t('show.answered'), 'bg-ink/8')}
-        </Row>
+        <Title>{t(ask ? 'show.answer' : 'show.answerSoon', { name: nameOf(ask?.uid ?? turn.listeners[0] ?? '') })}</Title>
+        {card && <p lang="en" className="text-xl lg:text-2xl tight:text-base font-extrabold leading-tight">{card.q}</p>}
+        {card && lang === 'ko' && <p className="text-ink/75 short:hidden">{card.ko}</p>}
+        <div className="grid gap-2 tight:gap-1.5 lg:grid-cols-[minmax(0,1fr)_auto] short:grid-cols-[minmax(0,1fr)_auto] items-center">
+          {ask ? <Say key={asked.length} label={t('show.answerSay')} en={card?.answer || 'Good question! I think ___.'} lead={lead} /> : <span className="max-lg:hidden" />}
+          <button disabled={busy} onClick={() => void act({ kind: 'next', step })} className="justify-self-end min-h-10 px-3 rounded-lg text-sm font-bold bg-ink/8 hover:bg-ink/15">{t('show.answered')}</button>
+        </div>
       </>
     ) : (
-      <Title>{t('show.asking', { name: nameOf(turn.asker) })}</Title>
+      <>
+        <Title>{t('show.asking', { name: nameOf(presenter) })}</Title>
+        {card && <p lang="en" className="text-xl font-extrabold">{card.q}</p>}
+      </>
     );
   }
 
@@ -207,7 +239,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
         people={rec.order.map((uid) => ({ uid, member: member(uid) }))}
       />
     )}
-    <div className={`${facesOnly ? 'gc-talk' : 'gc-zone'} min-h-0 min-w-0 px-2 sm:px-4`}>
+    <div className={`${facesOnly ? 'gc-talk' : picking ? 'gc-zone gc-pick' : 'gc-zone'} min-h-0 min-w-0 px-2 sm:px-4`}>
       {/* Nothing to show but each other: the same big face as in small talk. */}
       {facesOnly ? (
         <div className="relative min-w-0 min-h-0 grid grid-flow-col auto-cols-fr gap-2" style={{ gridArea: 'cams' }}>
@@ -228,19 +260,19 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
       <section className="gc-letter min-w-0 min-h-0" style={{ gridArea: 'letter' }}>
         <div className="h-full overflow-y-auto bg-white rounded-lg p-3 sm:px-5 sm:py-4 tight:px-3 tight:py-1.5 flex flex-col gap-2.5 tight:gap-1.5">
           <div className="flex items-center justify-between gap-3 text-sm">
-            <span className="font-bold truncate">{ask?.how === 'read' && ready[ask.k] ? <ByAi /> : turn.kind === 'stickers' ? t('class.phase.buddy') : t('show.whose', { name: nameOf(presenter) })}</span>
+            <span className="font-bold truncate">{turn.kind === 'ask' && byAi ? <ByAi /> : turn.kind === 'stickers' ? t('class.phase.buddy') : t('show.whose', { name: nameOf(presenter) })}</span>
             <span className={`font-extrabold tabular-nums whitespace-nowrap rounded-full px-3 py-1 text-white ${turn.kind === 'ask' ? 'bg-intl' : 'bg-ink'}`}>
               {live.until === Infinity ? (p.now < p.state.endsAt ? `${t('class.timeLeft')} ${clock(p.state.endsAt - p.now)}` : t('small.until')) : clock(live.until - p.now)}
             </span>
           </div>
           <div className="flex items-center gap-1.5" role="img" aria-label={t('show.progress', { n: Math.min(step + 1, lastStep(rec)), total: lastStep(rec) })}>
             {Array.from({ length: lastStep(rec) }, (_, i) => (
-              <span key={i} className={`h-2 rounded-full ${i % 2 ? 'flex-1' : 'flex-[2]'} ${i < step ? 'bg-board' : i === step ? 'bg-sun' : 'bg-ink/12'}`} />
+              <span key={i} className={`h-2 rounded-full flex-1 ${i < step ? 'bg-board' : i === step ? 'bg-sun' : 'bg-ink/12'}`} />
             ))}
             {/* What all this leads to. */}
             <span className={`rounded-full px-2 text-xs leading-5 font-bold flex items-center gap-1 whitespace-nowrap ${finished ? 'bg-sun' : 'bg-ink/8 text-ink/75'}`}><Icon name="talk" size={14} /> {t('small.title')}</span>
           </div>
-          <div key={`${step}${ask?.how}`} role="status" className="gc-slide flex-1 flex flex-col gap-2.5 tight:gap-1.5 justify-center">{body}</div>
+          <div key={`${step}${list}${ask?.how}${ask?.k}`} role="status" className="gc-slide flex-1 flex flex-col gap-2.5 tight:gap-1.5 justify-center">{body}</div>
         </div>
       </section>
     </div>
@@ -256,27 +288,27 @@ function ByAi() {
 
 const Title = ({ children }: { children: ReactNode }) => <p className="text-xl sm:text-2xl tight:text-lg font-extrabold leading-tight text-balance">{children}</p>;
 
-/** On a wide screen side by side, so that the slides above keep their size. */
-const Row = ({ children }: { children: ReactNode }) => <div className="grid gap-2.5 tight:gap-1.5 lg:grid-cols-[minmax(0,1fr)_auto]">{children}</div>;
-
-/** First half: hello and the first sentences. Second half: the rest and thanks. */
-function script(say: string[] | undefined, n: number): string[] {
-  const all = say?.length ? say : ['This is ___.', 'I like it because ___.'];
-  const half = Math.ceil(all.length / 2);
-  return n ? [...all.slice(half), 'Thank you for listening!'] : ['Hello! Today I will talk about ___.', ...all.slice(0, half)];
+/** What to say about the slide on screen: it changes when the slide does. */
+function SayLine({ line, label, lead }: { line: Line; label: string; lead: boolean }) {
+  const { lang } = useI18n();
+  return (
+    <div className="min-w-0">
+      <Say label={label} en={line.en} lead={lead} />
+      {lang === 'ko' && line.ko && <p className="mt-1 px-3 text-sm text-ink/75 short:hidden">{line.ko}</p>}
+    </div>
+  );
 }
 
-/** One sentence at a time, so that nobody gets lost. A silence brings the current one out loud. */
-function Script({ lines, lead }: { lines: string[]; lead: number }) {
+/** Without slides: one sentence at a time, so that nobody gets lost. */
+function Script({ lead }: { lead: boolean }) {
   const { t } = useI18n();
   const [k, setK] = useState(0);
-  const last = k >= lines.length - 1;
   return (
     <div className="grid short:grid-cols-[minmax(0,1fr)_auto] gap-1.5">
-      <Say key={k} label={`${t('class.sayIt')} ${k + 1} / ${lines.length}`} en={lines[k]} lead={lead >= LEAD_MS} />
+      <SayLine key={k} label={`${t('class.sayIt')} ${k + 1} / 3`} line={basicSay(k, 3)} lead={lead} />
       <div className="flex gap-2">
         {k > 0 && <button onClick={() => setK(k - 1)} className="short:hidden min-h-10 px-3 rounded-xl bg-ink/8 font-bold text-sm">{t('lead.back')}</button>}
-        {!last && <button aria-label={t('lead.next')} onClick={() => setK(k + 1)} className="flex-1 min-h-10 px-3 rounded-xl bg-ink/8 hover:bg-ink/15 font-bold text-sm flex items-center justify-center gap-1"><span className="short:hidden">{t('lead.next')}</span> <Icon name="next" size={16} /></button>}
+        {k < 2 && <button aria-label={t('lead.next')} onClick={() => setK(k + 1)} className="flex-1 min-h-10 px-3 rounded-xl bg-ink/8 hover:bg-ink/15 font-bold text-sm flex items-center justify-center gap-1"><span className="short:hidden">{t('lead.next')}</span> <Icon name="next" size={16} /></button>}
       </div>
     </div>
   );

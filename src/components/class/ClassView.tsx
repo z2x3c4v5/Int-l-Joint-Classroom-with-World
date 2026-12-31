@@ -184,7 +184,7 @@ export default function ClassView(props: ClassViewProps) {
         </main>
         {teacher && <TeacherRail {...p} phase={phase} />}
       </div>
-      {deckOpen && <DeckDialog ai={p.deckAi} asks={p.asks[p.myUid]?.cards} pages={p.decks[p.myUid] ?? []} onAdd={p.onAddPages} onRemove={p.onRemovePage} onClose={() => setDeckOpen(false)} />}
+      {deckOpen && <DeckDialog ai={p.deckAi} made={p.asks[p.myUid]} pages={p.decks[p.myUid] ?? []} onAdd={p.onAddPages} onRemove={p.onRemovePage} onClose={() => setDeckOpen(false)} />}
     </div>
   );
 }

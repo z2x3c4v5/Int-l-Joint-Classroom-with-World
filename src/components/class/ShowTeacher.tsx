@@ -6,7 +6,7 @@ import Icon from '../Icon';
 import { clock, type ClassPhase } from '../../lib/classMode';
 import { deckKey } from '../../lib/deck';
 import { useI18n } from '../../lib/i18n';
-import { BASIC_ASKS, CHECKS, STICKERS, type AskCard, type Checks, type ReportRow } from '../../../functions/src/show';
+import { ASKS_MAX, BASIC_ASKS, CHECKS, STICKERS, type AskCard, type Checks, type Line, type ReportRow } from '../../../functions/src/show';
 
 const PLAIN = 'min-h-11 px-4 py-2 rounded-xl font-bold bg-ink/8 hover:bg-ink/15 disabled:opacity-40';
 const BLUE = 'min-h-11 px-4 py-2 rounded-xl font-extrabold bg-board text-white hover:bg-board-deep disabled:opacity-40';
@@ -109,6 +109,7 @@ export default function ShowTeacher(p: ClassViewProps & { phase: ClassPhase }) {
           urls={current.pages.map((x) => x.url)}
           state={current.state}
           draft={saved.drafts[current.m.uid] ?? (p.asks[current.m.uid] && { ...p.asks[current.m.uid], about: '' })}
+          sum={current.state === 'ready' ? p.asks[current.m.uid]?.sum : null}
           busy={!!p.busy}
           onSafe={async () => {
             if (current.pending.length) await p.onApprove?.(current.pending);
@@ -172,13 +173,14 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
   );
 }
 
-const EMPTY: AskCard = { q: '', begin: '', answer: '', ko: '' };
+const EMPTY: AskCard = { q: '', answer: '', ko: '' };
 
-function AsksDialog({ name, urls, state, draft, busy, onSafe, onAnalyze, onDraft, onApprove, more, onClose }: {
+function AsksDialog({ name, urls, state, draft, sum, busy, onSafe, onAnalyze, onDraft, onApprove, more, onClose }: {
   name: string;
   urls: string[];
   state: string;
   draft?: Draft;
+  sum?: Line | null;
   busy: boolean;
   /** The teacher has checked the slides: the class may see them. */
   onSafe: () => Promise<void>;
@@ -191,7 +193,7 @@ function AsksDialog({ name, urls, state, draft, busy, onSafe, onAnalyze, onDraft
   const { t } = useI18n();
   const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState(false);
-  const cards = draft ? [0, 1, 2].map((i) => draft.cards[i] ?? EMPTY) : null;
+  const cards = draft ? Array.from({ length: ASKS_MAX }, (_, i) => draft.cards[i] ?? EMPTY) : null;
   const edit = (i: number, x: Partial<AskCard>) => onDraft(cards!.map((c, k) => (k === i ? { ...c, ...x } : c)));
 
   async function analyze() {
@@ -235,18 +237,16 @@ function AsksDialog({ name, urls, state, draft, busy, onSafe, onAnalyze, onDraft
             </div>
             <p role="status" className="text-sm empty:hidden">{failed ? <b className="text-intl">{t('ai.failed')}</b> : asking ? t('sh.takes') : ''}</p>
           </div>}
+          {sum && <p className="rounded-2xl bg-sun/35 p-3 leading-snug"><b className="block text-sm">{t('show.about')}</b>{sum.ko}<span lang="en" className="block text-sm">{sum.en}</span></p>}
           {cards && (
             <>
               <ol className="space-y-3">
                 {cards.map((c, i) => (
                   <li key={i} className="rounded-2xl bg-ink/6 p-3 space-y-1.5">
-                    <b className="block text-sm">{t(`sh.q${(i + 1) as 1 | 2 | 3}`)}</b>
+                    <b className="block text-sm">{t('sh.fq', { n: i + 1 })}</b>
                     <input lang="en" aria-label={t('sh.fq', { n: i + 1 })} placeholder="What do you …?" maxLength={140} value={c.q} onChange={(e) => edit(i, { q: e.target.value })} className={`${field} font-bold`} />
                     <input aria-label={t('sh.fko', { n: i + 1 })} placeholder={t('sh.fkoPh')} maxLength={80} value={c.ko} onChange={(e) => edit(i, { ko: e.target.value })} className={field} />
-                    <div className="grid sm:grid-cols-2 gap-1.5">
-                      <label className="text-xs font-bold">{t('sh.fbegin')}<input lang="en" maxLength={60} value={c.begin} onChange={(e) => edit(i, { begin: e.target.value })} className={`${field} font-normal`} /></label>
-                      <label className="text-xs font-bold">{t('sh.fanswer')}<input lang="en" maxLength={100} value={c.answer} onChange={(e) => edit(i, { answer: e.target.value })} className={`${field} font-normal`} /></label>
-                    </div>
+                      <label className="block text-xs font-bold">{t('sh.fanswer')}<input lang="en" maxLength={100} value={c.answer} onChange={(e) => edit(i, { answer: e.target.value })} className={`${field} font-normal`} /></label>
                   </li>
                 ))}
               </ol>

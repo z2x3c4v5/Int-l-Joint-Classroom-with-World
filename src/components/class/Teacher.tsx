@@ -4,7 +4,7 @@ import AiPanel from './AiPanel';
 import ShowTeacher from './ShowTeacher';
 import type { ClassViewProps, Room } from './ClassView';
 import { CountryTag, Face } from './People';
-import LessonFields, { NO_LESSON, type LessonInput } from '../LessonFields';
+import { deckKey, visiblePages } from '../../lib/deck';
 import Icon from '../Icon';
 import { PHRASES } from '../../lib/drill';
 import { TOPICS, cardNow, chatFrom, clock, isWaiting, type ClassAction, type ClassPhase, type ClassState } from '../../lib/classMode';
@@ -103,7 +103,7 @@ function ShowLine({ rec, now }: { rec?: ShowRecord; now: number }) {
   const turn = turnOf(rec, step);
   if (turn.kind === 'stickers') return <>{t(chatting(rec, now) ? 'small.on' : 'show.st')}</>;
   const name = (u: string) => rec.people[u]?.name ?? '';
-  return <>{turn.kind === 'talk' ? t('show.whose', { name: name(turn.presenter) }) : t('show.asking', { name: name(turn.asker) })}</>;
+  return <>{turn.kind === 'talk' ? t('show.whose', { name: name(turn.presenter) }) : t('show.asking', { name: name(turn.presenter) })}</>;
 }
 
 /* ─────────────  the side panel: one job per tab  ───────────── */
@@ -183,21 +183,10 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
 
         {phase === 'lobby' && (
           <>
-            <LessonCard lesson={state.lesson} busy={busy} onSave={(l) => p.onControl?.({ action: 'lesson', ...l }) ?? Promise.resolve(false)} />
+            <LessonCard lesson={state.lesson} busy={busy} onSave={(ko, en) => p.onControl?.({ action: 'lesson', ko, en }) ?? Promise.resolve(false)} />
             {WORLD_TALK && <Places world={state.world} busy={busy} onSave={(home, away) => send({ action: 'places', home, away })} />}
-            <div className="grid sm:max-lg:grid-cols-2 gap-5">
-            <fieldset>
-              <legend className="font-bold mb-1.5">{t('tc.activity')}</legend>
-              <div className="grid grid-cols-2 gap-2">
-                {(['show', 'pairs'] as const).map((x) => (
-                  <button key={x} aria-pressed={x === activity} onClick={() => setActivity(x)} className={`p-3 rounded-2xl text-left ${pick(x === activity)}`}>
-                    <Icon name={x === 'pairs' ? 'talk' : 'picture'} size={28} />
-                    <b className="block mt-1.5">{t(`class.phase.${x}`)}</b>
-                    <span className="block text-xs leading-snug sm:max-lg:hidden">{t(`tc.sub.${x}`)}</span>
-                  </button>
-                ))}
-              </div>
-            </fieldset>
+            {/* The class is about what the pupils made. Cards are for a day without slides. */}
+            {activity === 'show' && <DeckCount {...p} onOpen={() => setTab('tabShow')} />}
             {activity === 'pairs' && (
               <fieldset>
                 <legend className="font-bold mb-1.5">{t('class.t.topic')}</legend>
@@ -224,7 +213,9 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
                 ))}
               </div>
             </fieldset>
-            </div>
+            <button aria-pressed={activity === 'pairs'} onClick={() => setActivity(activity === 'pairs' ? 'show' : 'pairs')} className={`w-full min-h-11 px-3 py-1.5 rounded-xl text-sm text-left leading-snug ${pick(activity === 'pairs')}`}>
+              <b className="block">{t('class.phase.pairs')}</b>{t('tc.sub.pairs')}
+            </button>
           </>
         )}
 
@@ -275,9 +266,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
               </button>
               {members.length < 2 ? (
                 <p className="text-sm text-center">{t('class.t.need2')}</p>
-              ) : activity === 'show' && !state.lesson && (
-                <p className="text-sm text-center">{t('sh.readyN', { n: members.filter((m) => p.asks[m.uid]).length, total: members.length })}</p>
-              )}
+              ) : null}
             </>
           )}
           {activity === 'show' && unchecked > 0 && <button className={`${PLAIN} text-intl`} onClick={() => setTab('tabShow')}>{t('sh.unchecked', { n: unchecked })}</button>}
@@ -335,11 +324,30 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
   );
 }
 
-/** Today's topic: everything in the lesson follows from it. */
-function LessonCard({ lesson, busy, onSave }: { lesson: ClassState['lesson']; busy?: boolean; onSave: (l: LessonInput) => Promise<boolean> }) {
+/** How far the slides are: the one thing the whole lesson hangs on. */
+function DeckCount({ members, decks, asks, onOpen }: ClassViewProps & { onOpen: () => void }) {
+  const { t } = useI18n();
+  const made = members.filter((m) => decks[m.uid]?.length);
+  const read = made.filter((m) => asks[m.uid]?.key === deckKey(visiblePages(decks[m.uid]))).length;
+  return (
+    <button onClick={onOpen} className="w-full rounded-2xl bg-floor hover:bg-wall p-3 text-left">
+      <b className="flex items-center gap-1.5"><Icon name="spark" size={18} /> {t('sh.count')}</b>
+      <span className="mt-1.5 grid grid-cols-2 gap-2 text-sm">
+        <span>{t('sh.countDecks')} <b className="block text-2xl tabular-nums">{made.length} / {members.length}</b></span>
+        <span>{t('sh.countRead')} <b className="block text-2xl tabular-nums">{read} / {made.length}</b></span>
+      </span>
+      <span className="block mt-1 text-xs text-ink/75">{t('sh.countSub')}</span>
+    </button>
+  );
+}
+
+/** Today's topic: a title for the class, and a hint for the AI when it reads the slides. */
+function LessonCard({ lesson, busy, onSave }: { lesson: ClassState['lesson']; busy?: boolean; onSave: (ko: string, en: string) => Promise<boolean> }) {
   const { t } = useI18n();
   const [edit, setEdit] = useState(false);
-  const [form, setForm] = useState(NO_LESSON);
+  const [ko, setKo] = useState('');
+  const [en, setEn] = useState('');
+  const field = 'w-full h-11 px-3 rounded-xl bg-white border-2 border-ink/20 focus:border-board outline-none text-base';
   if (lesson && !edit) {
     return (
       <section className="rounded-2xl bg-sun/35 p-3">
@@ -351,7 +359,8 @@ function LessonCard({ lesson, busy, onSave }: { lesson: ClassState['lesson']; bu
           </p>
           <button
             onClick={() => {
-              setForm({ unit: lesson.unit ?? '', ko: lesson.ko, en: lesson.en === lesson.ko ? '' : lesson.en, keys: lesson.keys ?? '' });
+              setKo(lesson.ko);
+              setEn(lesson.en === lesson.ko ? '' : lesson.en);
               setEdit(true);
             }}
             className="min-h-10 px-3 rounded-lg text-sm font-bold bg-white hover:bg-white/70"
@@ -359,11 +368,6 @@ function LessonCard({ lesson, busy, onSave }: { lesson: ClassState['lesson']; bu
             {t('lesson.edit')}
           </button>
         </div>
-        {lesson.keys && <p lang="en" className="mt-2 rounded-xl bg-white/70 px-3 py-2 text-sm font-bold whitespace-pre-line leading-snug">{lesson.keys}</p>}
-        <details className="mt-1 text-sm">
-          <summary className="cursor-pointer py-1.5 font-bold underline">{t('lesson.cards', { n: lesson.cards.length + lesson.small.length })}</summary>
-          <ol lang="en" className="list-decimal pl-5 space-y-1">{[...lesson.cards, ...lesson.small].map((c) => <li key={c.q}>{c.q}<span lang="ko" className="block text-ink/70">{c.ko}</span></li>)}</ol>
-        </details>
       </section>
     );
   }
@@ -372,14 +376,15 @@ function LessonCard({ lesson, busy, onSave }: { lesson: ClassState['lesson']; bu
       className="rounded-2xl bg-sun/35 p-3 space-y-2"
       onSubmit={(e) => {
         e.preventDefault();
-        void onSave({ ...form, ko: form.ko.trim(), en: form.en.trim() }).then((ok) => ok && setEdit(false));
+        void onSave(ko.trim(), en.trim()).then((ok) => ok && setEdit(false));
       }}
     >
       <p className="font-bold">{t(lesson ? 'lesson.today' : 'lesson.ask')}</p>
-      <LessonFields value={form} onChange={setForm} />
+      <input aria-label={t('lesson.ko')} placeholder={t('lesson.koPh')} value={ko} maxLength={60} onChange={(e) => setKo(e.target.value)} className={field} />
+      <input aria-label={t('lesson.en')} placeholder={t('lesson.enPh')} value={en} maxLength={60} onChange={(e) => setEn(e.target.value)} className={field} />
       <div className="flex gap-2">
         {lesson && <button type="button" onClick={() => setEdit(false)} className="min-h-11 px-4 rounded-xl font-bold bg-white hover:bg-white/70">{t('lesson.cancel')}</button>}
-        <button disabled={busy || !(form.ko.trim() || form.en.trim())} className="flex-1 min-h-11 rounded-xl font-bold bg-board text-white disabled:opacity-40">{t('lesson.save')}</button>
+        <button disabled={busy || !(ko.trim() || en.trim())} className="flex-1 min-h-11 rounded-xl font-bold bg-board text-white disabled:opacity-40">{t('lesson.save')}</button>
       </div>
     </form>
   );

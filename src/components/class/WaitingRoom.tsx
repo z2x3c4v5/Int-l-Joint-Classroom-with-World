@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react';
 import { Emote, Face, shortName } from './People';
-import { Listen } from './Speak';
 import Drill from './Drill';
 import DeviceCheck from './DeviceCheck';
 import Icon, { type IconName } from '../Icon';
@@ -42,12 +41,6 @@ export default function WaitingRoom({ code, lesson, members, myUid, now, pages, 
                 <b className="block text-2xl xl:text-3xl tight:text-lg text-balance">{lesson[lang]}</b>
                 {lang === 'ko' && lesson.en !== lesson.ko && <span lang="en" className="block short:hidden mt-0.5 sm:text-lg tight:text-sm">{lesson.en}</span>}
               </p>
-            )}
-            {!!lesson?.keys && (
-              <div className="mt-2 rounded-2xl bg-white/15 px-4 py-2.5">
-                <p className="text-sm font-bold">{t('unit.today')}</p>
-                <ul>{lesson.keys.split('\n').slice(0, 3).map((k) => <li key={k} className="mt-1 flex items-center gap-2"><b lang="en" className="flex-1 sm:text-lg short:text-sm leading-snug">{k}</b><Listen en={k} small /></li>)}</ul>
-              </div>
             )}
           </div>
           <div className="order-last wide:order-none wide:flex-1 short:flex-none! grid grid-cols-2 gap-2 sm:gap-3">

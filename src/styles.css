@@ -58,6 +58,16 @@ html, body { font-family: "Noto Sans KR", system-ui, sans-serif; }
   .gc-zone { grid-template: "main letter cams" minmax(0, 1fr) / minmax(0, 1.1fr) minmax(0, 1fr) 8.5rem; }
 }
 
+/* Picking a question: the list is what counts, slide and faces step aside. */
+@media (max-width: 639px) and (max-aspect-ratio: 1/1) {
+  .gc-pick { grid-template: "cams" minmax(0, 18%) "letter" minmax(0, 1fr) / minmax(0, 1fr); }
+  .gc-pick > :first-child { display: none; }
+}
+@media (min-aspect-ratio: 1/1) {
+  .gc-pick { grid-template: "letter main" minmax(0, 1.2fr) "letter cams" minmax(0, 1fr) / minmax(0, 1.9fr) minmax(0, 1fr); }
+  .gc-pick > .gc-cams { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(0, 1fr); }
+}
+
 /* The question arrives as a letter in an air mail envelope. */
 .gc-letter {
   padding: 9px;

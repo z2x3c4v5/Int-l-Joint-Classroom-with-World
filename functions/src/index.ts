@@ -13,7 +13,7 @@ import { makeGroups, metKey, repairGroups, type Group, type GroupMember } from '
 import { aiChat, OPENAI_API_KEY, voiceSecret } from './ai';
 import { BASIC_LINES, HINT_PROMPT, parseHint, takeHint, takeVoice, targetFor, type HintLine, type Refusal, type RoomHelp, VOICE_ENABLED } from './help';
 import { cardNow, OVERTIME_MS } from './topics';
-import { addMinute, basicReview, chooseAsk, CHECKS, collect, deckKey, DECK_PROMPT, giveStickers, joinShow, newShow, nextStep, parseAsks, parseDeck, parseReviews, REVIEW_PROMPT, reviewInput, startOrder, startRead, type Checks, type DeckRead, type ReportRow, type ShowRecord } from './show';
+import { addMinute, basicReview, chooseAsk, CHECKS, collect, deckCards, deckKey, DECK_PROMPT, giveStickers, joinShow, newShow, nextStep, parseAsks, parseDeck, parseReviews, REVIEW_PROMPT, reviewInput, startOrder, startRead, type Checks, type DeckRead, type ReportRow, type ShowRecord } from './show';
 import { COPILOT_PROMPT, parseCustom, parseReply, type CustomTopic } from './copilot';
 import { LESSON_PROMPT, newLesson, parseLesson, type Lesson } from './smalltalk';
 import { countryOf } from './country';
@@ -165,9 +165,7 @@ export const createSession = onCall(
   { secrets: [TEACHER_PASSCODE], region: REGION },
   async (req) => {
     if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
-    const { code, title, mode, passcode, topic, topicEn, unit, keys } = req.data as {
-      unit?: string;
-      keys?: string;
+    const { code, title, mode, passcode, topic, topicEn } = req.data as {
       code?: string;
       title?: string;
       topic?: string;
@@ -183,7 +181,7 @@ export const createSession = onCall(
     const ref = getFirestore().doc(`sessions/${code}`);
     const existing = await ref.get();
     if (existing.exists) throw new HttpsError('already-exists', 'Code is already in use.');
-    const lesson = m === 'class' ? newLesson(topic, topicEn, { unit, keys }) : null;
+    const lesson = m === 'class' ? newLesson(topic, topicEn) : null;
     await ref.set({
       title: (title || lesson?.ko || code).slice(0, 80),
       active: true,
@@ -291,8 +289,6 @@ export const classControl = onCall(
       custom?: unknown;
       ko?: string;
       en?: string;
-      unit?: string;
-      keys?: string;
       home?: string;
       away?: string;
       w?: unknown;
@@ -364,9 +360,9 @@ export const classControl = onCall(
           break;
         }
         case 'lesson': {
-          const lesson = newLesson(d.ko, d.en, { unit: d.unit, keys: d.keys });
+          const lesson = newLesson(d.ko, d.en);
           // The same words again keep the questions that are already there.
-          next = lesson && cur.lesson?.ko === lesson.ko && cur.lesson.en === lesson.en && (cur.lesson.unit ?? '') === lesson.unit && (cur.lesson.keys ?? '') === lesson.keys ? cur : { ...cur, lesson };
+          next = lesson && cur.lesson?.ko === lesson.ko && cur.lesson.en === lesson.en ? cur : { ...cur, lesson };
           break;
         }
         case 'places': {
@@ -424,8 +420,11 @@ async function aboutOnePupil(
   const room = getDatabase().ref(`rooms/${code}`);
   if (d.action === 'cards') {
     const cards = parseAsks(d.cards);
+    const key = String(d.key ?? '').slice(0, 40);
+    // What else the AI made of the slides stays, as long as they are the same slides.
+    const same = (await room.child(`cards/${d.uid}/key`).get()).val() === key;
     await room.update({
-      ...(cards.length ? { [`cards/${d.uid}/cards`]: cards, [`cards/${d.uid}/key`]: String(d.key ?? '').slice(0, 40) } : { [`cards/${d.uid}`]: null }),
+      ...(cards.length ? (same ? { [`cards/${d.uid}/cards`]: cards } : { [`cards/${d.uid}`]: { cards, key } }) : { [`cards/${d.uid}`]: null }),
       ...(cards.length && d.about ? { [`notes/${d.uid}/about`]: String(d.about).slice(0, 200) } : {}),
     });
   } else if (d.action === 'check') {
@@ -601,8 +600,11 @@ export const teacherAi = onCall(
 
     if (d.kind === 'lesson') return writeLesson(d.code);
     if (d.kind === 'deck') {
-      const lesson = (await getFirestore().doc(`sessions/${d.code}`).get()).data()?.class?.lesson;
-      return readDeck((await deckPages(d.code, d.uid)).urls, lesson?.en, lesson?.keys);
+      const topic = (await getFirestore().doc(`sessions/${d.code}`).get()).data()?.class?.lesson?.en;
+      const { urls } = await deckPages(d.code, d.uid);
+      const deck = await readDeck(urls, topic);
+      await getDatabase().ref(`rooms/${d.code}/cards/${d.uid}`).set(deckCards(deck, deckKey(urls)));
+      return deck;
     }
     if (d.kind === 'report') return { rows: await reportRows(d.code) };
     if (d.kind === 'reviews') return writeReviews(await reportRows(d.code));
@@ -623,13 +625,12 @@ async function writeLesson(code: string) {
   const ref = getFirestore().doc(`sessions/${code}`);
   const was = (await ref.get()).data()?.class?.lesson as Lesson | null | undefined;
   if (!was) throw new HttpsError('failed-precondition', 'No topic yet.');
-  if (was.unit) return { ok: true }; // a unit has its questions already
-  const lesson = parseLesson(await aiChat(LESSON_PROMPT, JSON.stringify({ topic: was.ko, inEnglish: was.en === was.ko ? undefined : was.en, keyExpressions: was.keys || undefined })), was);
+  const lesson = parseLesson(await aiChat(LESSON_PROMPT, JSON.stringify({ topic: was.ko, inEnglish: was.en === was.ko ? undefined : was.en })), was);
   if (!lesson.small.length) throw new HttpsError('internal', 'The AI gave no questions. Try again.');
   await getFirestore().runTransaction(async (tx) => {
     const now = (await tx.get(ref)).data()?.class?.lesson as Lesson | null | undefined;
     // Meanwhile the teacher may have changed the topic.
-    if (now?.ko === was.ko && now.en === was.en && (now.keys ?? '') === (was.keys ?? '') && !now.unit) tx.update(ref, { 'class.lesson': lesson });
+    if (now?.ko === was.ko && now.en === was.en) tx.update(ref, { 'class.lesson': lesson });
   });
   return { ok: true };
 }
@@ -647,7 +648,7 @@ async function deckPages(code: string, uid?: string) {
 }
 
 /** Questions about one pupil's slides. */
-async function readDeck(urls: string[], topic?: string, keys?: string) {
+async function readDeck(urls: string[], topic?: string) {
   if (!urls.length) throw new HttpsError('failed-precondition', 'No approved slides.');
   const images = await Promise.all(urls.map(async (url) => {
     const img = await fetch(url, { signal: AbortSignal.timeout(15_000) });
@@ -655,7 +656,7 @@ async function readDeck(urls: string[], topic?: string, keys?: string) {
     if (!img.ok || bytes.length > 4 * 1024 * 1024) throw new HttpsError('invalid-argument', 'Bad picture.');
     return `data:image/jpeg;base64,${bytes.toString('base64')}`;
   }));
-  const deck = parseDeck(await aiChat(DECK_PROMPT, `These are the ${images.length} slides, in order.${topic ? ` The topic of the class: ${JSON.stringify(topic)}.` : ''}${keys ? ` The class is learning these expressions, use one of them where it fits: ${JSON.stringify(keys)}.` : ''}`, images));
+  const deck = parseDeck(await aiChat(DECK_PROMPT, `These are the ${images.length} slides, in order.${topic ? ` The topic of the class: ${JSON.stringify(topic)}.` : ''}`, images));
   if (!deck.asks.length) throw new HttpsError('internal', 'The AI gave no questions. Try again.');
   return deck;
 }
@@ -700,11 +701,11 @@ export const readMyDeck = onCall(
   try {
     const total = await room.child('deckReads').transaction((n: number | null) => (n ?? 0) + 1);
     if (total.snapshot.val() > CLASS_READS) throw new HttpsError('resource-exhausted', 'Too many readings.');
-    const { about, asks, small } = await readDeck(urls, session.data()?.class?.lesson?.en, session.data()?.class?.lesson?.keys);
+    const deck = await readDeck(urls, session.data()?.class?.lesson?.en);
     // Meanwhile the pupil may have swapped a page, or the teacher written questions.
     const [now, cards] = await Promise.all([lock.get(), room.child(`cards/${uid}/key`).get()]);
     if (now.val()?.key === key && cards.val() !== key) {
-      await room.update({ [`cards/${uid}`]: { cards: asks, small, key }, [`notes/${uid}/about`]: about });
+      await room.update({ [`cards/${uid}`]: deckCards(deck, key), [`notes/${uid}/about`]: deck.about });
     }
     await finish('done');
     return { ok: true };

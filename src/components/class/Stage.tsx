@@ -3,8 +3,7 @@ import { MAX_PAGES, type DeckPage, type DeckStep } from '../../lib/deck';
 import { useI18n, type StringKey } from '../../lib/i18n';
 import Icon from '../Icon';
 import { Video } from './People';
-import type { DeckAi } from '../../hooks/useShow';
-import type { AskCard } from '../../../functions/src/show';
+import type { ApprovedAsks, DeckAi } from '../../hooks/useShow';
 import { Listen } from './Speak';
 
 /** One slide, as large as there is room; its owner also gets the arrows. */
@@ -65,11 +64,11 @@ function Turn({ label, side, low, onClick }: { label: string; side: 'left' | 'ri
 
 /* ─────────────  my presentation  ───────────── */
 
-export function DeckDialog({ pages, ai, asks, onAdd, onRemove, onClose }: {
+export function DeckDialog({ pages, ai, made, onAdd, onRemove, onClose }: {
   pages: DeckPage[];
   ai?: DeckAi;
-  /** What the partner may ask about these slides. */
-  asks?: AskCard[];
+  /** What the AI made of these slides: what to say, and what the partner may ask. */
+  made?: ApprovedAsks;
   onAdd: (files: File[], onStep: (s: DeckStep) => void) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
   onClose: () => void;
@@ -131,9 +130,10 @@ export function DeckDialog({ pages, ai, asks, onAdd, onRemove, onClose }: {
       {ai && !step && !error && (
         <p role="status" className="mt-2 rounded-xl bg-floor px-4 py-2.5 font-bold flex items-center gap-2"><Icon name="spark" size={20} /> {t(`deck.ai.${ai}`)}</p>
       )}
-      {ai === 'ready' && !step && !!asks?.length && (
-        <ol aria-label={t('deck.asks')} className="shrink-0 mt-2 grid gap-2 wide:grid-cols-3 order-last wide:order-none">
-          {asks.map((c) => (
+      {ai === 'ready' && !step && !!made?.cards.length && (
+        <ol aria-label={t('deck.asks')} className="shrink-0 mt-2 grid gap-2 wide:grid-cols-2 order-last">
+          <li className="font-extrabold text-lg wide:col-span-2">{t('deck.asks')}</li>
+          {made.cards.map((c) => (
             <li key={c.q} className="rounded-xl bg-sun/35 px-3 py-2 leading-snug">
               <div className="flex items-start gap-2"><b lang="en" className="flex-1">{c.q}</b><Listen en={c.q} small /></div>
               {lang === 'ko' && <span className="block text-sm text-ink/75">{c.ko}</span>}
@@ -155,6 +155,12 @@ export function DeckDialog({ pages, ai, asks, onAdd, onRemove, onClose }: {
               {at > 0 && <Turn label={t('deck.seePrev')} side="left" onClick={() => setShown(pages[at - 1].id)} />}
               {at < pages.length - 1 && <Turn label={t('deck.seeNext')} side="right" onClick={() => setShown(pages[at + 1].id)} />}
             </div>
+            {ai === 'ready' && made?.say?.[at]?.en && (
+              <div className="mt-2 rounded-xl bg-floor px-3 py-2 leading-snug flex items-center gap-2">
+                <p className="flex-1"><span className="block text-xs font-bold text-ink/75">{t('show.sayPage', { n: at + 1 })}</span><b lang="en">{made.say[at].en}</b>{lang === 'ko' && <span className="block text-sm text-ink/75">{made.say[at].ko}</span>}</p>
+                <Listen en={made.say[at].en} small />
+              </div>
+            )}
             <figcaption className="mt-2 flex items-center gap-3 text-sm">
               <span className="flex-1">{t('deck.seen')}</span>
               <button disabled={busy} onClick={() => void run(() => onRemove(page.id))} className="min-h-11 px-3 rounded-lg font-bold bg-ink/8 hover:bg-ink/15 disabled:opacity-50">{t('deck.remove', { n: at + 1 })}</button>
