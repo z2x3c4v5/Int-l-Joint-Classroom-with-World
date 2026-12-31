@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { InviteCard, RoomGrid, TeacherRail } from './Teacher';
 import Meet from './Meet';
+import SmallTalk from './SmallTalk';
 import { Crowd, PersonTile, type PersonMedia } from './People';
 import { DeckDialog, SlideView } from './Stage';
 import Icon, { type IconName } from '../Icon';
@@ -14,6 +15,7 @@ import {
   CLASS_EMOJIS,
   clock,
   currentCard,
+  chatFrom,
   isTimed,
   isWaiting,
   livePhase,
@@ -159,7 +161,7 @@ export default function ClassView(p: ClassViewProps) {
           {room && phase === 'show' ? (
             <ShowRoom key={room.id} {...p} room={room} />
           ) : room ? (
-            <TalkRoom key={room.id} {...p} room={room} />
+            p.now >= chatFrom(p.state) ? <SmallTalk key={`${room.id}-small`} {...p} room={room} /> : <TalkRoom key={room.id} {...p} room={room} />
           ) : teacher && inGroups ? (
             <RoomGrid {...p} rooms={rooms} />
           ) : waiting && !teacher ? (
@@ -213,7 +215,7 @@ function Banner({ children, tone }: { children: ReactNode; tone?: 'bad' }) {
 /* ─────────────  gather  ───────────── */
 
 function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { state, members, phase } = p;
   const student = p.role === 'student';
   const teacherMedia = state.teacherUid ? p.media[state.teacherUid] : undefined;
@@ -238,7 +240,7 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
     <div className="relative flex-1 min-h-0 flex flex-col px-2 sm:px-4 gap-2">
       {roundJustEnded && <Confetti key={state.round} />}
       <div className={`flex-1 min-h-0 grid gap-2 sm:gap-3 ${teacherMedia ? `wide:grid-cols-[3fr_2fr] wide:grid-rows-1 ${student ? 'grid-rows-[1fr_auto]' : 'sm:grid-cols-[1fr_1fr] max-sm:grid-rows-[1fr_auto]'}` : ''}`}>
-        {teacherMedia && <PersonTile name={t('class.teacher')} media={teacherMedia} className={waiting ? 'max-sm:portrait:hidden' : ''} />}
+        {teacherMedia && <PersonTile name={t('class.teacher')} media={teacherMedia} className={student ? '' : 'max-sm:portrait:hidden'} />}
         <div className="min-h-0 min-w-0 overflow-y-auto rounded-2xl bg-white p-4 sm:p-6 tight:py-3 flex flex-col justify-center gap-4 tight:gap-2">
           <div>
             <p className="text-2xl sm:text-3xl xl:text-4xl tight:text-xl font-extrabold text-balance">
@@ -246,6 +248,12 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
             </p>
             <p className="mt-1 text-ink/80 sm:text-lg tight:text-sm text-balance">{waiting ? t('lounge.t.sub') : late ? t('class.lateSub') : t(student ? 'class.lobbySub' : 'class.t.lobbySub')}</p>
           </div>
+          {student && !late && state.lesson && (
+            <p className={`rounded-2xl bg-sun px-4 py-3 tight:py-1.5 leading-tight ${teacherMedia ? 'max-sm:portrait:hidden' : ''}`}>
+              <span className="block text-sm font-bold tight:hidden">{t('lesson.today')}</span>
+              <b className="block text-xl xl:text-2xl tight:text-base text-balance">{state.lesson[lang]}</b>
+            </p>
+          )}
           {student && p.report && (
             <div className="gc-rise rounded-2xl bg-sun/35 p-4 tight:p-3">
               <p className="font-extrabold flex items-center gap-1.5"><Icon name="heart" size={20} /> {t('show.report')}</p>
@@ -282,7 +290,7 @@ function TalkRoom(p: ClassViewProps & { room: Room }) {
   // Take turns going first. uids has one order for everyone, so all agree.
   const first = uids[i % uids.length];
   const left = state.endsAt - now;
-  const slot = state.plannedMs / cards.length;
+  const slot = (chatFrom(state) - state.startedAt) / cards.length;
   const nextIn = state.startedAt + slot * (i + 1) - now;
   const last = i === cards.length - 1;
   const teacherHere = p.media[state.teacherUid];

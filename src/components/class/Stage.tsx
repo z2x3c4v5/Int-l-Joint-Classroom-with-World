@@ -121,7 +121,7 @@ export function DeckDialog({ pages, ai, asks, onAdd, onRemove, onClose }: {
         e.preventDefault();
         onClose();
       }}
-      className="m-auto w-[min(64rem,calc(100vw-1.5rem))] max-w-none max-h-[92dvh] rounded-3xl p-4 sm:p-6 bg-white text-ink backdrop:bg-ink/60"
+      className="m-auto w-[min(64rem,calc(100vw-1.5rem))] max-w-none max-h-[92dvh] rounded-3xl p-4 sm:p-6 bg-white text-ink backdrop:bg-ink/60 open:flex flex-col"
     >
       <div className="flex items-center gap-3">
         <h2 className="flex-1 text-2xl font-extrabold">{t('deck.title')}</h2>
@@ -132,7 +132,7 @@ export function DeckDialog({ pages, ai, asks, onAdd, onRemove, onClose }: {
         <p role="status" className="mt-2 rounded-xl bg-floor px-4 py-2.5 font-bold flex items-center gap-2"><Icon name="spark" size={20} /> {t(`deck.ai.${ai}`)}</p>
       )}
       {ai === 'ready' && !step && !!asks?.length && (
-        <ol aria-label={t('deck.asks')} className="mt-2 grid gap-2 wide:grid-cols-3">
+        <ol aria-label={t('deck.asks')} className="shrink-0 mt-2 grid gap-2 wide:grid-cols-3 order-last wide:order-none">
           {asks.map((c) => (
             <li key={c.q} className="rounded-xl bg-sun/35 px-3 py-2 leading-snug">
               <div className="flex items-start gap-2"><b lang="en" className="flex-1">{c.q}</b><Listen en={c.q} small /></div>
@@ -147,7 +147,7 @@ export function DeckDialog({ pages, ai, asks, onAdd, onRemove, onClose }: {
           <div className="h-full bg-board rounded-full transition-[width]" style={{ width: `${(step.n / step.total) * 100}%` }} />
         </div>
       )}
-      <div className="mt-4 grid gap-4 wide:grid-cols-[minmax(0,1fr)_15rem]">
+      <div className="shrink-0 mt-4 grid gap-4 wide:grid-cols-[minmax(0,1fr)_15rem]">
         {page ? (
           <figure className="min-w-0">
             <div className="relative bg-board rounded-2xl p-2">

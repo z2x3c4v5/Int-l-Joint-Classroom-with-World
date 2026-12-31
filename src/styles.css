@@ -47,7 +47,7 @@ html, body { font-family: "Noto Sans KR", system-ui, sans-serif; }
 .gc-cams { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.6rem; min-width: 0; min-height: 0; }
 @media (min-aspect-ratio: 1/1) {
   .gc-split { grid-template: "main cams" minmax(0, 1fr) / minmax(0, 1fr) clamp(10rem, 24vw, 20rem); }
-  .gc-zone { grid-template: "main cams" minmax(0, 1fr) "letter cams" minmax(0, auto) / minmax(0, 1fr) clamp(10rem, 24vw, 20rem); }
+  .gc-zone { grid-template: "main cams" minmax(44%, 1fr) "letter cams" minmax(0, auto) / minmax(0, 1fr) clamp(10rem, 24vw, 20rem); }
   .gc-talk { grid-template: "cams letter" minmax(0, 1fr) / minmax(0, 1.35fr) minmax(0, 1fr); }
   .gc-cams { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); }
   /* Faces keep a camera's shape instead of stretching down the side. */

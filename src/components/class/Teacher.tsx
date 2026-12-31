@@ -1,16 +1,15 @@
-import { AWAY_CITIES, HOME_CITIES } from '../../../functions/src/world';
+import { AWAY_CITIES, HOME_CITIES, WORLD_TALK } from '../../../functions/src/world';
 import { useEffect, useRef, useState } from 'react';
 import AiPanel from './AiPanel';
 import ShowTeacher from './ShowTeacher';
 import type { ClassViewProps, Room } from './ClassView';
 import { CountryTag, Face } from './People';
 import Icon from '../Icon';
-import { TOPICS, cardNow, clock, isWaiting, type ClassAction, type ClassPhase, type ClassState } from '../../lib/classMode';
+import { TOPICS, cardNow, chatFrom, clock, isWaiting, type ClassAction, type ClassPhase, type ClassState } from '../../lib/classMode';
 import { useI18n } from '../../lib/i18n';
 import { findLonely } from '../../../functions/src/grouping';
-import { liveStep, turnOf, type ShowRecord } from '../../../functions/src/show';
+import { chatting, liveStep, turnOf, type ShowRecord } from '../../../functions/src/show';
 import { HINTS_PER_ROUND, NO_HELP, VOICES_PER_ROUND, VOICE_ENABLED } from '../../../functions/src/help';
-import { CHAT_AFTER_MS } from '../../../functions/src/smalltalk';
 
 const PRIMARY = 'w-full min-h-13 px-3 py-2 rounded-xl text-lg font-extrabold bg-sun hover:brightness-95 disabled:opacity-40';
 const PLAIN = 'w-full min-h-11 px-3 py-2 rounded-xl font-bold bg-ink/8 hover:bg-ink/15 disabled:opacity-40';
@@ -30,10 +29,10 @@ export function InviteCard({ code }: { code: string }) {
     }
   }
   return (
-    <div className="rounded-2xl bg-floor p-4 tight:p-3">
-      <p className="font-bold text-sm">{t('tc.code')}</p>
-      <p className="text-2xl 2xl:text-4xl font-extrabold break-all text-board">{code}</p>
-      <button onClick={() => void copy()} className="mt-2 min-h-11 px-4 rounded-xl font-bold bg-white hover:bg-white/70 flex items-center gap-2">
+    <div className="rounded-2xl bg-floor p-4 tight:p-3 max-sm:flex max-sm:items-center max-sm:gap-3">
+      <div className="flex-1 min-w-0"><p className="font-bold text-sm">{t('tc.code')}</p>
+      <p className="text-2xl max-sm:text-xl 2xl:text-4xl font-extrabold break-all text-board">{code}</p></div>
+      <button onClick={() => void copy()} className="mt-2 max-sm:mt-0 min-h-11 px-4 rounded-xl font-bold bg-white hover:bg-white/70 flex items-center gap-2">
         <Icon name="copy" size={18} /> <span role="status">{t(done ? 'tc.copied' : 'tc.copy')}</span>
       </button>
     </div>
@@ -66,26 +65,26 @@ export function RoomGrid(p: ClassViewProps & { rooms: Room[] }) {
     <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5">
       <div className="text-white mb-3 flex flex-wrap items-baseline gap-x-4">
         <h2 className="font-extrabold text-2xl">{t('class.t.rooms', { n: rooms.length })}</h2>
+        {state.phase === 'pairs' && <p className="font-bold order-last w-full">{now >= chatFrom(state) ? t('small.on') : <span lang="en">{cardNow(state, now).card.q}</span>}</p>}
         <p className="font-bold">{t(VOICE_ENABLED ? 'tc.sum' : 'tc.sumHints', { help: count('help'), quiet: count('quiet'), voice: count('voice') })}</p>
       </div>
-      <ul className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(230px,1fr))]">
+      <ul className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(210px,1fr))]">
         {rooms.map(({ g, n, people, aid, mood }) => (
           <li key={g.id} className={`bg-white rounded-2xl overflow-hidden flex flex-col ${mood === 'help' ? 'ring-4 ring-intl' : mood === 'quiet' ? 'ring-4 ring-sun' : ''}`}>
             <div className="flex items-center gap-2 px-3 pt-3">
               <b className="flex-1 text-lg">{t('tc.room', { n })}</b>
               <span className={`rounded-full px-2.5 py-0.5 text-sm font-bold ${badge[mood]}`}>{t(words[mood])}</span>
             </div>
-            <div className="relative mx-3 mt-2 rounded-xl overflow-hidden bg-floor h-27 flex justify-around items-end">
+            <div className="relative mx-3 mt-2 rounded-xl overflow-hidden bg-floor h-21 flex justify-around items-end">
               {people.map((m, i) => (
                 <div key={g.uids[i]} className="relative flex flex-col items-center min-w-0 pb-1.5">
-                  {m && <Face m={m} size={people.length > 3 ? 46 : 62} />}
+                  {m && <Face m={m} size={46} />}
                   <span className={`max-w-24 truncate rounded-full px-2 text-xs leading-5 font-bold bg-white ${!m ? 'text-ink/60' : m.country === 'KR' ? 'text-kr' : 'text-intl'}`}>{m?.name ?? t('class.away')}</span>
                 </div>
               ))}
             </div>
-            <p lang="en" className="px-3 pt-2 text-sm font-bold leading-snug line-clamp-2 flex-1">{state.phase === 'show' ? <ShowLine rec={p.talks[g.id]} now={now} /> : cardNow(state, now).card.q}</p>
             <div className="p-3 pt-2 flex items-center gap-2">
-              <span className="flex-1 text-xs text-ink/70 tabular-nums">{state.phase !== 'show' && state.aiHint && t(VOICE_ENABLED ? 'tc.used' : 'tc.usedHints', { h: aid.hints, hm: HINTS_PER_ROUND, v: aid.voices, vm: VOICES_PER_ROUND })}</span>
+              <span className="flex-1 min-w-0 text-sm font-bold leading-snug tabular-nums">{state.phase === 'show' ? <ShowLine rec={p.talks[g.id]} now={now} /> : state.aiHint && t(VOICE_ENABLED ? 'tc.used' : 'tc.usedHints', { h: aid.hints, hm: HINTS_PER_ROUND, v: aid.voices, vm: VOICES_PER_ROUND })}</span>
               <button onClick={() => p.onVisit?.(g.id)} className="h-11 px-4 rounded-xl font-bold bg-board text-white hover:bg-board-deep whitespace-nowrap">{t('class.t.visit')}</button>
             </div>
           </li>
@@ -98,9 +97,9 @@ export function RoomGrid(p: ClassViewProps & { rooms: Room[] }) {
 function ShowLine({ rec, now }: { rec?: ShowRecord; now: number }) {
   const { t } = useI18n();
   if (!rec) return null;
-  const { step, from } = liveStep(rec, now);
+  const { step } = liveStep(rec, now);
   const turn = turnOf(rec, step);
-  if (turn.kind === 'stickers') return <>{t(now - from > CHAT_AFTER_MS ? 'small.on' : 'show.st')}</>;
+  if (turn.kind === 'stickers') return <>{t(chatting(rec, now) ? 'small.on' : 'show.st')}</>;
   const name = (u: string) => rec.people[u]?.name ?? '';
   return <>{turn.kind === 'talk' ? t('show.whose', { name: name(turn.presenter) }) : t('show.asking', { name: name(turn.asker) })}</>;
 }
@@ -137,7 +136,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
   const left = state.endsAt - p.now;
 
   return (
-    <aside className="shrink-0 lg:w-88 max-h-[48%] lg:max-h-none flex flex-col bg-white border-t-4 lg:border-t-0 border-ink/15">
+    <aside className={`shrink-0 lg:w-88 max-h-[48%] ${running ? '' : 'max-sm:max-h-[60%]'} lg:max-h-none flex flex-col bg-white border-t-4 lg:border-t-0 border-ink/15`}>
       <div role="tablist" className="shrink-0 grid grid-cols-4 gap-1 p-2">
         {TABS.map((x) => (
           <button key={x} role="tab" aria-selected={x === tab} onClick={() => setTab(x)} className={`min-h-11 rounded-xl font-extrabold flex items-center justify-center gap-1.5 ${x === tab ? 'bg-ink text-white' : 'hover:bg-ink/8'}`}>
@@ -176,7 +175,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
         {phase === 'lobby' && (
           <>
             <LessonCard lesson={state.lesson} busy={busy} onSave={(ko, en) => p.onControl?.({ action: 'lesson', ko, en }) ?? Promise.resolve(false)} />
-            <Places world={state.world} busy={busy} onSave={(home, away) => send({ action: 'places', home, away })} />
+            {WORLD_TALK && <Places world={state.world} busy={busy} onSave={(home, away) => send({ action: 'places', home, away })} />}
             <fieldset>
               <legend className="font-bold mb-1.5">{t('tc.activity')}</legend>
               <div className="grid grid-cols-2 gap-2">
@@ -286,13 +285,13 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
               const room = running?.[i];
               const where = room ? t('tc.room', { n: i + 1 })
                 : running ? t('tc.away')
-                : t('tc.here');
+                : '';
               return (
                 <li key={m.uid} className="flex items-center gap-2.5 py-1.5">
                   <Face m={m} size={36} />
                   <span className="flex-1 min-w-0">
                     <span className="flex items-center gap-1.5"><b className="truncate">{m.name}</b> <CountryTag m={m} /></span>
-                    <span className="text-xs text-ink/75">{where}{!!p.decks[m.uid]?.length && ` · ${t('tc.pages', { n: p.decks[m.uid].length })}`}</span>
+                    <span className="text-xs text-ink/75">{[where, p.decks[m.uid]?.length ? t('tc.pages', { n: p.decks[m.uid].length }) : ''].filter(Boolean).join(' · ')}</span>
                   </span>
                   {!!m.hand && <span className="rounded-full bg-intl text-white p-1.5"><Icon name="hand" size={18} /></span>}
                   {room && <button onClick={() => p.onVisit?.(room.id)} className="min-h-10 px-3 rounded-lg text-sm font-bold bg-ink/8 hover:bg-ink/15 whitespace-nowrap">{t('class.t.visit')}</button>}

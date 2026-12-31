@@ -179,12 +179,14 @@ export interface SmallFrom {
   /** About the slides this room has just seen, one list per pupil. */
   slides?: SmallCard[][];
   world?: World | null;
+  /** They have just presented, so begin with how that felt. */
+  presented?: boolean;
   /** The start of the round: the same moment for everyone. */
   at?: number;
 }
 
 /** The same questions in the same order for everyone in a room, but not in every room. */
-export function smallCards(roomId: string, { lesson, slides = [], world = null, at = 0 }: SmallFrom): SmallCard[] {
+export function smallCards(roomId: string, { lesson, slides = [], world = null, presented = true, at = 0 }: SmallFrom): SmallCard[] {
   let h = 7;
   for (const c of roomId) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   const live = worldCards(world, at);
@@ -193,7 +195,7 @@ export function smallCards(roomId: string, { lesson, slides = [], world = null, 
   // How they feel, what they have just shown each other, then the world, the topic and everyday things in turns.
   const rows = [live, lesson?.small ?? [], [...rest.slice(start), ...rest.slice(0, start)]];
   const mixed = rows[2].flatMap((_, i) => rows.flatMap((r) => (r[i] ? [r[i]] : [])));
-  return [first, ...slides.flatMap((s) => s.slice(0, 1)), ...mixed];
+  return [...(presented ? [first] : []), ...slides.flatMap((s) => s.slice(0, 1)), ...mixed];
 }
 /** Better asked with the real answer, when there is one. */
 const WEATHER_Q = "What's the weather like there?";
@@ -216,6 +218,3 @@ export function pickOf(key: string | undefined, round: number, i: number): numbe
   const m = /^(\d+):(\d+):(\d+)$/.exec(key ?? '');
   return m && +m[1] === round && +m[2] === i ? +m[3] : null;
 }
-
-/** After this long on the last step a pair is chatting, stickers given or not. */
-export const CHAT_AFTER_MS = 30_000;

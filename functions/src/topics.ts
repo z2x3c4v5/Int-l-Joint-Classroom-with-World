@@ -98,9 +98,13 @@ export const roundTopic = (s: Pick<Pace, 'custom' | 'topicId'>): Topic =>
  */
 export function currentCard(s: Pace, now: number): number {
   const n = roundTopic(s).cards.length;
-  const slot = Math.max(1, s.plannedMs) / n;
+  const slot = Math.max(1, s.plannedMs * (1 - CHAT_SHARE)) / n;
   return Math.max(0, Math.min(n - 1, Math.floor((now - s.startedAt) / slot)));
 }
+
+/** Every 1:1 ends in small talk: this much of its time is kept for it. */
+export const CHAT_SHARE = 0.25;
+export const chatFrom = (s: Pace) => s.startedAt + s.plannedMs * (1 - CHAT_SHARE);
 
 /** The question a 1:1 pair is looking at right now. */
 export function cardNow(s: Pace, now: number) {

@@ -8,12 +8,11 @@ import { demoFace } from '../lib/demoFaces';
 import { filesToPages, MAX_PAGES, type DeckPage } from '../lib/deck';
 import { cardNow } from '../lib/classMode';
 import { BASIC_LINES, NO_HELP, takeHint, takeVoice, type HintLine, type RoomHelp } from '../../functions/src/help';
-import { addMinute, basicReview, chooseAsk, collect, giveStickers, lastStep, DECK_PROMPT, liveStep, newShow, nextStep, parseDeck, startOrder, turnOf, type AskCard, type Checks, type ShowRecord } from '../../functions/src/show';
+import { addMinute, basicReview, chooseAsk, collect, giveStickers, lastStep, DECK_PROMPT, liveStep, newShow, nextStep, parseDeck, startOrder, STICKER_MS, chatting, turnOf, type AskCard, type Checks, type ShowRecord } from '../../functions/src/show';
 import type { ApprovedAsks, ShowMove } from '../hooks/useShow';
 import { deckKey, visiblePages } from '../lib/deck';
 import { demoAi } from '../lib/demoAi';
-import type { World } from '../../functions/src/world';
-import { LESSON_PROMPT, newLesson, parseLesson, pickKey, pickOf, smallAt, smallCards, smallNumber, CHAT_AFTER_MS, type Lesson, type SmallCard } from '../../functions/src/smalltalk';
+import { LESSON_PROMPT, newLesson, parseLesson, pickKey, pickOf, smallAt, smallCards, smallNumber, type Lesson, type SmallCard } from '../../functions/src/smalltalk';
 import { makeGroups, metKey, repairGroups } from '../../functions/src/grouping';
 import { useI18n } from '../lib/i18n';
 
@@ -93,8 +92,6 @@ const LESSON: Lesson = {
   ],
 };
 
-/** Sample weather; the live class reads the real one. */
-const WORLD: World = { home: 'busan', away: 'kualalumpur', at: 1, sample: true, w: [{ t: 6, sky: 'sunny' }, { t: 31, sky: 'rainy' }] };
 const SLIDE_TALK: Record<string, SmallCard[]> = {
   [ME]: [{ q: 'What do you want in your bibimbap?', ko: '비빔밥에 뭘 넣고 싶어?', picks: [
     { e: '🍳', en: 'I want an egg.', ko: '달걀' }, { e: '🥩', en: 'I want meat.', ko: '고기' }, { e: '🥕', en: 'I want carrots.', ko: '당근' },
@@ -112,7 +109,7 @@ export default function ClassDemo() {
   const { lang } = useI18n();
   const ko = lang === 'ko';
   const [role, setRole] = useState<'student' | 'teacher'>('student');
-  const [state, setState] = useState<ClassState>({ ...EMPTY_CLASS, lesson: LESSON, world: WORLD, teacherUid: TEACHER });
+  const [state, setState] = useState<ClassState>({ ...EMPTY_CLASS, lesson: LESSON, teacherUid: TEACHER });
   const [everyone, setMembers] = useState<Member[]>(START);
   const [waitFrom, setWaitFrom] = useState(Date.now());
   const [now, setNow] = useState(Date.now());
@@ -221,11 +218,11 @@ export default function ClassDemo() {
 
   // In small talk the friends answer too, sometimes the same as I did.
   const friends = myShow?.uids.filter((u) => u !== ME).join() ?? '';
-  const talkAt = myShow && at && myRec && at.step >= lastStep(myRec) ? smallAt(state.round, myShow.uids.map((u) => everyone.find((m) => m.uid === u)?.small)) : -1;
+  const talkAt = myShow && myRec && chatting(myRec, now) ? smallAt(state.round, myShow.uids.map((u) => everyone.find((m) => m.uid === u)?.small)) : -1;
   const myPick = pickOf(everyone[0].pick, state.round, talkAt);
   useEffect(() => {
     if (talkAt < 0 || !myShow) return;
-    const { picks } = (() => { const c = smallCards(myShow.id, { lesson: state.lesson, slides: myShow.uids.map((u) => asks[u]?.small ?? []), world: state.world, at: state.startedAt }); return c[talkAt % c.length]; })();
+    const { picks } = (() => { const c = smallCards(myShow.id, { lesson: state.lesson, slides: myShow.uids.map((u) => asks[u]?.small ?? []), at: state.startedAt }); return c[talkAt % c.length]; })();
     const ids = friends.split(',').map((u, i) => setTimeout(() => {
       const k = talkAt % 2 && myPick !== null ? myPick : (talkAt + i + 1) % picks.length;
       setMembers((l) => l.map((m) => (m.uid === u && pickOf(m.pick, state.round, talkAt) === null ? { ...m, pick: pickKey(state.round, talkAt, k), small: smallNumber(state.round, talkAt) } : m)));
@@ -258,7 +255,6 @@ export default function ClassDemo() {
       setNotes((n) => ({ ...n, [a.uid]: { ...n[a.uid], about: a.about } }));
     } else if (a.action === 'check') setNotes((n) => ({ ...n, [a.uid]: { ...n[a.uid], checks: a.checks } }));
     else if (a.action === 'review') setReports((r) => ({ ...r, [a.uid]: a.text }));
-    else if (a.action === 'places') setState({ ...state, world: { home: a.home, away: a.away, at: 0, w: null } });
     else if (a.action === 'lesson') {
       const was = newLesson(a.ko, a.en);
       setState({ ...state, lesson: was });
@@ -340,13 +336,13 @@ export default function ClassDemo() {
         <span className="w-px h-5 bg-white/30 mx-2 shrink-0" />
         {jump(ko ? '대기실' : 'Waiting room', waiting, () => {
           setWaitFrom(Date.now());
-          setState({ ...EMPTY_CLASS, lesson: LESSON, world: WORLD, teacherUid: TEACHER });
+          setState({ ...EMPTY_CLASS, lesson: LESSON, teacherUid: TEACHER });
         })}
         {jump(ko ? '모이기' : 'Gather', phase === 'lobby' && !waiting, () => control({ action: 'lobby' }))}
         {jump(ko ? '1:1 짝꿍 톡: 발표' : 'Buddy Talk: slides', phase === 'show' && talkAt < 0, () => void control({ action: 'show', minutes: 12 }))}
-        {jump(ko ? '먼저 끝난 짝: 스몰톡' : 'Finished early: small talk', talkAt >= 0, () => {
+        {jump(ko ? '1:1 짝꿍 톡: 스몰톡' : 'Buddy Talk: small talk', talkAt >= 0, () => {
           setRole('student');
-          void control({ action: 'show', minutes: 12 }).then(() => setTalks((all) => Object.fromEntries(Object.entries(all).map(([id, r]) => [id, r.order.includes(ME) ? { ...r, step: lastStep(r), from: Date.now() - CHAT_AFTER_MS } : r]))));
+          void control({ action: 'show', minutes: 12 }).then(() => setTalks((all) => Object.fromEntries(Object.entries(all).map(([id, r]) => [id, r.order.includes(ME) ? { ...r, step: lastStep(r), from: Date.now() - STICKER_MS } : r]))));
         })}
         {jump(ko ? '1:1 짝꿍 톡: 질문 카드' : 'Buddy Talk: cards', phase === 'pairs' && !stuckAt, () => {
           setStuckAt(0);

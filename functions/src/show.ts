@@ -1,3 +1,4 @@
+import { CHAT_SHARE } from './topics';
 import { parseJson } from './copilot';
 import { parseSmall, SMALL_RULES, SMALL_SHAPE, type SmallCard } from './smalltalk';
 
@@ -34,13 +35,13 @@ export interface ShowRecord {
 
 /** Talk, question, talk, question. */
 const PARTS = [0.35, 0.15, 0.35, 0.15];
-/** Kept free at the end for stickers. */
-export const STICKER_MS = 60_000;
+/** Stickers for the friend, between the last question and small talk. */
+export const STICKER_MS = 15_000;
 export const STICKERS = ['clear', 'fun', 'new'] as const;
 export const CHECKS = ['voice', 'content', 'attitude'] as const;
 
 export const lastStep = (r: ShowRecord) => r.order.length * PARTS.length;
-export const eachMs = (total: number, presenters: number) => Math.max(60_000, Math.floor((total - STICKER_MS) / Math.max(1, presenters)));
+export const eachMs = (total: number, presenters: number) => Math.max(60_000, Math.floor((total * (1 - CHAT_SHARE) - STICKER_MS) / Math.max(1, presenters)));
 
 /** Meeting the partner and hearing who starts, before the first talk. */
 export const MEET_MS = 7000;
@@ -59,6 +60,17 @@ export function startOrder(uids: string[], before: Record<string, ShowRecord>, r
 
 export function newShow(order: string[], people: ShowRecord['people'], total: number, now: number): ShowRecord {
   return { order, people, each: eachMs(total - MEET_MS, order.length), step: 0, from: now + MEET_MS };
+}
+
+/**
+ * The talks lead into small talk by themselves, for everyone in the room at
+ * once: when each has given a sticker, or a moment later without.
+ */
+export function chatting(r: ShowRecord, now: number): boolean {
+  const { step, from } = liveStep(r, now);
+  if (step < lastStep(r)) return false;
+  const gave = (u: string) => Object.values(r.stickers ?? {}).some((by) => by[u]?.length);
+  return now - from >= STICKER_MS || r.order.every(gave);
 }
 
 /** Latecomers present after the others. */

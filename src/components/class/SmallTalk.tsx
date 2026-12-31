@@ -1,14 +1,16 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import Meet from './Meet';
 import type { ClassViewProps, Room } from './ClassView';
 import { PersonTile } from './People';
 import { Listen, saidBy, speak } from './Speak';
 import Icon from '../Icon';
 import { clock } from '../../lib/classMode';
 import { useI18n } from '../../lib/i18n';
+import { WORLD_TALK } from '../../../functions/src/world';
 import { pickKey, pickOf, smallAt, smallCards, smallNumber, WHY } from '../../../functions/src/smalltalk';
 
 /**
- * What a pair does when its talks are over and the others are not: easy
+ * How every 1:1 ends, right after the talks or the question cards: easy
  * questions with answers to tap. The tapped sentence is read aloud here and
  * shown at the friend's, so a pupil without English can still take part.
  */
@@ -18,7 +20,7 @@ export default function SmallTalk(p: ClassViewProps & { room: Room }) {
   const { uids } = p.room;
   const member = (u: string) => p.members.find((m) => m.uid === u);
   const nameOf = (u: string) => member(u)?.name ?? t('class.away');
-  const cards = smallCards(p.room.id, { lesson: state.lesson, slides: uids.map((u) => p.asks[u]?.small ?? []), world: state.world, at: state.startedAt });
+  const cards = smallCards(p.room.id, { lesson: state.lesson, slides: uids.map((u) => p.asks[u]?.small ?? []), world: WORLD_TALK ? state.world : null, presented: state.phase === 'show', at: state.startedAt });
   const at = smallAt(state.round, uids.map((u) => member(u)?.small));
   const card = cards[at % cards.length];
   const me = uids.includes(p.myUid);
@@ -38,6 +40,16 @@ export default function SmallTalk(p: ClassViewProps & { room: Room }) {
   const line = my && `${my.en} ${turn}`;
   const teacher = p.media[state.teacherUid];
 
+  // From the talk straight on: a moment to breathe, then the first question is there.
+  const [hello, setHello] = useState(me && at === 0 && mine === null);
+  useEffect(() => {
+    if (!hello) return;
+    speak("Great job! Now, let's chat.");
+    const id = setTimeout(() => setHello(false), 2800);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // My friend may press "next" a moment before I do: that is one step, not two.
   const since = useRef(0);
   const seen = useRef(at);
@@ -46,7 +58,7 @@ export default function SmallTalk(p: ClassViewProps & { room: Room }) {
     seen.current = at;
   }, [at]);
   const goOn = () => {
-    if (Date.now() - since.current > 1200) p.onSmall(smallNumber(state.round, at + 1));
+    if (Date.now() - since.current > 2500) p.onSmall(smallNumber(state.round, at + 1));
   };
 
   const next = (className: string) => me && (
@@ -66,7 +78,8 @@ export default function SmallTalk(p: ClassViewProps & { room: Room }) {
   };
 
   return (
-    <div className="flex-1 min-h-0">
+    <div className="relative flex-1 min-h-0">
+      {hello && <Meet title={t('small.hello')} sub={t('small.helloSub')} people={uids.map((uid) => ({ uid, member: member(uid) }))} />}
       <div className="gc-talk h-full px-2 sm:px-4">
         <div className="relative min-w-0 min-h-0 grid grid-flow-col auto-cols-fr gap-2" style={{ gridArea: 'cams' }}>
           {friends.map(tile)}

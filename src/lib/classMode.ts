@@ -4,7 +4,7 @@ import type { AskCard, Checks } from '../../functions/src/show';
 import type { Lesson } from '../../functions/src/smalltalk';
 import type { World } from '../../functions/src/world';
 
-export { TOPICS, cardNow, currentCard, roundTopic, topicById } from '../../functions/src/topics';
+export { TOPICS, cardNow, chatFrom, currentCard, roundTopic, topicById } from '../../functions/src/topics';
 export type { TalkCard, Topic } from '../../functions/src/topics';
 
 export type ClassPhase = 'lobby' | 'pairs' | 'show';

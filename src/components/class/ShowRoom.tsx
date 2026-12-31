@@ -9,8 +9,7 @@ import Icon, { type IconName } from '../Icon';
 import { clock } from '../../lib/classMode';
 import { deckKey, visiblePages } from '../../lib/deck';
 import { useI18n } from '../../lib/i18n';
-import { BASIC_ASKS, CUE_MS, MEET_MS, STICKERS, lastStep, liveStep, turnOf } from '../../../functions/src/show';
-import { CHAT_AFTER_MS } from '../../../functions/src/smalltalk';
+import { BASIC_ASKS, CUE_MS, MEET_MS, STICKERS, STICKER_MS, chatting, lastStep, liveStep, turnOf } from '../../../functions/src/show';
 
 const BIG = 'min-h-13 px-4 py-2 rounded-xl font-extrabold flex items-center justify-center gap-2 disabled:opacity-50';
 export const STICKER_ICON: Record<(typeof STICKERS)[number], IconName> = { clear: 'sound', fun: 'heart', new: 'spark' };
@@ -26,13 +25,14 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
   const step = live?.step ?? -1;
   // A tap belongs to the step it was made in.
   useEffect(() => setBusy(false), [step]);
-  // Finished before the others: from stickers on to small talk, by hand or after a while.
-  const [chat, setChat] = useState(false);
+  // Stickers, then small talk by itself. The last sticker is seen for a moment first.
   const finished = !!rec && step >= lastStep(rec);
-  const chatNow = finished && !!live && p.now - live.from > CHAT_AFTER_MS;
+  const over = !!rec && chatting(rec, p.now);
+  const [chat, setChat] = useState(over);
   useEffect(() => {
-    if (chatNow) setChat(true);
-  }, [chatNow]);
+    const id = setTimeout(() => setChat(over), over ? 1200 : 0);
+    return () => clearTimeout(id);
+  }, [over]);
 
   // The host: who my friend is, who starts, and "start now" for every speaker. Nobody has to decide or ask.
   const opening = !!rec && step === 0 && p.now < rec.from;
@@ -52,7 +52,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
   const teacher = p.media[p.state.teacherUid] ? <PersonTile key="teacher" name={t('class.teacher')} media={p.media[p.state.teacherUid]} /> : null;
   if (!rec || !live) return <p className="m-auto text-white text-xl font-bold">{t('show.wait')}</p>;
 
-  if (finished && (chat || chatNow)) return <SmallTalk {...p} />;
+  if (finished && chat) return <SmallTalk {...p} />;
 
   const turn = turnOf(rec, step);
   const presenter = turn.kind === 'stickers' ? '' : turn.presenter;
@@ -66,7 +66,6 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
   const next = (label: string, tone = 'bg-board text-white') => (
     <button disabled={busy} onClick={() => void act({ kind: 'next', step })} className={`${BIG} ${tone}`}>{label} <Icon name="next" size={20} /></button>
   );
-  const others = rec.order.filter((u) => u !== presenter);
   const friends = rec.order.filter((u) => u !== me);
 
   const ask = rec.asks?.[`s${step}`];
@@ -83,8 +82,8 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
         {inRoom && friends.map((u) => {
           const mine = rec.stickers?.[u]?.[me] ?? [];
           return (
-            <div key={u} className="mt-2">
-              <p className="font-extrabold mb-1.5">{t('show.toFriend', { name: nameOf(u) })}</p>
+            <div key={u} className="mt-2 short:mt-0">
+              <p className={`font-extrabold mb-1.5 ${friends.length < 2 ? 'short:hidden' : ''}`}>{t('show.toFriend', { name: nameOf(u) })}</p>
               <div className="grid grid-cols-3 gap-2">
                 {STICKERS.map((s) => {
                   const on = mine.includes(s);
@@ -98,15 +97,20 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
             </div>
           );
         })}
-        {inRoom && <button onClick={() => setChat(true)} className={`${BIG} mt-1 bg-board text-white`}>{t('small.go')} <Icon name="next" size={20} /></button>}
+        <div className="mt-1 rounded-xl bg-floor px-3 py-2 tight:py-1">
+          <p className="font-bold flex items-center gap-1.5 tight:text-sm"><Icon name="talk" size={20} /> {t('small.soon')}</p>
+          <div className="mt-1.5 h-2 rounded-full bg-white overflow-hidden"><div className="h-full bg-board rounded-full transition-[width] duration-1000 ease-linear" style={{ width: `${Math.min(100, ((p.now - live.from) / STICKER_MS) * 100)}%` }} /></div>
+        </div>
       </>
     );
   } else if (turn.kind === 'talk') {
     body = presenter === me ? (
       <>
         <Title>{t(turn.n ? 'show.youAgain' : 'show.you')}</Title>
-        <Say label={t('class.sayIt')} en={turn.n ? 'Next, I want to show you ___.' : 'Hello! Today I will talk about ___.'} />
-        {next(t('show.toAsk'))}
+        <Row>
+          <Say label={t('class.sayIt')} en={turn.n ? 'Next, I want to show you ___.' : 'Hello! Today I will talk about ___.'} />
+          {next(t('show.toAsk'))}
+        </Row>
       </>
     ) : (
       <>
@@ -137,7 +141,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
         </>
       ) : (
         <>
-          <p className="font-bold text-ink/75 flex flex-wrap items-center gap-x-2">{ready[ask.k] && <ByAi />} {t('show.readNow')}</p>
+          <p className="font-bold text-ink/75 flex flex-wrap items-center gap-x-2">{t('show.readNow')}</p>
           <div className="flex items-start gap-2">
             <p lang="en" className="flex-1 text-2xl lg:text-3xl tight:text-lg font-extrabold leading-tight text-balance">{card!.q}</p>
             <Listen en={card!.q} />
@@ -152,11 +156,12 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
     ) : presenter === me ? (
       <>
         <Title>{t('show.answer', { name: nameOf(turn.asker) })}</Title>
-        {ask?.how === 'read' && ready[ask.k] && <p className="tight:hidden"><ByAi /></p>}
         {ask?.how === 'read' && <p lang="en" className="text-xl lg:text-2xl tight:text-base font-extrabold leading-tight">{card!.q}</p>}
         {ask?.how === 'read' && lang === 'ko' && <p className="text-ink/75 short:hidden">{card!.ko}</p>}
-        <Say label={t('show.answerSay')} en={ask?.how === 'read' && card!.answer ? card!.answer : 'Good question! I think ___.'} />
-        {next(t('show.answered'), 'bg-ink/8')}
+        <Row>
+          <Say label={t('show.answerSay')} en={ask?.how === 'read' && card!.answer ? card!.answer : 'Good question! I think ___.'} />
+          {next(t('show.answered'), 'bg-ink/8')}
+        </Row>
       </>
     ) : (
       <Title>{t('show.asking', { name: nameOf(turn.asker) })}</Title>
@@ -173,35 +178,40 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
         people={rec.order.map((uid) => ({ uid, member: member(uid) }))}
       />
     )}
-    <div className="gc-zone min-h-0 min-w-0 px-2 sm:px-4">
+    <div className={`${turn.kind === 'stickers' ? 'gc-talk' : 'gc-zone'} min-h-0 min-w-0 px-2 sm:px-4`}>
+      {/* Stickers: the faces are already where small talk will have them. */}
+      {turn.kind === 'stickers' ? (
+        <div className="relative min-w-0 min-h-0 grid grid-flow-col auto-cols-fr gap-2" style={{ gridArea: 'cams' }}>
+          {(inRoom ? friends : rec.order).map((u) => tile(u))}
+          {teacher}
+          {inRoom && <div className="absolute right-2 bottom-2 w-[24%] min-w-20 max-w-44 aspect-[4/3] grid rounded-2xl ring-4 ring-board">{tile(me)}</div>}
+        </div>
+      ) : (<>
       <div className="min-w-0 min-h-0 grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] *:[grid-area:auto]!" style={{ gridArea: 'main' }}>
-        {turn.kind === 'stickers' ? (
-          <div className="min-h-0 grid grid-flow-col auto-cols-fr gap-2">{(inRoom ? friends : rec.order).map((u) => tile(u))}</div>
-        ) : pages.length ? (
+        {pages.length ? (
           <SlideView key={presenter} low pages={pages} page={page} mine={presenter === me} onPage={p.onPage} />
         ) : <div className="min-h-0 grid">{tile(presenter)}</div>}
       </div>
       <div className="gc-cams" style={{ gridArea: 'cams' }}>
-        {turn.kind === 'stickers' ? inRoom && tile(me) : (
-          <>
-            {pages.length > 0 && tile(presenter)}
-            {others.map((u) => tile(u))}
-          </>
-        )}
+        {/* Friends first, my own face last. */}
+        {[...rec.order].sort((a, b) => Number(a === me) - Number(b === me)).filter((u) => pages.length > 0 || u !== presenter).map((u) => tile(u))}
         {teacher}
       </div>
+      </>)}
       <section className="gc-letter min-w-0 min-h-0" style={{ gridArea: 'letter' }}>
         <div className="h-full overflow-y-auto bg-white rounded-lg p-3 sm:px-5 sm:py-4 tight:px-3 tight:py-1.5 flex flex-col gap-2.5 tight:gap-1.5">
           <div className="flex items-center justify-between gap-3 text-sm">
-            <span className="font-bold truncate">{turn.kind === 'stickers' ? t('class.phase.buddy') : t('show.whose', { name: nameOf(presenter) })}</span>
+            <span className="font-bold truncate">{ask?.how === 'read' && ready[ask.k] ? <ByAi /> : turn.kind === 'stickers' ? t('class.phase.buddy') : t('show.whose', { name: nameOf(presenter) })}</span>
             <span className={`font-extrabold tabular-nums whitespace-nowrap rounded-full px-3 py-1 text-white ${turn.kind === 'ask' ? 'bg-intl' : 'bg-ink'}`}>
-              {clock((live.until === Infinity ? p.state.endsAt : live.until) - p.now)}
+              {live.until === Infinity ? `${t('class.timeLeft')} ${clock(p.state.endsAt - p.now)}` : clock(live.until - p.now)}
             </span>
           </div>
-          <div className="flex gap-1.5" role="img" aria-label={t('show.progress', { n: Math.min(step + 1, lastStep(rec)), total: lastStep(rec) })}>
+          <div className="flex items-center gap-1.5" role="img" aria-label={t('show.progress', { n: Math.min(step + 1, lastStep(rec)), total: lastStep(rec) })}>
             {Array.from({ length: lastStep(rec) }, (_, i) => (
               <span key={i} className={`h-2 rounded-full ${i % 2 ? 'flex-1' : 'flex-[2]'} ${i < step ? 'bg-board' : i === step ? 'bg-sun' : 'bg-ink/12'}`} />
             ))}
+            {/* What all this leads to. */}
+            <span className={`rounded-full px-2 text-xs leading-5 font-bold flex items-center gap-1 whitespace-nowrap ${finished ? 'bg-sun' : 'bg-ink/8 text-ink/75'}`}><Icon name="talk" size={14} /> {t('small.title')}</span>
           </div>
           <div key={`${step}${ask?.how}`} role="status" className="gc-slide flex-1 flex flex-col gap-2.5 tight:gap-1.5 justify-center">{body}</div>
         </div>
@@ -218,6 +228,9 @@ function ByAi() {
 }
 
 const Title = ({ children }: { children: ReactNode }) => <p className="text-xl sm:text-2xl tight:text-lg font-extrabold leading-tight text-balance">{children}</p>;
+
+/** On a wide screen side by side, so that the slides above keep their size. */
+const Row = ({ children }: { children: ReactNode }) => <div className="grid gap-2.5 tight:gap-1.5 lg:grid-cols-[minmax(0,1fr)_auto]">{children}</div>;
 
 const Say = ({ label, en }: { label: string; en: string }) => (
   <div className="rounded-xl bg-floor px-3 py-2 tight:py-1 sm:text-lg tight:text-sm flex items-center gap-2">

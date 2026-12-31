@@ -6,6 +6,8 @@ import type { Pick, SmallCard } from './smalltalk';
  * looked up. Weather: Open-Meteo (free without a key for non-commercial use,
  * under 10,000 calls a day, credit required). The time needs no service.
  */
+export const WORLD_TALK = false; // On hold: with this on, the teacher can pick the two cities again.
+
 export interface City {
   id: string;
   ko: string;

@@ -1,4 +1,4 @@
-import { newWorld, parseWeather, weatherUrl, WEATHER_MS } from '../../functions/src/world';
+import { newWorld, parseWeather, weatherUrl, WEATHER_MS, WORLD_TALK } from '../../functions/src/world';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Track, type Room } from 'livekit-client';
 import { httpsCallable } from 'firebase/functions';
@@ -9,7 +9,7 @@ import { useSaid, useShow, useDeckReader } from '../hooks/useShow';
 import { useHelps, useInterpreter } from '../hooks/useTalkHelp';
 import { usePresentationObjects } from '../hooks/usePresentationObjects';
 import { functions, keepAwake } from '../lib/firebase';
-import { cardNow, isWaiting, livePhase, type ClassAction, type ClassCountry } from '../lib/classMode';
+import { cardNow, chatFrom, isWaiting, livePhase, type ClassAction, type ClassCountry } from '../lib/classMode';
 import { HINTS_PER_ROUND, STUCK_MS } from '../../functions/src/help';
 import { liveStep, turnOf, type AskCard, type ReportRow } from '../../functions/src/show';
 import type { AiReply } from '../../functions/src/copilot';
@@ -162,9 +162,9 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
 
   // Stuck: nobody at all has spoken for a while. One browser per room asks.
   const heardAt = useRef(0);
-  const together = !!mine && phase !== 'show' && mine.uids.length > 1 && mine.uids.every((u) => cls.members.some((m) => m.uid === u));
+  const together = !!mine && phase !== 'show' && now < chatFrom(state) && mine.uids.length > 1 && mine.uids.every((u) => cls.members.some((m) => m.uid === u));
   if (!together || !lk.room || lk.speakers.size > 0 || voiceOn) heardAt.current = now;
-  const card = mine && phase !== 'show' ? cardNow(state, now).i : -1;
+  const card = mine && phase !== 'show' && now < chatFrom(state) ? cardNow(state, now).i : -1;
   const stuck =
     !isTeacher && state.aiHint && together && mine.uids[0] === uid && now - heardAt.current > STUCK_MS &&
     help?.card !== card && (help?.hints ?? 0) < HINTS_PER_ROUND && state.endsAt - now > 15_000;
@@ -217,7 +217,7 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
       if (a.action === 'lesson' && a.ko.trim() + a.en.trim()) askAi({ kind: 'lesson' }).catch(console.error);
       // The weather is read again before each 1:1 unless it is fresh. Without it there are just no weather questions.
       const world = a.action === 'places' ? newWorld(a.home, a.away) : a.action === 'show' || a.action === 'lobby' ? state.world : null;
-      if (world && Date.now() - world.at > WEATHER_MS) {
+      if (WORLD_TALK && world && Date.now() - world.at > WEATHER_MS) {
         fetch(weatherUrl(world), { signal: AbortSignal.timeout(8000), referrerPolicy: 'no-referrer' })
           .then(async (r) => {
             const w = parseWeather(await r.json());

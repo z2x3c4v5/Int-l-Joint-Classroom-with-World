@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addMinute, chooseAsk, joinShow, newShow, collect, eachMs, giveStickers, lastStep, liveStep, nextStep, parseAsks, parseDeck, parseReviews, reviewInput, turnOf, type ShowRecord, deckKey, DECK_READS, startOrder, startRead } from './show';
+import { addMinute, chooseAsk, joinShow, newShow, collect, eachMs, giveStickers, lastStep, liveStep, nextStep, parseAsks, parseDeck, parseReviews, reviewInput, turnOf, type ShowRecord, deckKey, DECK_READS, startOrder, startRead, chatting, STICKER_MS } from './show';
 
 const rec = (order: string[]): ShowRecord => ({
   order, people: Object.fromEntries(order.map((u, i) => [u, { name: `Name${u}`, country: i ? 'INTL' : 'KR' }])), each: 100_000, step: 0, from: 0,
@@ -46,7 +46,7 @@ test('stickers go to partners only, known kinds only', () => {
 });
 
 test('time is shared between the presenters', () => {
-  assert.equal(eachMs(12 * 60_000, 2), 330_000);
+  assert.equal(eachMs(12 * 60_000, 2), 262_500);
   assert.equal(eachMs(60_000, 3), 60_000);
 });
 
@@ -67,6 +67,18 @@ test('the report counts, and the AI sees no names', () => {
   assert.deepEqual([b.own, b.said, b.stickers.fun, b.checks.voice], [1, 42, 1, 3]);
   assert.ok(!/Namea|Nameb|"uid"/.test(reviewInput(rows)));
   assert.deepEqual(parseReviews('{"reviews":[{"n":1,"text":"Good!"},{"n":7,"text":"x"}]}', rows), { b: 'Good!' });
+});
+
+test('small talk begins for the whole room at once: all stickers given, or a moment later', () => {
+  const r = { ...rec(['a', 'b']), step: 8, from: 1000 };
+  assert.equal(chatting({ ...r, step: 7 }, 1000), false);
+  assert.equal(chatting(r, 1000), false);
+  assert.equal(chatting({ ...r, stickers: { b: { a: ['fun'] } } }, 1000), false);
+  assert.equal(chatting({ ...r, stickers: { b: { a: ['fun'] }, a: { b: ['new'] } } }, 1000), true);
+  assert.equal(chatting(r, 1000 + STICKER_MS), true);
+  // Even a pair that uses all its time gets a quarter of the round for it.
+  const full = newShow(['a', 'b'], {}, 12 * 60_000, 0);
+  assert.ok(12 * 60_000 - (full.from + full.each * 2 + STICKER_MS) >= 175_000);
 });
 
 test('who starts: whoever started least, then whoever is ready, then by lot; all three in a trio', () => {
