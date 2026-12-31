@@ -66,6 +66,16 @@ a buddy who gets stuck. They practise their first words in Korean.
 **World small talk** (`functions/src/world.ts`) is **on hold**: questions from the
 weather and time in the two schools' cities. `WORLD_TALK` switches it back on.
 
+**Units** (`functions/src/units.ts`): twelve textbook themes (dream job, food,
+vacation, directions…) with key expressions, presentation sentences, questions
+and small talk. The teacher picks one, or types a topic and the key expressions
+of their own textbook. None of it needs AI.
+
+**The room leads itself** (`useQuiet.ts`, `Lead.tsx`): the presenter gets one
+sentence at a time and the listener ready reactions. After 12 seconds of silence the
+sentence to say lights up (and is read aloud on Korean screens), a question is
+chosen, and small talk moves on by itself once everybody has answered.
+
 **Small talk with help** (`functions/src/smalltalk.ts`): easy questions with
 answers to tap. The sentence is read aloud on the pupil's own device (built-in
 voice, free) and appears on the friend's screen, so a child with little English

@@ -1,4 +1,6 @@
 import { worldCards, type World } from './world';
+import { readKeys, toAsk, unitById } from './units';
+import type { AskCard } from './show';
 import { parseCards, parseJson, type Card, type CustomTopic } from './copilot';
 
 /**
@@ -98,6 +100,7 @@ export const SMALL_TALK: SmallCard[] = [
 ];
 
 /** Phrases that rescue any conversation: heard here, read on the friend's screen. */
+export const REACT = [7, 8, 9, 0];
 export const RESCUE: Pick[] = [
   { e: '🔁', en: 'Can you say that again, please?', ko: '다시 한번 말해 줄래?' },
   { e: '🐢', en: 'Slowly, please.', ko: '천천히 말해 줘' },
@@ -107,12 +110,22 @@ export const RESCUE: Pick[] = [
   { e: '👉', en: 'How about you?', ko: '너는 어때?' },
   { e: '🙌', en: 'Me too!', ko: '나도!' },
   { e: '🤩', en: "That's cool!", ko: '우와, 멋지다!' },
+  { e: '🙂', en: 'I see.', ko: '그렇구나' },
+  { e: '😮', en: 'Really? Tell me more!', ko: '정말? 더 말해 줘!' },
 ];
 
 /** Today's topic, set by the teacher before class. */
 export interface Lesson extends CustomTopic {
   /** Small-talk questions about it, once the AI has written them. */
   small: SmallCard[];
+  /** The textbook theme it was made from ('' = typed by hand). */
+  unit?: string;
+  /** Key expressions as the teacher wrote them, one per line. */
+  keys?: string;
+  /** Questions for a presentation, before the AI has read the slides or without it. */
+  asks?: AskCard[];
+  /** Sentences that carry the presenter from start to end. */
+  say?: string[];
 }
 
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -126,13 +139,30 @@ const plainCards = (en: string): Card[] => [
   { q: 'What else do you want to know about it?', starter: 'Can you tell me more about ___?', ko: '더 알고 싶은 건 뭐야?' },
 ];
 
-/** The topic as the teacher typed it, usable at once. null = no topic. */
-export function newLesson(koRaw: unknown, enRaw: unknown): Lesson | null {
-  const ko = text(koRaw, 60) || text(enRaw, 60);
+/**
+ * Today's lesson, usable at once and without AI. A unit brings its own
+ * questions and sentences; the teacher's key expressions come first.
+ */
+export function newLesson(koRaw: unknown, enRaw: unknown, more: { unit?: unknown; keys?: unknown } = {}): Lesson | null {
+  const unit = unitById(more.unit);
+  const ko = text(koRaw, 60) || unit?.ko || text(enRaw, 60);
   if (!ko) return null;
-  const en = text(enRaw, 60) || ko;
-  return { ko, en, cards: plainCards(en), small: [] };
+  const en = text(enRaw, 60) || unit?.en || ko;
+  const own = unit?.keys.join('\n') ?? '';
+  const keys = typeof more.keys === 'string' ? text(more.keys, 400) : own;
+  const changed = keys !== own;
+  const read = readKeys(keys);
+  const known = read.cards.map((c) => ({ ...c, ko: unit?.kos[unit.keys.findIndex((k) => k.startsWith(c.q))] ?? '' }));
+  const asks = (unit?.asks ?? []).map(([q, starter, k]) => ({ q, starter, ko: k }));
+  return {
+    ko, en, unit: unit?.id ?? '', keys,
+    cards: firstOnce([...known, ...(unit ? asks : plainCards(en))]),
+    asks: firstOnce([...(changed ? known.slice(0, 1) : []), ...asks]).slice(0, 3).map(toAsk),
+    say: [...new Set([...(changed ? read.say : []), ...(unit?.say ?? ['This is ___.', 'I like it because ___.'])])].slice(0, 5),
+    small: unit ? [unit.small] : [],
+  };
 }
+const firstOnce = (cards: Card[]) => cards.filter((c, i) => cards.findIndex((x) => x.q === c.q) === i).slice(0, 5);
 
 /** For the prompts: what one small-talk card looks like. */
 export const SMALL_SHAPE = '{"q": string, "ko": string, "picks": [6 of {"e": string, "en": string, "ko": string}], "more": {"q": string, "ko": string, "a": string}}';
@@ -168,7 +198,8 @@ export function parseLesson(raw: string, was: Lesson): Lesson {
   // The teacher's own words win; the AI only translates what was missing.
   const en = was.en === was.ko ? text(j?.en, 60) || was.en : was.en;
   const ko = was.en === was.ko ? text(j?.ko, 60) || was.ko : was.ko;
-  return { ko, en, cards: cards.length > 2 ? cards : plainCards(en), small };
+  const keys = readKeys(was.keys ?? '').cards;
+  return { ...was, ko, en, cards: firstOnce([...keys, ...(cards.length > 2 ? cards : plainCards(en))]), small };
 }
 
 /* ─────────────  one pair's small talk  ───────────── */
@@ -190,12 +221,15 @@ export function smallCards(roomId: string, { lesson, slides = [], world = null, 
   let h = 7;
   for (const c of roomId) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   const live = worldCards(world, at);
-  const [first, ...rest] = SMALL_TALK.filter((c) => !live.length || (c.q !== WEATHER_Q && c.q !== TIME_Q));
+  // Not again what today's lesson has asked already.
+  const asked = new Set([...(lesson?.cards ?? []), ...(lesson?.asks ?? [])].map((c) => c.q));
+  const [first, ...rest] = SMALL_TALK.filter((c) => (!live.length || (c.q !== WEATHER_Q && c.q !== TIME_Q)) && !asked.has(c.q));
   const start = h % rest.length;
   // How they feel, what they have just shown each other, then the world, the topic and everyday things in turns.
   const rows = [live, lesson?.small ?? [], [...rest.slice(start), ...rest.slice(0, start)]];
   const mixed = rows[2].flatMap((_, i) => rows.flatMap((r) => (r[i] ? [r[i]] : [])));
-  return [...(presented ? [first] : []), ...slides.flatMap((s) => s.slice(0, 1)), ...mixed];
+  // A unit's own question comes right after the talks: it is what they have practised.
+  return [...(presented ? [first] : []), ...slides.flatMap((s) => s.slice(0, 1)), ...mixed].filter((c, i, all) => all.findIndex((x) => x.q === c.q) === i);
 }
 /** Better asked with the real answer, when there is one. */
 const WEATHER_Q = "What's the weather like there?";

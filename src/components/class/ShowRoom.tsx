@@ -5,6 +5,9 @@ import { SlideView } from './Stage';
 import Meet from './Meet';
 import SmallTalk from './SmallTalk';
 import { Listen, saidBy, speak } from './Speak';
+import { LeadNote, Say } from './Lead';
+import { LEAD_MS, useQuiet } from '../../hooks/useQuiet';
+import { REACT, RESCUE } from '../../../functions/src/smalltalk';
 import Icon, { type IconName } from '../Icon';
 import { clock } from '../../lib/classMode';
 import { deckKey, visiblePages } from '../../lib/deck';
@@ -44,6 +47,16 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cue, speaker]);
 
+  // Nobody has to know what to do in a silence: the room goes on by itself.
+  const chosen = !!rec?.asks?.[`s${step}`];
+  const quiet = useQuiet(`${step}${chosen}`, cue || opening || (rec?.order ?? []).some((u) => p.media[u]?.speaking), p.now);
+  const lead = inRoom && quiet >= LEAD_MS;
+  const undecided = lead && now1?.kind === 'ask' && now1.asker === me && !chosen;
+  useEffect(() => {
+    if (undecided && now1?.kind === 'ask') void p.onShow({ kind: 'ask', step, how: 'read', k: now1.n });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [undecided]);
+
   const member = (uid: string) => p.members.find((m) => m.uid === uid);
   const slow = lang === 'en' && !!rec?.order.some((u) => u !== me && rec.people[u]?.country === 'KR');
   const nameOf = (uid: string) => member(uid)?.name ?? rec?.people[uid]?.name ?? t('class.away');
@@ -74,7 +87,8 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
   // Only questions about the very slides on screen.
   const made = p.asks[presenter];
   const ready = pages.length && made?.key === deckKey(pages) ? made.cards : [];
-  const cards = BASIC_ASKS.map((c, i) => ready[i] ?? c);
+  const plain = [...(p.state.lesson?.asks ?? []), ...BASIC_ASKS];
+  const cards = BASIC_ASKS.map((_, i) => ready[i] ?? plain[i]);
   let body: ReactNode;
   if (turn.kind === 'stickers') {
     body = (
@@ -109,16 +123,28 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
     body = presenter === me ? (
       <>
         <Title>{t(turn.n ? 'show.youAgain' : 'show.you')}</Title>
-        <Row>
-          <Say label={t('class.sayIt')} en={turn.n ? 'Next, I want to show you ___.' : 'Hello! Today I will talk about ___.'} />
+        <div className={`grid gap-2.5 tight:gap-1.5 ${pages.length ? 'lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start' : ''}`}>
+          <Script key={step} lines={script(p.state.lesson?.say, turn.n)} lead={quiet} />
           {next(t('show.toAsk'))}
-        </Row>
+        </div>
         {slow && <p className="tight:hidden text-ink/75">{t('class.slow')}</p>}
       </>
     ) : (
       <>
         <Title>{t('show.listen', { name: nameOf(presenter) })}</Title>
         <p className="sm:text-lg tight:text-sm text-ink/75">{t(turn.asker === me ? 'show.soonYou' : 'show.soon')}</p>
+        {inRoom && (
+          <ul aria-label={t('lead.react')} className="grid grid-cols-2 gap-2">
+            {REACT.map((k) => (
+              <li key={k} className="grid">
+                <button onClick={() => { p.onSay(k); if (lang === 'ko') void speak(RESCUE[k].en); }} className="min-h-12 tight:min-h-10 px-3 py-1 rounded-xl bg-floor hover:bg-wall text-left text-sm sm:text-base leading-tight flex items-center gap-2">
+                  <span aria-hidden className="text-xl">{RESCUE[k].e}</span>
+                  <span><b lang="en" className="block">{RESCUE[k].en}</b>{lang === 'ko' && <span className="block text-xs text-ink/70 tight:hidden">{RESCUE[k].ko}</span>}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </>
     );
   } else {
@@ -136,7 +162,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
       ) : ask.how === 'own' ? (
         <>
           <Title>{t('show.ownNow')}</Title>
-          <Say label={t('show.begin')} en={card!.begin} />
+          <Say label={t('show.begin')} en={card!.begin} lead={lead} />
           <div className="grid grid-cols-2 gap-2">
             <button disabled={busy} onClick={() => void act({ kind: 'ask', step, how: 'read', k: turn.n })} className={`${BIG} bg-ink/8 text-sm`}>{t('show.helpMe')}</button>
             {next(t('show.asked'))}
@@ -144,7 +170,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
         </>
       ) : (
         <>
-          <p className="font-bold text-ink/75 flex flex-wrap items-center gap-x-2">{t('show.readNow')}</p>
+          {lead ? <LeadNote on en={card!.q} /> : <p className="font-bold text-ink/75">{t('show.readNow')}</p>}
           <div className="flex items-start gap-2">
             <p lang="en" className="flex-1 text-2xl lg:text-3xl tight:text-lg font-extrabold leading-tight text-balance">{card!.q}</p>
             <Listen en={card!.q} />
@@ -162,7 +188,7 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
         {ask?.how === 'read' && <p lang="en" className="text-xl lg:text-2xl tight:text-base font-extrabold leading-tight">{card!.q}</p>}
         {ask?.how === 'read' && lang === 'ko' && <p className="text-ink/75 short:hidden">{card!.ko}</p>}
         <Row>
-          <Say label={t('show.answerSay')} en={ask?.how === 'read' && card!.answer ? card!.answer : 'Good question! I think ___.'} />
+          <Say label={t('show.answerSay')} en={ask?.how === 'read' && card!.answer ? card!.answer : 'Good question! I think ___.'} lead={lead} />
           {next(t('show.answered'), 'bg-ink/8')}
         </Row>
       </>
@@ -233,12 +259,25 @@ const Title = ({ children }: { children: ReactNode }) => <p className="text-xl s
 /** On a wide screen side by side, so that the slides above keep their size. */
 const Row = ({ children }: { children: ReactNode }) => <div className="grid gap-2.5 tight:gap-1.5 lg:grid-cols-[minmax(0,1fr)_auto]">{children}</div>;
 
-const Say = ({ label, en }: { label: string; en: string }) => (
-  <div className="rounded-xl bg-floor px-3 py-2 tight:py-1 sm:text-lg tight:text-sm flex items-center gap-2">
-    <p className="flex-1">
-      <span className="block tight:hidden text-xs sm:text-sm font-bold text-ink/70">{label}</span>
-      <b lang="en">{en}</b>
-    </p>
-    <Listen en={en} small />
-  </div>
-);
+/** First half: hello and the first sentences. Second half: the rest and thanks. */
+function script(say: string[] | undefined, n: number): string[] {
+  const all = say?.length ? say : ['This is ___.', 'I like it because ___.'];
+  const half = Math.ceil(all.length / 2);
+  return n ? [...all.slice(half), 'Thank you for listening!'] : ['Hello! Today I will talk about ___.', ...all.slice(0, half)];
+}
+
+/** One sentence at a time, so that nobody gets lost. A silence brings the current one out loud. */
+function Script({ lines, lead }: { lines: string[]; lead: number }) {
+  const { t } = useI18n();
+  const [k, setK] = useState(0);
+  const last = k >= lines.length - 1;
+  return (
+    <div className="grid short:grid-cols-[minmax(0,1fr)_auto] gap-1.5">
+      <Say key={k} label={`${t('class.sayIt')} ${k + 1} / ${lines.length}`} en={lines[k]} lead={lead >= LEAD_MS} />
+      <div className="flex gap-2">
+        {k > 0 && <button onClick={() => setK(k - 1)} className="short:hidden min-h-10 px-3 rounded-xl bg-ink/8 font-bold text-sm">{t('lead.back')}</button>}
+        {!last && <button aria-label={t('lead.next')} onClick={() => setK(k + 1)} className="flex-1 min-h-10 px-3 rounded-xl bg-ink/8 hover:bg-ink/15 font-bold text-sm flex items-center justify-center gap-1"><span className="short:hidden">{t('lead.next')}</span> <Icon name="next" size={16} /></button>}
+      </div>
+    </div>
+  );
+}

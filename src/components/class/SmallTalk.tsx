@@ -3,6 +3,8 @@ import Meet from './Meet';
 import type { ClassViewProps, Room } from './ClassView';
 import { PersonTile } from './People';
 import { Listen, saidBy, speak } from './Speak';
+import { LeadNote } from './Lead';
+import { LEAD_MS, useQuiet } from '../../hooks/useQuiet';
 import Icon from '../Icon';
 import { clock } from '../../lib/classMode';
 import { useI18n } from '../../lib/i18n';
@@ -61,6 +63,16 @@ export default function SmallTalk(p: ClassViewProps & { room: Room }) {
     if (Date.now() - since.current > 2500) p.onSmall(smallNumber(state.round, at + 1));
   };
 
+  // In a silence: the sentence whose turn it is, out loud; after the answers the next question by itself.
+  const quiet = useQuiet(`${at}${all}${mine}${hello}`, uids.some((u) => p.media[u]?.speaking), now);
+  const lead = me && !hello && here.length > 1 && quiet >= LEAD_MS;
+  const cue = all ? (asksMore === p.myUid ? more.q : more.a) : mine !== null ? line : first === p.myUid ? card.q : '';
+  const moveOn = lead && all && quiet >= LEAD_MS * 2;
+  useEffect(() => {
+    if (moveOn) goOn();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moveOn]);
+
   const next = (className: string) => me && (
     <button onClick={goOn} className={`shrink-0 rounded-xl font-extrabold items-center justify-center gap-1.5 ${all || (my && here.length < 2) ? 'bg-board text-white' : 'bg-[#ececf0]'} ${className}`}>
       {t('small.next')} <Icon name="next" size={20} />
@@ -109,6 +121,7 @@ export default function SmallTalk(p: ClassViewProps & { room: Room }) {
                   : mine !== null ? t('small.waitFor', { name: waitFor.map(nameOf).join(' & ') })
                   : t(first === p.myUid ? 'small.meFirst' : 'small.first', { name: nameOf(first) })}
               </p>
+              {lead && (cue ? <LeadNote on en={cue} /> : <p role="status" className="gc-pop self-start rounded-full bg-sun px-3 py-1 text-sm font-extrabold">{t('lead.pick')}</p>)}
               {all ? (
                 <div className="gc-rise flex flex-col gap-2.5 tight:gap-1.5">
                   <ul className="flex flex-wrap gap-1.5">

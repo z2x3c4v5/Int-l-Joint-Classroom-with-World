@@ -71,26 +71,7 @@ const ASKS: Record<string, { about: string; asks: AskCard[] }> = {
 };
 
 /** What the AI would make of a topic typed by the teacher. */
-const LESSON: Lesson = {
-  ko: '우리나라 자랑거리', en: 'The best of my country',
-  cards: [
-    { q: 'What is your country famous for?', starter: 'My country is famous for ___.', ko: '너희 나라는 뭐가 유명해?' },
-    { q: 'What place should I visit first?', starter: 'You should visit ___ first.', ko: '내가 어디를 가장 먼저 가 보면 좋을까?' },
-    { q: 'What food should I try there?', starter: 'You should try ___. It is ___.', ko: '거기서 어떤 음식을 먹어 보면 좋을까?' },
-    { q: 'What do you like most about your country?', starter: 'I like ___ because ___.', ko: '너희 나라의 어떤 점이 가장 좋아?' },
-    { q: 'What do you want to know about my country?', starter: 'I want to know about ___.', ko: '우리나라에 대해 뭐가 궁금해?' },
-  ],
-  small: [
-    { q: 'What should I do in your country?', ko: '너희 나라에 가면 뭘 해 보면 좋을까?', picks: [
-      { e: '🏖️', en: 'Go to the beach.', ko: '바닷가 가기' }, { e: '🍽️', en: 'Eat a lot!', ko: '많이 먹기' }, { e: '⛰️', en: 'Climb a mountain.', ko: '산 오르기' },
-      { e: '🛍️', en: 'Go to a market.', ko: '시장 구경' }, { e: '🏯', en: 'See old buildings.', ko: '옛 건물 보기' }, { e: '🎤', en: 'Sing with me!', ko: '같이 노래하기' },
-    ] },
-    { q: 'What do you want to see in my country?', ko: '우리나라에서 뭘 보고 싶어?', picks: [
-      { e: '🌊', en: 'I want to see the sea.', ko: '바다' }, { e: '🌳', en: 'I want to see the forests.', ko: '숲' }, { e: '🌃', en: 'I want to see the big city.', ko: '큰 도시' },
-      { e: '🏫', en: 'I want to see your school.', ko: '너희 학교' }, { e: '🎆', en: 'I want to see a festival.', ko: '축제' }, { e: '🐯', en: 'I want to see the animals.', ko: '동물' },
-    ] },
-  ],
-};
+const LESSON: Lesson = newLesson('', '', { unit: 'country' })!;
 
 const SLIDE_TALK: Record<string, SmallCard[]> = {
   [ME]: [{ q: 'What do you want in your bibimbap?', ko: '비빔밥에 뭘 넣고 싶어?', picks: [
@@ -256,10 +237,10 @@ export default function ClassDemo() {
     } else if (a.action === 'check') setNotes((n) => ({ ...n, [a.uid]: { ...n[a.uid], checks: a.checks } }));
     else if (a.action === 'review') setReports((r) => ({ ...r, [a.uid]: a.text }));
     else if (a.action === 'lesson') {
-      const was = newLesson(a.ko, a.en);
+      const was = newLesson(a.ko, a.en, { unit: a.unit, keys: a.keys });
       setState({ ...state, lesson: was });
-      if (was) {
-        void demoAi(`${LESSON_PROMPT}\n\n${JSON.stringify({ topic: a.ko || a.en, inEnglish: a.en || undefined })}`)
+      if (was && !was.unit) {
+        void demoAi(`${LESSON_PROMPT}\n\n${JSON.stringify({ topic: a.ko || a.en, inEnglish: a.en || undefined, keyExpressions: a.keys || undefined })}`)
           .then((text) => text && setState((s) => (s.lesson === was ? { ...s, lesson: parseLesson(text, was) } : s))).catch(console.error);
       }
     }

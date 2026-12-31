@@ -1,3 +1,4 @@
+import LessonFields, { NO_LESSON } from '../components/LessonFields';
 import Sky from '../components/Sky';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
@@ -50,8 +51,7 @@ export default function TeacherPanel() {
   // New-session form
   const [newCode, setNewCode] = useState('');
   const [newTitle, setNewTitle] = useState('');
-  const [topic, setTopic] = useState('');
-  const [topicEn, setTopicEn] = useState('');
+  const [lesson, setLesson] = useState(NO_LESSON);
   const [newMode, setNewMode] = useState<'class' | 'free' | 'match'>('class');
 
   useEffect(() => {
@@ -97,16 +97,15 @@ export default function TeacherPanel() {
       await ensureSignedIn(); // a quick typist is ahead of the sign-in
       await httpsCallable(functions, 'createSession')({
         code,
-        ...(newMode === 'class' ? { topic: topic.trim(), topicEn: topicEn.trim() } : { title: newTitle }),
+        ...(newMode === 'class' ? { topic: lesson.ko.trim(), topicEn: lesson.en.trim(), unit: lesson.unit, keys: lesson.keys } : { title: newTitle }),
         mode: newMode,
         passcode,
       });
       // The AI writes questions about the topic in the background; plain ones are there already.
-      if (newMode === 'class' && (topic + topicEn).trim()) {
+      if (newMode === 'class' && !lesson.unit && (lesson.ko + lesson.en).trim()) {
         httpsCallable(functions, 'teacherAi', { timeout: 65_000 })({ code, passcode, kind: 'lesson' }).catch(console.error);
       }
-      setTopic('');
-      setTopicEn('');
+      setLesson(NO_LESSON);
       setNewCode('');
       setNewTitle('');
       setSelected(code);
@@ -287,8 +286,7 @@ export default function TeacherPanel() {
             {newMode === 'class' ? (
               <fieldset className="space-y-2">
                 <legend className="font-bold mb-1.5">{t('lesson.ask')}</legend>
-                <input type="text" aria-label={t('lesson.ko')} value={topic} maxLength={60} onChange={(e) => setTopic(e.target.value)} placeholder={t('lesson.koPh')} className={field} />
-                <input type="text" aria-label={t('lesson.en')} value={topicEn} maxLength={60} onChange={(e) => setTopicEn(e.target.value)} placeholder={t('lesson.enPh')} className={field} />
+                <LessonFields value={lesson} onChange={setLesson} />
               </fieldset>
             ) : (
               <input

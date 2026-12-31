@@ -8,6 +8,7 @@ import { PHRASES, readDrill, TIMES } from '../../lib/drill';
 import { romanize } from '../../lib/romanize';
 import Icon, { type IconName } from '../Icon';
 import Drill from './Drill';
+import ReadyBoard from './ReadyBoard';
 import DeviceCheck from './DeviceCheck';
 import ShowRoom from './ShowRoom';
 import type { ApprovedAsks, ShowMove } from '../../hooks/useShow';
@@ -141,7 +142,7 @@ export default function ClassView(props: ClassViewProps) {
   return (
     <div className="fixed inset-0 flex flex-col bg-board text-ink break-keep">
       <header className="flex items-center gap-2 sm:gap-3 px-3 sm:px-5 pt-[env(safe-area-inset-top)] min-h-14 short:min-h-11 shrink-0 text-white">
-        <h1 className="max-sm:hidden font-extrabold truncate min-w-0 flex-1 md:flex-none md:max-w-[28vw]">{p.title}</h1>
+        <h1 className="max-sm:hidden font-extrabold truncate min-w-0 flex-1 md:flex-none md:max-w-[28vw]">{lang === 'en' && p.state.lesson?.ko === p.title ? p.state.lesson.en : p.title}</h1>
         <Steps phase={phase} waiting={waiting} />
         <div className="sm:hidden md:block flex-1" />
         <button
@@ -247,6 +248,21 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase }) {
           <div className="gc-cams" style={{ gridArea: 'cams' }}>{teacherMedia && <PersonTile name={t('class.teacher')} media={teacherMedia} />}</div>
         </div>
         <div className="shrink-0 short:hidden"><Crowd members={members} myUid={p.myUid} now={p.now} line /></div>
+      </div>
+    );
+  }
+
+  if (!student && !late) {
+    return (
+      <div className="relative flex-1 min-h-0 flex flex-col-reverse wide:flex-row px-2 sm:px-4 pb-2 gap-2 sm:gap-3">
+        {roundJustEnded && <Confetti key={state.round} />}
+        <ReadyBoard {...p} />
+        <div className="shrink-0 wide:w-56 xl:w-64 flex wide:flex-col gap-2 sm:gap-3">
+          {teacherMedia && <div className="grid aspect-[4/3] max-wide:w-36 max-wide:max-sm:hidden">
+            <PersonTile name={t('class.teacher')} media={teacherMedia} />
+          </div>}
+          <div className="flex-1 wide:flex-none min-w-0"><InviteCard code={p.code} /></div>
+        </div>
       </div>
     );
   }

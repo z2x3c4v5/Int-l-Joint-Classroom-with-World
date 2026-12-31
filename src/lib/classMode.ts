@@ -73,7 +73,7 @@ export type ClassAction =
   | { action: 'cards'; uid: string; cards: AskCard[]; about: string; key: string }
   | { action: 'check'; uid: string; checks: Checks }
   | { action: 'review'; uid: string; text: string }
-  | { action: 'lesson'; ko: string; en: string }
+  | { action: 'lesson'; ko: string; en: string; unit: string; keys: string }
   | { action: 'places'; home: string; away: string }
   | { action: 'weather'; home: string; away: string; w: World['w'] }
   | { action: 'help'; aiHint: boolean; aiVoice: boolean }

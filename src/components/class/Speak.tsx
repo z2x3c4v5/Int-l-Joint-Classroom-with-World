@@ -63,7 +63,7 @@ export function RescuePanel({ onSay, onClose }: { onSay: (k: number) => void; on
         </div>
       )}
       <ul className="grid grid-cols-2 short:grid-cols-4 gap-2 tight:gap-1.5">
-        {RESCUE.map((r, k) => (
+        {RESCUE.slice(0, 8).map((r, k) => (
           <li key={r.en} className="grid">
             <button
               aria-pressed={k === sent}
