@@ -4,7 +4,7 @@ import Meet from './Meet';
 import SmallTalk from './SmallTalk';
 import { Crowd, PersonTile, type PersonMedia } from './People';
 import { DeckDialog, SlideView } from './Stage';
-import { PHRASES, readDrill, TIMES } from '../../lib/drill';
+import { wordCount, readDrill, TIMES } from '../../lib/drill';
 import { romanize } from '../../lib/romanize';
 import Icon, { type IconName } from '../Icon';
 import Drill from './Drill';
@@ -235,7 +235,8 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase; onDeck: () => void }) {
   const roundJustEnded = !waiting && phase === 'lobby' && state.round > 0;
 
   // Let in before the first words were done: the rest can still be said here.
-  const [phrases, setPhrases] = useState(() => Math.floor(readDrill(p.code, lang) / TIMES));
+  const total = wordCount(state.lesson);
+  const [phrases, setPhrases] = useState(() => Math.floor(readDrill(p.code, lang, total) / TIMES));
   const [drilling, setDrilling] = useState(false);
   const me = members.find((m) => m.uid === p.myUid);
 
@@ -295,10 +296,10 @@ function Lobby(p: ClassViewProps & { phase: ClassPhase; onDeck: () => void }) {
             <button onClick={p.onDeck} className="min-h-12 px-4 rounded-xl bg-sun font-extrabold flex items-center justify-center gap-2 hover:brightness-95"><Icon name="picture" /> {t('lounge.add')}</button>
           )}
           {student && !late && (drilling ? (
-            <Drill key={lang} code={p.code} name={me?.name ?? '…'} onProgress={(n) => { setPhrases(n); p.onDrill(n); }} />
-          ) : phrases < PHRASES && (
+            <Drill key={lang} code={p.code} lesson={state.lesson} name={me?.name ?? '…'} onProgress={(n) => { setPhrases(n); p.onDrill(n); }} />
+          ) : phrases < total && (
             <button onClick={() => setDrilling(true)} className="min-h-12 px-4 rounded-xl bg-board text-white font-extrabold flex items-center justify-center gap-2 hover:bg-board-deep">
-              <Icon name="talk" /> {t('drill.rest')} <span className="tabular-nums whitespace-nowrap">{phrases} / {PHRASES}</span>
+              <Icon name="talk" /> {t('drill.rest')} <span className="tabular-nums whitespace-nowrap">{phrases} / {total}</span>
             </button>
           ))}
           {student && !late && !drilling && <DeviceCheck />}

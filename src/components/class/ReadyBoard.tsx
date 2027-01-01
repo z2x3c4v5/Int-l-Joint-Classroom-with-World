@@ -2,7 +2,7 @@ import type { ClassViewProps } from './ClassView';
 import { Emote, Face, shortName } from './People';
 import Icon from '../Icon';
 import { isWaiting } from '../../lib/classMode';
-import { PHRASES } from '../../lib/drill';
+import { wordCount } from '../../lib/drill';
 import { deckKey, visiblePages } from '../../lib/deck';
 import { useI18n } from '../../lib/i18n';
 
@@ -13,7 +13,7 @@ export default function ReadyBoard(p: ClassViewProps) {
   const waiting = isWaiting(p.state);
   const has = (uid: string) => visiblePages(p.decks[uid]).length > 0;
   const read = (uid: string) => has(uid) && p.asks[uid]?.key === deckKey(visiblePages(p.decks[uid]));
-  const said = (n = 0) => n >= PHRASES;
+  const said = (n = 0) => n >= wordCount(p.state.lesson);
   const sum = [
     { icon: 'picture', label: t('ready.slides'), n: members.filter((m) => has(m.uid)).length },
     { icon: 'spark', label: t('ready.ai'), n: members.filter((m) => read(m.uid)).length },

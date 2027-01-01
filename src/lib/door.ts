@@ -10,11 +10,12 @@ export async function fetchSession(code: string): Promise<SessionDoc | null> {
   const snap = await getDoc(doc(db, 'sessions', code));
   if (!snap.exists()) return null;
   const data = snap.data();
+  // Classes of a kind this app no longer has.
+  if (data.mode !== 'class') return null;
   return {
     code,
     title: data.title ?? code,
     active: data.active === true,
-    mode: data.mode === 'match' || data.mode === 'class' ? data.mode : 'free',
     createdAt: data.createdAt?.toMillis?.() ?? null,
   };
 }

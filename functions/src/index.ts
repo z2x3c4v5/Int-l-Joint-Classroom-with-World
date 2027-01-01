@@ -1,7 +1,6 @@
 import { showsFile } from './slides';
 import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
 import { onObjectFinalized } from 'firebase-functions/v2/storage';
-import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { defineSecret } from 'firebase-functions/params';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
@@ -13,9 +12,9 @@ import { makeGroups, metKey, repairGroups, type Group, type GroupMember } from '
 import { aiChat, OPENAI_API_KEY, voiceSecret } from './ai';
 import { BASIC_LINES, HINT_PROMPT, parseHint, takeHint, takeVoice, targetFor, type HintLine, type Refusal, type RoomHelp, VOICE_ENABLED } from './help';
 import { cardNow, OVERTIME_MS } from './topics';
-import { addMinute, basicReview, chooseAsk, CHECKS, collect, deckCards, deckKey, DECK_PROMPT, giveStickers, joinShow, newShow, nextStep, parseAsks, parseDeck, parseReviews, REVIEW_PROMPT, reviewInput, startOrder, startRead, type Checks, type DeckRead, type ReportRow, type ShowRecord } from './show';
+import { addMinute, basicReview, chooseAsk, CHECKS, collect, deckCards, deckInput, deckKey, DECK_PROMPT, giveStickers, joinShow, newShow, nextStep, parseAsks, parseDeck, parseReviews, REVIEW_PROMPT, reviewInput, startOrder, startRead, type Checks, type DeckRead, type ReportRow, type ShowRecord } from './show';
 import { COPILOT_PROMPT, parseCustom, parseReply, type CustomTopic } from './copilot';
-import { LESSON_PROMPT, newLesson, parseLesson, type Lesson } from './smalltalk';
+import { LESSON_PROMPT, lessonInput, newLesson, parseLesson, type Lesson } from './smalltalk';
 import { countryOf } from './country';
 
 initializeApp();
@@ -29,9 +28,8 @@ const TEACHER_PASSCODE = defineSecret('TEACHER_PASSCODE');
 const REGION = 'asia-southeast1';
 
 const SESSION_RE = /^[A-Z0-9-]{3,16}$/;
-// Private Areas (pa-*), auto-matched pairs (pair-*) and class mode (stage-main,
-// grp-*) share one token issuer. Each prefix only works in its own session mode.
-const ROOM_RE = /^(pa|pair|grp|stage)-[a-z0-9-]+$/;
+// stage-main = everyone together, grp-* = one 1:1 room.
+const ROOM_RE = /^(grp|stage)-[a-z0-9-]+$/;
 
 /* ─────────────────────────  LiveKit token  ───────────────────────── */
 
@@ -39,25 +37,10 @@ const ROOM_RE = /^(pa|pair|grp|stage)-[a-z0-9-]+$/;
  * May this student enter the room, and may they speak in it? Decided from
  * server-side data only, so knowing a room's name is not enough to get in.
  */
-async function roomAccess(
-  code: string,
-  session: FirebaseFirestore.DocumentData,
-  roomId: string,
-  uid: string,
-): Promise<{ publish: boolean } | null> {
-  const mode = session.mode === 'class' || session.mode === 'match' ? session.mode : 'free';
-  const kind = roomId.split('-')[0];
-  if (mode === 'free') return kind === 'pa' ? { publish: true } : null;
-  if (mode === 'match') {
-    if (kind !== 'pair') return null;
-    const pair = (await getFirestore().doc(`sessions/${code}/pairs/${roomId.slice(5)}`).get()).data();
-    const members = (pair?.members ?? []) as Array<{ uid: string }>;
-    return pair?.status === 'active' && members.some((m) => m.uid === uid) ? { publish: true } : null;
-  }
+function roomAccess(session: FirebaseFirestore.DocumentData, roomId: string, uid: string): { publish: boolean } | null {
+  if (session.mode !== 'class') return null;
   const cls = session.class as ClassState | undefined;
-  if (roomId === 'stage-main') {
-    return { publish: false }; // pupils speak only in their own 1:1 room
-  }
+  if (roomId === 'stage-main') return { publish: false }; // pupils speak only in their own 1:1 room
   const mine = (cls?.phase === 'pairs' || cls?.phase === 'show') && cls.groups.some((g) => g.id === roomId && g.uids.includes(uid));
   return mine ? { publish: true } : null;
 }
@@ -83,7 +66,7 @@ export const mintLiveKitToken = onCall(
 
     // The teacher may enter any room of the class; students only their own.
     if (passcode) checkTeacher(passcode);
-    const access = passcode ? { publish: true } : await roomAccess(sessionCode, snap.data()!, paId, req.auth.uid);
+    const access = passcode ? { publish: true } : roomAccess(snap.data()!, paId, req.auth.uid);
     if (!access) throw new HttpsError('permission-denied', 'This is not your room.');
 
     // Identity is always the signed-in user, never something the client claims.
@@ -165,27 +148,25 @@ export const createSession = onCall(
   { secrets: [TEACHER_PASSCODE], region: REGION },
   async (req) => {
     if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
-    const { code, title, mode, passcode, topic, topicEn } = req.data as {
+    const { code, passcode, topic, topicEn, phrases } = req.data as {
       code?: string;
-      title?: string;
       topic?: string;
       topicEn?: string;
-      mode?: 'class' | 'free' | 'match';
+      phrases?: unknown;
       passcode?: string;
     };
     checkTeacher(passcode);
     if (!code || !SESSION_RE.test(code)) {
       throw new HttpsError('invalid-argument', 'Bad code (use 3–16 of A–Z 0–9 -).');
     }
-    const m = mode === 'match' || mode === 'free' ? mode : 'class';
     const ref = getFirestore().doc(`sessions/${code}`);
     const existing = await ref.get();
     if (existing.exists) throw new HttpsError('already-exists', 'Code is already in use.');
-    const lesson = m === 'class' ? newLesson(topic, topicEn) : null;
+    const lesson = newLesson(topic, topicEn, phrases);
     await ref.set({
-      title: (title || lesson?.ko || code).slice(0, 80),
+      title: (lesson?.ko || code).slice(0, 80),
       active: true,
-      mode: m,
+      mode: 'class',
       ...(lesson && { class: { ...EMPTY_CLASS, lesson } }),
       createdAt: FieldValue.serverTimestamp(),
       createdBy: req.auth.uid,
@@ -288,6 +269,7 @@ export const classControl = onCall(
       notice?: string;
       custom?: unknown;
       ko?: string;
+      phrases?: unknown;
       en?: string;
       home?: string;
       away?: string;
@@ -360,9 +342,9 @@ export const classControl = onCall(
           break;
         }
         case 'lesson': {
-          const lesson = newLesson(d.ko, d.en);
+          const lesson = newLesson(d.ko, d.en, d.phrases);
           // The same words again keep the questions that are already there.
-          next = lesson && cur.lesson?.ko === lesson.ko && cur.lesson.en === lesson.en ? cur : { ...cur, lesson };
+          next = lesson && cur.lesson && lessonInput(cur.lesson) === lessonInput(lesson) ? cur : { ...cur, lesson };
           break;
         }
         case 'places': {
@@ -600,9 +582,9 @@ export const teacherAi = onCall(
 
     if (d.kind === 'lesson') return writeLesson(d.code);
     if (d.kind === 'deck') {
-      const topic = (await getFirestore().doc(`sessions/${d.code}`).get()).data()?.class?.lesson?.en;
+      const lesson = (await getFirestore().doc(`sessions/${d.code}`).get()).data()?.class?.lesson;
       const { urls } = await deckPages(d.code, d.uid);
-      const deck = await readDeck(urls, topic);
+      const deck = await readDeck(urls, lesson);
       await getDatabase().ref(`rooms/${d.code}/cards/${d.uid}`).set(deckCards(deck, deckKey(urls)));
       return deck;
     }
@@ -625,7 +607,7 @@ async function writeLesson(code: string) {
   const ref = getFirestore().doc(`sessions/${code}`);
   const was = (await ref.get()).data()?.class?.lesson as Lesson | null | undefined;
   if (!was) throw new HttpsError('failed-precondition', 'No topic yet.');
-  const lesson = parseLesson(await aiChat(LESSON_PROMPT, JSON.stringify({ topic: was.ko, inEnglish: was.en === was.ko ? undefined : was.en })), was);
+  const lesson = parseLesson(await aiChat(LESSON_PROMPT, lessonInput(was)), was);
   if (!lesson.small.length) throw new HttpsError('internal', 'The AI gave no questions. Try again.');
   await getFirestore().runTransaction(async (tx) => {
     const now = (await tx.get(ref)).data()?.class?.lesson as Lesson | null | undefined;
@@ -648,7 +630,7 @@ async function deckPages(code: string, uid?: string) {
 }
 
 /** Questions about one pupil's slides. */
-async function readDeck(urls: string[], topic?: string) {
+async function readDeck(urls: string[], lesson?: Lesson | null) {
   if (!urls.length) throw new HttpsError('failed-precondition', 'No approved slides.');
   const images = await Promise.all(urls.map(async (url) => {
     const img = await fetch(url, { signal: AbortSignal.timeout(15_000) });
@@ -656,7 +638,7 @@ async function readDeck(urls: string[], topic?: string) {
     if (!img.ok || bytes.length > 4 * 1024 * 1024) throw new HttpsError('invalid-argument', 'Bad picture.');
     return `data:image/jpeg;base64,${bytes.toString('base64')}`;
   }));
-  const deck = parseDeck(await aiChat(DECK_PROMPT, `These are the ${images.length} slides, in order.${topic ? ` The topic of the class: ${JSON.stringify(topic)}.` : ''}`, images));
+  const deck = parseDeck(await aiChat(DECK_PROMPT, deckInput(images.length, lesson), images));
   if (!deck.asks.length) throw new HttpsError('internal', 'The AI gave no questions. Try again.');
   return deck;
 }
@@ -701,7 +683,7 @@ export const readMyDeck = onCall(
   try {
     const total = await room.child('deckReads').transaction((n: number | null) => (n ?? 0) + 1);
     if (total.snapshot.val() > CLASS_READS) throw new HttpsError('resource-exhausted', 'Too many readings.');
-    const deck = await readDeck(urls, session.data()?.class?.lesson?.en);
+    const deck = await readDeck(urls, session.data()?.class?.lesson);
     // Meanwhile the pupil may have swapped a page, or the teacher written questions.
     const [now, cards] = await Promise.all([lock.get(), room.child(`cards/${uid}/key`).get()]);
     if (now.val()?.key === key && cards.val() !== key) {
@@ -786,371 +768,4 @@ function classStatus(
 export const country = onRequest({ region: REGION, cors: true }, (req, res) => {
   const ip = String(req.headers['x-forwarded-for'] ?? '').split(',')[0];
   res.set('Cache-Control', 'private, no-store').json({ country: countryOf(ip) });
-});
-
-/* ─────────────────────────  Auto matchmaker  ─────────────────────────
- *
- * Trigger on every new queue entry. Inside a transaction we look at the
- * other waiting entry from the opposite country group and (if found)
- * mark both as `paired` with a shared pairId. The client listener on the
- * queue doc kicks the student into the LiveKit pair room as soon as the
- * status flips.
- *
- * Why server-side: makes the "first KR pairs with first INTL" guarantee
- * race-free, prevents two students stealing the same partner.
- */
-export const matchPlayers = onDocumentCreated(
-  { document: 'sessions/{code}/queue/{uid}', region: REGION },
-  async (event) => {
-    const code = event.params.code as string;
-    const newUid = event.params.uid as string;
-    const newSnap = event.data;
-    if (!newSnap) return;
-    const newData = newSnap.data();
-    if (newData.status !== 'waiting') return;
-
-    const db = getFirestore();
-    const myCountry = newData.country as 'KR' | 'INTL';
-    const otherCountry = myCountry === 'KR' ? 'INTL' : 'KR';
-
-    const otherQuery = await db
-      .collection(`sessions/${code}/queue`)
-      .where('country', '==', otherCountry)
-      .where('status', '==', 'waiting')
-      .orderBy('joinedAt', 'asc')
-      .limit(5)
-      .get();
-
-    if (otherQuery.empty) return;
-
-    // Prefer the partner whose topic matches mine; otherwise oldest waiter.
-    const mine = newData.topic ?? '';
-    const sorted = otherQuery.docs.sort((a, b) => {
-      const at = (a.data().topic ?? '') === mine ? 0 : 1;
-      const bt = (b.data().topic ?? '') === mine ? 0 : 1;
-      return at - bt;
-    });
-    const partner = sorted[0];
-    const partnerUid = partner.id;
-
-    const pairId = db.collection('_ids').doc().id.slice(0, 10).toLowerCase();
-    const pairRoomId = `pair-${pairId}`;
-    const pairRef = db.doc(`sessions/${code}/pairs/${pairId}`);
-    const myRef = db.doc(`sessions/${code}/queue/${newUid}`);
-    const partnerRef = db.doc(`sessions/${code}/queue/${partnerUid}`);
-
-    await db.runTransaction(async (tx) => {
-      const mySnap = await tx.get(myRef);
-      const pSnap = await tx.get(partnerRef);
-      if (!mySnap.exists || !pSnap.exists) return;
-      if (mySnap.data()?.status !== 'waiting' || pSnap.data()?.status !== 'waiting') return;
-
-      tx.set(pairRef, {
-        roomId: pairRoomId,
-        members: [
-          { uid: newUid, name: newData.name, country: myCountry, topic: newData.topic ?? null },
-          {
-            uid: partnerUid,
-            name: partner.data().name,
-            country: otherCountry,
-            topic: partner.data().topic ?? null,
-          },
-        ],
-        topic: newData.topic ?? partner.data().topic ?? null,
-        status: 'active',
-        createdAt: FieldValue.serverTimestamp(),
-      });
-      tx.update(myRef, { status: 'paired', pairId, pairRoomId });
-      tx.update(partnerRef, { status: 'paired', pairId, pairRoomId });
-    });
-  },
-);
-
-/* ─────────────────────────  AI tutor (shared)  ─────────────────────────
- *
- * One AI "teacher" (see ai.ts for which model) used by both the 1:1 match rooms and the desk
- * pods of the school map. Actions:
- *   - "start"     greet a new pair with a first question
- *   - "next"      a fresh follow-up question
- *   - "help"      a student is stuck → one sentence they can copy
- *   - "feedback"  a student gave a short talk (browser speech-to-text):
- *                 praise, fix 1–2 mistakes, ask the partner a follow-up
- * lang = 'ko' adds a short Korean hint to help/feedback so beginners follow.
- */
-type TutorAction = 'start' | 'next' | 'help' | 'feedback';
-const TUTOR_ACTIONS: TutorAction[] = ['start', 'next', 'help', 'feedback'];
-
-interface TutorInput {
-  action: TutorAction;
-  names: string;
-  context: string;
-  theme: string;
-  lastUtterance?: string;
-  transcript?: string;
-  speaker?: string;
-  lang: 'ko' | 'en';
-  history?: string;
-}
-
-async function askTutor(input: TutorInput): Promise<string> {
-  const system = [
-    'You are a warm English-conversation teacher for elementary-school students (ages 10–13, A1–A2 level).',
-    input.context,
-    `Practice focus: ${input.theme}.`,
-    'Use simple words and short sentences. Never reveal you are an AI; speak as a kind classroom teacher.',
-    'Address the students by name and make them take turns.',
-    input.action === 'feedback'
-      ? 'For feedback: at most 70 English words.'
-      : 'Keep every response under 40 English words and end with one clear, easy question.',
-    input.lang === 'ko' && (input.action === 'help' || input.action === 'feedback')
-      ? 'After the English, add ONE short line starting with "💡" in Korean that explains the key point for a Korean child.'
-      : 'Reply in English only.',
-  ].join(' ');
-
-  let user: string;
-  switch (input.action) {
-    case 'start':
-      user = `Greet ${input.names} in one short sentence, then ask a first easy question about the practice focus. Say who answers first.`;
-      break;
-    case 'next':
-      user = 'Keep the conversation going with a fresh follow-up question. Let the other student answer first this time.';
-      break;
-    case 'help': {
-      const stuck = (input.lastUtterance ?? '').slice(0, 200);
-      user = stuck
-        ? `A student is stuck. They were trying to say: "${stuck}". Give one short sentence they can copy, then ask them to say it.`
-        : 'A student is stuck on the last question. Give one short example answer they can copy, then ask them to try.';
-      break;
-    }
-    case 'feedback': {
-      const talk = (input.transcript ?? '').slice(0, 1500);
-      user = [
-        `${input.speaker ?? 'A student'} just gave a short talk in English. Speech-to-text heard:`,
-        `"""${talk}"""`,
-        'Reply in this shape (plain text, no markdown headings):',
-        '⭐ one specific praise about the content.',
-        '✏️ up to two corrections as: "wrong" → "better" (skip if there are none; ignore speech-to-text noise).',
-        `❓ one follow-up question for the OTHER student to ask or answer about the talk.`,
-      ].join('\n');
-      break;
-    }
-  }
-  if (input.history) user += `\n\nYour previous lines to them (do not repeat):\n${input.history}`;
-
-  return aiChat(system, user);
-}
-
-interface TutorRequest {
-  action?: string;
-  lastUtterance?: string;
-  transcript?: string;
-  lang?: string;
-}
-
-function parseTutorRequest(d: TutorRequest) {
-  const action = d.action as TutorAction;
-  if (!TUTOR_ACTIONS.includes(action)) throw new HttpsError('invalid-argument', 'Bad action.');
-  const transcript = typeof d.transcript === 'string' ? d.transcript.trim().slice(0, 1500) : '';
-  if (action === 'feedback' && transcript.length < 3) throw new HttpsError('invalid-argument', 'Nothing to give feedback on.');
-  return {
-    action,
-    transcript,
-    lastUtterance: typeof d.lastUtterance === 'string' ? d.lastUtterance.slice(0, 200) : '',
-    lang: (d.lang === 'ko' ? 'ko' : 'en') as 'ko' | 'en',
-  };
-}
-
-/* ─────────────────────────  AI tutor: match mode  ───────────────────────── */
-
-export const facilitatorTurn = onCall(
-  { secrets: [OPENAI_API_KEY], region: REGION, timeoutSeconds: 60 },
-  async (req) => {
-    if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
-    const data = req.data as TutorRequest & { code?: string; pairId?: string };
-    const { code, pairId } = data;
-    if (!code || !pairId) throw new HttpsError('invalid-argument', 'Bad input.');
-    if (!SESSION_RE.test(code)) throw new HttpsError('invalid-argument', 'Bad code.');
-    const { action, transcript, lastUtterance, lang } = parseTutorRequest(data);
-
-    const db = getFirestore();
-    const pairSnap = await db.doc(`sessions/${code}/pairs/${pairId}`).get();
-    if (!pairSnap.exists) throw new HttpsError('not-found', 'Pair not found.');
-    const pair = pairSnap.data()!;
-    const members = pair.members as Array<{ uid: string; name: string; country: string; topic?: string | null }>;
-    const me = members.find((m) => m.uid === req.auth!.uid);
-    if (!me) throw new HttpsError('permission-denied', 'You are not in this pair.');
-
-    const names = members
-      .map((m) => `${m.name} (${m.country === 'KR' ? 'Korean student' : 'international student'})`)
-      .join(' and ');
-    const topic = pair.topic ?? members.map((m) => m.topic).find(Boolean) ?? 'school life';
-
-    const text = await askTutor({
-      action,
-      names,
-      context: 'A Korean student is paired 1:1 with an overseas student on video.',
-      theme: String(topic),
-      lastUtterance,
-      transcript,
-      speaker: me.name,
-      lang,
-    });
-
-    await db.collection(`sessions/${code}/pairs/${pairId}/facilitatorMessages`).add({
-      role: 'facilitator',
-      text,
-      action,
-      ...(action === 'feedback' ? { heard: transcript, speaker: me.name } : {}),
-      ts: FieldValue.serverTimestamp(),
-    });
-    return { ok: true, text };
-  },
-);
-
-/* ─────────────────────  AI tutor: school-map desk pods  ─────────────────────
- *
- * When EXACTLY two students sit at the same desk pod, the tutor leads their
- * talk. Who is there is read from RTDB presence on the server (never trusted
- * from the client), and the caller must be one of the two. Messages go to
- * sessions/{code}/rooms/{paId}/facilitatorMessages tagged with a pairKey
- * (sorted uids) so a new duo at the same desk starts fresh. A per-desk state
- * doc throttles calls so both clients can't make the tutor talk twice.
- */
-const PA_RE = /^pa-[a-z0-9-]+$/;
-const MIN_TURN_GAP_MS = 8_000;
-const MIN_FEEDBACK_GAP_MS = 3_000;
-
-// Each classroom has a theme; its desk pods (pa-polite-1 …) inherit it.
-const ROOM_THEMES: Record<string, { name: string; theme: string }> = {
-  'pa-polite': { name: 'Polite Room', theme: 'polite expressions (please, thank you, excuse me, may I…)' },
-  'pa-leading': { name: 'Leading Room', theme: 'taking turns leading: asking and answering questions' },
-  'pa-useful': { name: 'Useful Room', theme: 'useful everyday expressions (school, food, hobbies, weather)' },
-  'pa-smart': { name: 'Smart Room', theme: 'fun thinking questions (would you rather, favourite things, why)' },
-};
-
-export const roomFacilitatorTurn = onCall(
-  { secrets: [OPENAI_API_KEY], region: REGION, timeoutSeconds: 60 },
-  async (req) => {
-    if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
-    const data = req.data as TutorRequest & { code?: string; paId?: string };
-    const { code, paId } = data;
-    if (!code || !SESSION_RE.test(code)) throw new HttpsError('invalid-argument', 'Bad code.');
-    if (!paId || !PA_RE.test(paId)) throw new HttpsError('invalid-argument', 'Bad paId.');
-    const { action, transcript, lastUtterance, lang } = parseTutorRequest(data);
-
-    const db = getFirestore();
-    const sessionSnap = await db.doc(`sessions/${code}`).get();
-    if (!sessionSnap.exists || sessionSnap.data()?.active !== true) {
-      throw new HttpsError('failed-precondition', 'Session is not open.');
-    }
-
-    // Who is actually sitting at this desk right now?
-    const playersSnap = await getDatabase().ref(`rooms/${code}/players`).get();
-    const players = (playersSnap.val() ?? {}) as Record<string, { name?: string; paId?: string | null }>;
-    const inRoom = Object.entries(players)
-      .filter(([, p]) => p?.paId === paId)
-      .map(([uid, p]) => ({ uid, name: String(p.name ?? 'Student').slice(0, 16) }))
-      .sort((a, b) => (a.uid < b.uid ? -1 : 1));
-    const me = inRoom.find((p) => p.uid === req.auth!.uid);
-    if (!me) throw new HttpsError('permission-denied', 'You are not at this desk.');
-    if (inRoom.length !== 2) return { ok: false, skipped: 'not-a-pair' };
-    const pairKey = inRoom.map((p) => p.uid).join('_');
-
-    // Throttle + de-dupe inside a transaction so two clients can't both fire.
-    const stateRef = db.doc(`sessions/${code}/rooms/${paId}`);
-    const allowed = await db.runTransaction(async (tx) => {
-      const s = (await tx.get(stateRef)).data() ?? {};
-      const last = s.lastTurnAt?.toMillis?.() ?? 0;
-      const samePair = s.pairKey === pairKey;
-      const since = Date.now() - last;
-      // A duo gets one greeting per minute (a failed greeting can be retried).
-      if (action === 'start' && samePair && since < 60_000) return false;
-      const gap = action === 'feedback' ? MIN_FEEDBACK_GAP_MS : MIN_TURN_GAP_MS;
-      if (samePair && since < gap) return false;
-      tx.set(stateRef, { pairKey, lastTurnAt: FieldValue.serverTimestamp() }, { merge: true });
-      return true;
-    });
-    if (!allowed) return { ok: false, skipped: 'throttled' };
-
-    const msgCol = db.collection(`sessions/${code}/rooms/${paId}/facilitatorMessages`);
-    // Recent lines for THIS duo so the tutor doesn't repeat itself.
-    const recent = await msgCol.orderBy('ts', 'desc').limit(10).get();
-    const history = recent.docs
-      .map((d) => d.data())
-      .filter((m) => m.pairKey === pairKey)
-      .slice(0, 4)
-      .reverse()
-      .map((m) => `- ${String(m.text ?? '')}`)
-      .join('\n');
-
-    const room = ROOM_THEMES[paId.replace(/-\d+$/, '')] ?? { name: 'classroom', theme: 'daily life' };
-    const names = inRoom.map((p) => p.name).join(' and ');
-
-    const text = await askTutor({
-      action,
-      names,
-      context: `Two students, ${names}, sit face to face at a desk in the ${room.name} of a virtual school. One may be Korean and one from another country.`,
-      theme: room.theme,
-      lastUtterance,
-      transcript,
-      speaker: me.name,
-      lang,
-      history,
-    });
-
-    await msgCol.add({
-      role: 'facilitator',
-      text,
-      action,
-      pairKey,
-      ...(action === 'feedback' ? { heard: transcript, speaker: me.name } : {}),
-      ts: FieldValue.serverTimestamp(),
-    });
-    return { ok: true, text };
-  },
-);
-
-/* ─────────────────────────  Pair lifecycle  ───────────────────────── */
-
-export const endPair = onCall({ region: REGION }, async (req) => {
-  if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
-  const { code, pairId, requeue } = req.data as {
-    code?: string;
-    pairId?: string;
-    requeue?: boolean;
-  };
-  if (!code || !pairId) throw new HttpsError('invalid-argument', 'Bad input.');
-  if (!SESSION_RE.test(code)) throw new HttpsError('invalid-argument', 'Bad code.');
-
-  const db = getFirestore();
-  const pairRef = db.doc(`sessions/${code}/pairs/${pairId}`);
-  const pairSnap = await pairRef.get();
-  if (!pairSnap.exists) return { ok: true };
-  const members = (pairSnap.data()?.members ?? []) as Array<{ uid: string; name: string; country: string; topic?: string | null }>;
-
-  await pairRef.update({ status: 'ended', endedAt: FieldValue.serverTimestamp() });
-
-  if (requeue) {
-    // Put both students back in the queue so the matchmaker pairs them with
-    // someone new on the next pass.
-    for (const m of members) {
-      await db.doc(`sessions/${code}/queue/${m.uid}`).set(
-        {
-          name: m.name,
-          country: m.country,
-          topic: m.topic ?? null,
-          status: 'waiting',
-          pairId: FieldValue.delete(),
-          pairRoomId: FieldValue.delete(),
-          joinedAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true },
-      );
-    }
-  } else {
-    for (const m of members) {
-      await db.doc(`sessions/${code}/queue/${m.uid}`).delete();
-    }
-  }
-  return { ok: true };
 });

@@ -5,7 +5,7 @@ import DeviceCheck from './DeviceCheck';
 import type { DeckAi } from '../../hooks/useShow';
 import Icon, { type IconName } from '../Icon';
 import type { ClassCountry, ClassState, Member } from '../../lib/classMode';
-import { PHRASES } from '../../lib/drill';
+import { wordCount } from '../../lib/drill';
 import type { DeckPage } from '../../lib/deck';
 import { useI18n, type StringKey } from '../../lib/i18n';
 
@@ -27,7 +27,7 @@ export default function WaitingRoom({ code, lesson, members, myUid, now, pages, 
   const { t, lang } = useI18n();
   const [checked, setChecked] = useState(false);
   const [phrases, setPhrases] = useState(0);
-  const drilled = phrases >= PHRASES;
+  const drilled = phrases >= wordCount(lesson);
   const name = members.find((m) => m.uid === myUid)?.name ?? '';
 
   return (
@@ -67,8 +67,8 @@ export default function WaitingRoom({ code, lesson, members, myUid, now, pages, 
                 </>
               )}
             </Todo>
-            <Todo icon="talk" title={t('lounge.say')} done={drilled} note={drilled ? undefined : t('drill.left', { n: phrases, total: PHRASES })}>
-              <Drill key={lang} code={code} name={name || '…'} onProgress={(n) => { setPhrases(n); onDrill(n); }} />
+            <Todo icon="talk" title={t('lounge.say')} done={drilled} note={drilled ? undefined : t('drill.left', { n: phrases, total: wordCount(lesson) })}>
+              <Drill key={lang} code={code} lesson={lesson} name={name || '…'} onProgress={(n) => { setPhrases(n); onDrill(n); }} />
             </Todo>
             <Todo icon="cam" title={t('lounge.check')} done={checked}>
               <DeviceCheck onGood={() => setChecked(true)} />

@@ -3,9 +3,7 @@ import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
 export interface SlotState {
-  type: 'image' | 'slides';
   imageUrl: string | null;
-  slidesUrl: string | null;
   ownerName: string | null;
   status: 'empty' | 'pending' | 'approved' | 'rejected';
   updatedAt: number | null;
@@ -36,9 +34,7 @@ export function usePresentationObjects(sessionCode: string, owners?: string[]) {
       snap.forEach((doc) => {
         const d = doc.data();
         next[doc.id] = {
-          type: d.type === 'slides' ? 'slides' : 'image',
           imageUrl: d.imageUrl ?? null,
-          slidesUrl: d.slidesUrl ?? null,
           ownerName: d.ownerName ?? null,
           status: d.status ?? 'empty',
           updatedAt: d.updatedAt?.toMillis?.() ?? null,

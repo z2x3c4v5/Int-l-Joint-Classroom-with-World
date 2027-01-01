@@ -24,17 +24,18 @@ interface Props {
   sessionCode: string;
   title: string;
   name: string;
-  student?: { country: ClassCountry; look: string };
+  /** Pupils only. */
+  country?: ClassCountry;
   /** Present = teacher. */
   passcode?: string;
   onLeave: () => void;
 }
 
 /** Class mode, live: connects ClassView to Firebase and LiveKit. */
-export default function ClassMode({ sessionCode, title, name, student, passcode, onLeave }: Props) {
+export default function ClassMode({ sessionCode, title, name, country, passcode, onLeave }: Props) {
   const { t } = useI18n();
   const isTeacher = !!passcode;
-  const self = useMemo(() => (student ? { name, country: student.country, look: student.look } : null), [name, student]);
+  const self = useMemo(() => (country ? { name, country } : null), [name, country]);
   const cls = useClass(sessionCode, isTeacher ? null : self);
   const { state, now, uid } = cls;
   const phase = livePhase(state, now);
@@ -214,7 +215,7 @@ export default function ClassMode({ sessionCode, title, name, student, passcode,
     try {
       await httpsCallable(functions, 'classControl')({ code: sessionCode, passcode, ...a });
       // Questions about a new topic write themselves in the background; until then plain ones are ready.
-      if (a.action === 'lesson' && a.ko.trim() + a.en.trim()) askAi({ kind: 'lesson' }).catch(console.error);
+      if (a.action === 'lesson' && a.ko.trim() + a.en.trim() + a.phrases.join('')) askAi({ kind: 'lesson' }).catch(console.error);
       // The weather is read again before each 1:1 unless it is fresh. Without it there are just no weather questions.
       const world = a.action === 'places' ? newWorld(a.home, a.away) : a.action === 'show' || a.action === 'lobby' ? state.world : null;
       if (WORLD_TALK && world && Date.now() - world.at > WEATHER_MS) {

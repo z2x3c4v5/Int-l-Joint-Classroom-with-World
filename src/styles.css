@@ -24,16 +24,8 @@
 html, body { font-family: "Noto Sans KR", system-ui, sans-serif; }
 .gc-font body { font-family: "GC Sans", "Noto Sans KR", system-ui, sans-serif; }
 
-@keyframes gc-drift {
-  from { transform: translate(-6%, -4%); }
-  to { transform: translate(6%, 4%); }
-}
-.gc-drift { animation: gc-drift 50s ease-in-out infinite alternate; }
-@media (prefers-reduced-motion: reduce) { .gc-drift { animation: none; } }
-
 @keyframes gc-pop { from { transform: scale(0.4); opacity: 0; } }
 .gc-pop { animation: gc-pop 0.2s ease-out; }
-.gc-floor { background: #8fc1ff; }
 @media (prefers-reduced-motion: reduce) { .gc-pop { animation: none; } }
 
 /* The sky between two schools: the backdrop of the entry and teacher screens. */

@@ -45,39 +45,9 @@ export async function uploadPresentationImage(
     type: 'image',
     imageUrl,
     storagePath: path,
-    slidesUrl: null,
     ownerUid: uid,
     ownerName,
     order,
-    status: 'pending',
-    updatedAt: serverTimestamp(),
-  });
-}
-
-export function normaliseSlidesUrl(input: string): string | null {
-  const url = input.trim();
-  const m = url.match(/docs\.google\.com\/presentation\/d\/([a-zA-Z0-9_-]+)/);
-  if (!m) return null;
-  return `https://docs.google.com/presentation/d/${m[1]}/embed?start=false&loop=false&delayms=5000`;
-}
-
-export async function attachSlidesUrl(
-  sessionCode: string,
-  objectId: string,
-  rawUrl: string,
-  ownerName: string,
-) {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Not signed in');
-  const slidesUrl = normaliseSlidesUrl(rawUrl);
-  if (!slidesUrl) throw new Error('Paste a Google Slides share link.');
-  await setDoc(doc(db, 'sessions', sessionCode, 'objects', objectId), {
-    type: 'slides',
-    slidesUrl,
-    imageUrl: null,
-    storagePath: null,
-    ownerUid: uid,
-    ownerName,
     status: 'pending',
     updatedAt: serverTimestamp(),
   });

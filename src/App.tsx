@@ -2,10 +2,8 @@ import { lazy, useEffect, useState } from 'react';
 import NicknameEntry, { type JoinPayload } from './components/NicknameEntry';
 import { normaliseSessionCode } from './lib/session';
 
-// Each mode loads only what it needs; the entry form stays small on slow lines.
+// Loaded after the entry form, which stays small on slow lines.
 const ClassMode = lazy(() => import('./pages/ClassMode'));
-const MatchMode = lazy(() => import('./pages/MatchMode'));
-const Classroom = lazy(() => import('./pages/Classroom'));
 
 // A page that reloads in the middle of class: this tab remembers who was here,
 // so the buddy does not wait for a name to be typed again. Leaving forgets it,
@@ -32,7 +30,7 @@ function whoWasHere(): JoinPayload | null {
 
 function remember(info: JoinPayload | null) {
   try {
-    if (info?.mode === 'class') sessionStorage.setItem(HERE_KEY, JSON.stringify({ info, at: Date.now() } satisfies Here));
+    if (info) sessionStorage.setItem(HERE_KEY, JSON.stringify({ info, at: Date.now() } satisfies Here));
     else sessionStorage.removeItem(HERE_KEY);
   } catch {
     /* storage blocked: the name is typed again */
@@ -53,7 +51,7 @@ export default function App() {
       await ensureSignedIn();
       const session = await fetchSession(back.sessionCode);
       if (gone) return;
-      if (session?.active && session.mode === 'class') setInfo({ ...back, sessionTitle: session.title });
+      if (session?.active) setInfo({ ...back, sessionTitle: session.title });
       else remember(null);
     })()
       .catch(console.error)
@@ -71,14 +69,5 @@ export default function App() {
   const leave = () => enter(null);
 
   if (!info) return back ? <div className="min-h-dvh gc-hall" /> : <NicknameEntry onJoined={enter} />;
-  if (info.mode === 'class') return <ClassFlow info={info} onLeave={leave} />;
-  if (info.mode === 'match') return <MatchMode info={info} onLeave={leave} />;
-  return <Classroom info={info} onLeave={leave} />;
-}
-
-function ClassFlow({ info, onLeave }: { info: JoinPayload; onLeave: () => void }) {
-  const [student] = useState({ country: info.country ?? ('KR' as const), look: info.look ?? '' });
-  return (
-    <ClassMode sessionCode={info.sessionCode} title={info.sessionTitle} name={info.nickname} student={student} onLeave={onLeave} />
-  );
+  return <ClassMode sessionCode={info.sessionCode} title={info.sessionTitle} name={info.nickname} country={info.country} onLeave={leave} />;
 }

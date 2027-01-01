@@ -15,57 +15,13 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/sessions/$(code)).data.active == true
           && request.resource.data.status == 'pending'
           && request.resource.data.ownerUid == request.auth.uid
-          // Class-mode slides (stage-{uid}-p0…p9) belong to one student only.
-          && (!objectId.matches('stage-.*')
-            || objectId == 'stage-' + request.auth.uid
-            || objectId.matches('stage-' + request.auth.uid + '-p[0-9]'))
-          && (
-            (request.resource.data.type == 'image'
-              && request.resource.data.imageUrl is string)
-            || (request.resource.data.type == 'slides'
-              && request.resource.data.slidesUrl is string
-              && request.resource.data.slidesUrl.matches('https://docs.google.com/presentation/.*'))
-          );
+          // Slides (stage-{uid}-p0…p9) belong to one student only.
+          && objectId.matches('stage-' + request.auth.uid + '(-p[0-9])?')
+          && request.resource.data.type == 'image'
+          && request.resource.data.imageUrl is string;
         // Students may take back their own slides, nothing else.
         allow delete: if request.auth != null
           && objectId.matches('stage-' + request.auth.uid + '(-p[0-9])?');
-      }
-
-      // Match-mode queue: each student writes their own waiting entry, the
-      // matchmaker Function flips status to "paired" + adds pairId.
-      match /queue/{uid} {
-        allow read: if request.auth != null;
-        allow create: if request.auth != null && request.auth.uid == uid
-          && get(/databases/$(database)/documents/sessions/$(code)).data.active == true
-          && request.resource.data.status == 'waiting'
-          && request.resource.data.name is string
-          && (request.resource.data.country == 'KR' || request.resource.data.country == 'INTL');
-        // Only the Function may flip waiting → paired.
-        allow update: if false;
-        allow delete: if request.auth != null && request.auth.uid == uid;
-      }
-
-      // Free-mode Private Areas: AI tutor feed for a 2-person room.
-      // Only roomFacilitatorTurn (Admin SDK) writes; the state doc is private.
-      match /rooms/{paId} {
-        allow read, write: if false;
-
-        match /facilitatorMessages/{msgId} {
-          allow read: if request.auth != null;
-          allow write: if false;
-        }
-      }
-
-      // 1:1 pair rooms produced by the matchmaker. Members read-only.
-      match /pairs/{pairId} {
-        allow read: if request.auth != null;
-        allow write: if false;
-
-        // AI facilitator feed — Function appends, members read.
-        match /facilitatorMessages/{msgId} {
-          allow read: if request.auth != null;
-          allow write: if false;
-        }
       }
     }
   }

@@ -6,7 +6,8 @@ import type { ClassViewProps, Room } from './ClassView';
 import { CountryTag, Face } from './People';
 import { deckKey, visiblePages } from '../../lib/deck';
 import Icon from '../Icon';
-import { PHRASES } from '../../lib/drill';
+import PhrasesField from '../PhrasesField';
+import { wordCount } from '../../lib/drill';
 import { TOPICS, cardNow, chatFrom, clock, isWaiting, type ClassAction, type ClassPhase, type ClassState } from '../../lib/classMode';
 import { useI18n } from '../../lib/i18n';
 import { findLonely } from '../../../functions/src/grouping';
@@ -242,7 +243,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
 
         {phase === 'lobby' && (
           <>
-            <LessonCard lesson={state.lesson} busy={busy} onSave={(ko, en) => p.onControl?.({ action: 'lesson', ko, en }) ?? Promise.resolve(false)} />
+            <LessonCard lesson={state.lesson} busy={busy} onSave={(ko, en, phrases) => p.onControl?.({ action: 'lesson', ko, en, phrases }) ?? Promise.resolve(false)} />
             {WORLD_TALK && <Places world={state.world} busy={busy} onSave={(home, away) => send({ action: 'places', home, away })} />}
             {/* The class is about what the pupils made. Cards are for a day without slides. */}
             {activity === 'show' && <DeckCount {...p} onOpen={() => setTab('tabShow')} />}
@@ -347,7 +348,7 @@ export function TeacherRail(p: ClassViewProps & { phase: ClassPhase }) {
               const room = running?.[i];
               const where = room ? t('tc.room', { n: i + 1 })
                 : running ? t('tc.away')
-                : waiting ? t('drill.t.one', { n: Math.min(PHRASES, m.drill ?? 0), total: PHRASES })
+                : waiting ? t('drill.t.one', { n: Math.min(wordCount(state.lesson), m.drill ?? 0), total: wordCount(state.lesson) })
                 : '';
               return (
                 <li key={m.uid} className="flex items-center gap-2.5 py-1.5">
@@ -407,11 +408,12 @@ function DeckCount({ members, decks, asks, onOpen }: ClassViewProps & { onOpen: 
 }
 
 /** Today's topic: a title for the class, and a hint for the AI when it reads the slides. */
-function LessonCard({ lesson, busy, onSave }: { lesson: ClassState['lesson']; busy?: boolean; onSave: (ko: string, en: string) => Promise<boolean> }) {
+function LessonCard({ lesson, busy, onSave }: { lesson: ClassState['lesson']; busy?: boolean; onSave: (ko: string, en: string, phrases: string[]) => Promise<boolean> }) {
   const { t } = useI18n();
   const [edit, setEdit] = useState(false);
   const [ko, setKo] = useState('');
   const [en, setEn] = useState('');
+  const [phrases, setPhrases] = useState('');
   const field = 'w-full h-11 px-3 rounded-xl bg-white border-2 border-ink/20 focus:border-board outline-none text-base';
   if (lesson && !edit) {
     return (
@@ -426,6 +428,7 @@ function LessonCard({ lesson, busy, onSave }: { lesson: ClassState['lesson']; bu
             onClick={() => {
               setKo(lesson.ko);
               setEn(lesson.en === lesson.ko ? '' : lesson.en);
+              setPhrases(lesson.phrases.map((x) => x.en).join('\n'));
               setEdit(true);
             }}
             className="min-h-10 px-3 rounded-lg text-sm font-bold bg-white hover:bg-white/70"
@@ -433,6 +436,12 @@ function LessonCard({ lesson, busy, onSave }: { lesson: ClassState['lesson']; bu
             {t('lesson.edit')}
           </button>
         </div>
+        {lesson.phrases.length > 0 && (
+          <div className="mt-2 pt-2 border-t-2 border-white/70">
+            <p className="text-sm font-bold">{t('lesson.phrases')}</p>
+            <ul lang="en" className="leading-snug">{lesson.phrases.map((x) => <li key={x.en}>{x.en}</li>)}</ul>
+          </div>
+        )}
       </section>
     );
   }
@@ -441,15 +450,16 @@ function LessonCard({ lesson, busy, onSave }: { lesson: ClassState['lesson']; bu
       className="rounded-2xl bg-sun/35 p-3 space-y-2"
       onSubmit={(e) => {
         e.preventDefault();
-        void onSave(ko.trim(), en.trim()).then((ok) => ok && setEdit(false));
+        void onSave(ko.trim(), en.trim(), phrases.split('\n')).then((ok) => ok && setEdit(false));
       }}
     >
       <p className="font-bold">{t(lesson ? 'lesson.today' : 'lesson.ask')}</p>
       <input aria-label={t('lesson.ko')} placeholder={t('lesson.koPh')} value={ko} maxLength={60} onChange={(e) => setKo(e.target.value)} className={field} />
       <input aria-label={t('lesson.en')} placeholder={t('lesson.enPh')} value={en} maxLength={60} onChange={(e) => setEn(e.target.value)} className={field} />
+      <PhrasesField value={phrases} onChange={setPhrases} />
       <div className="flex gap-2">
         {lesson && <button type="button" onClick={() => setEdit(false)} className="min-h-11 px-4 rounded-xl font-bold bg-white hover:bg-white/70">{t('lesson.cancel')}</button>}
-        <button disabled={busy || !(ko.trim() || en.trim())} className="flex-1 min-h-11 rounded-xl font-bold bg-board text-white disabled:opacity-40">{t('lesson.save')}</button>
+        <button disabled={busy || !(ko.trim() || en.trim() || phrases.trim())} className="flex-1 min-h-11 rounded-xl font-bold bg-board text-white disabled:opacity-40">{t('lesson.save')}</button>
       </div>
     </form>
   );

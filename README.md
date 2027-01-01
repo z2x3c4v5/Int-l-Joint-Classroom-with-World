@@ -1,15 +1,11 @@
 # Global Classroom
 
-Self-hosted ZEP-style virtual classroom for international K-12 English exchange
-sessions. Built on **Firebase + LiveKit Cloud** so 70 simultaneous students
-with camera and microphone enabled stay under ~₩50,000/month.
+Self-hosted classroom for international English lessons between two schools
+(up to 30 + 30 pupils), instead of ZEP. Built on **Firebase + LiveKit Cloud**.
 
-## Three classroom modes
+## A lesson
 
-The teacher picks the mode when creating a session in `/teacher`.
-
-### 🎓 Led class (default)
-The teacher moves the whole class from step to step; nobody wanders off.
+The teacher creates a class in `/teacher`, shares the code and leads it. The teacher moves the whole class from step to step; nobody wanders off.
 1. **Waiting room** – pupils arrive, check camera and mic, add their slides.
 2. **Gather** – "Let everyone in" brings all of them in at once. They see the
    teacher large; their own camera and mic are off. The teacher can share a screen.
@@ -37,6 +33,14 @@ creating the class (Korean, English, or both). It is on the waiting-room screen,
 the AI translates it and writes the 1:1 questions and small-talk cards once, and
 it is the background for questions about slides. Without AI, plain questions
 that fit any topic are used. General topics are still one tap away.
+
+**Key expressions**: below the topic the teacher types up to five, one per line,
+with `___` for a blank ("What's your favorite ___?"). They follow the greetings in
+the first-words practice, the AI uses them in the questions and answers about the
+slides and in small talk, and they are the first suggestions when a pupil asks a
+question of their own. The AI adds a Korean meaning and an example without a
+blank. Without AI the practice, the suggestions and plain questions still use them.
+Slides that were already read keep their questions when expressions change later.
 
 **The app hosts the 1:1.** It shows who met whom, picks who presents first
 (whoever has started least often, then whoever has questions ready, then by lot)
@@ -115,42 +119,17 @@ those 20 seconds. The interpreter needs `AI_PROVIDER=openai`.
 Works on phones and tablets, both ways up. Try it with no backend:
 `npm run dev`, then `/preview/class`.
 
-### 🗺 Free mode (4-room ZEP layout)
-- Students walk a 2D map with arrow keys / WASD / touch joystick
-- **Hallway proximity A/V**: outside the rooms, you see and hear people near
-  you; as they walk away their video fades/blurs and their voice gets quieter,
-  then they drop out entirely (tracks unsubscribed — no bandwidth, no leak)
-- Four named rooms (Polite / Leading / Useful / Smart) act as Private Areas:
-  step inside → camera + mic auto-connect to the rest of the room only
-- Welcome board at the centre + a presentation board per room
-- Students upload images **or paste Google Slides links** to any board; the
-  whole room sees the new content within ~1 second
-- Cloud Vision SafeSearch + teacher-panel moderation gate every upload
-- Screen sharing inside a room (LiveKit screen-share track)
-
-### 🤝 AI Match mode (1:1 auto-matching with an AI coach)
-- Students enter, pick their country (🇰🇷 Korea / 🌐 Overseas) and a topic
-- They land in a waiting room; a Firestore-triggered Cloud Function pairs the
-  first Korean + first Overseas student, preferring matching topics
-- Both students are auto-dropped into a private 1:1 LiveKit room
-- An **AI facilitator** drops short coaching prompts into a
-  side panel — "Hi Mary and Hiroshi, what's your favourite food?"
-- Buttons: *New question* (ask the coach for a new topic), *Help me* (paste
-  what you tried, get an easy sentence), 🔊 (speech synthesis read-aloud)
-- *Find another partner* puts both students back into the queue
-
 ## Stack
 
 | Layer | Tech | Notes |
 |---|---|---|
-| Frontend | Vite + React 19 + TypeScript + Tailwind v4 | DOM-based avatars |
-| Realtime positions | Firebase Realtime Database | Throttled to 12 Hz |
-| Realtime presentation objects + match queue + AI coach | Firestore `onSnapshot` | |
+| Frontend | Vite + React 19 + TypeScript + Tailwind v4 | |
+| Attendance, pair progress | Firebase Realtime Database | |
+| Class state, slides | Firestore `onSnapshot` | |
 | Auth | Firebase Anonymous Auth | Nickname only |
-| Storage | Firebase Storage | Auto-resize to 1280px JPEG |
+| Storage | Firebase Storage | Auto-resize to 1600px JPEG |
 | Media | LiveKit Cloud | Simulcast + Dynacast + Adaptive Stream |
-| Token / pair / moderation | Firebase Functions v2 | |
-| Matchmaking | Firestore `onDocumentCreated` trigger | Transaction-safe |
+| Tokens, pairs, moderation, AI | Firebase Functions v2 | |
 | AI | OpenAI or Gemini | `functions/src/ai.ts`; see "Choosing the AI" |
 | Image moderation | Cloud Vision SafeSearch | |
 | Hosting | Firebase Hosting | same project as the backend |
@@ -196,10 +175,9 @@ npm run build && firebase deploy --only hosting
 
 ## URLs
 
-* `/` — student entry (class code + nickname → classroom or waiting room)
+* `/` — student entry (class code + name → waiting room)
 * `/teacher` — moderation panel + session management (passcode gate)
 * `/preview/class` — led-class demo with pretend students (no Firebase required)
-* `/preview` — static demo of the 4-room layout (no Firebase required)
 
 ## Choosing the AI
 
@@ -256,21 +234,15 @@ Measured with a tablet-like CPU (4x slower) on a 1.6 Mbps, 150 ms line, local se
 
 * LiveKit tokens are minted server-side and scoped to a `{sessionCode}__{paId}`
   room. Two regexes (session, room) are validated before each issue.
-* Firestore rules force `status: 'pending'` on every client image/slides
+* Firestore rules force `status: 'pending'` on every client image
   write; only the SafeSearch Function and the teacher panel (via Admin SDK)
   set `approved`/`rejected`.
-* Queue entries can only be written by the user themselves; the matchmaker
-  Function is the only writer that flips `waiting → paired`.
 * All teacher Callables (`createSession`, `setSessionActive`, `moderateObject`)
   validate `TEACHER_PASSCODE` server-side; the frontend gate is UX only.
 * Storage path uploads cap at 8 MB image/* and require the parent session to
   be active.
 
-## Known limitations / future work
+## Known limitations
 
-* PowerPoint files: convert to PDF or paste a Google Slides embed link.
-* No persistent transcripts of pair rooms.
-* The AI coach speaks but doesn't listen — turn-taking is between the two
-  human students. Voice-listening (Whisper) is a future extension.
-* Mobile Safari requires a user gesture before camera/mic. The Join /
-  Find-partner buttons satisfy this.
+* PowerPoint files: convert to PDF first.
+* Mobile Safari requires a user gesture before camera/mic.

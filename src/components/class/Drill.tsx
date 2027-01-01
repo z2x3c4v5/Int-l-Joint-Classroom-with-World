@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { speak } from './Speak';
 import { romanize } from '../../lib/romanize';
 import Icon from '../Icon';
-import { DRILL, PHRASES, readDrill, saveDrill, TIMES } from '../../lib/drill';
+import { readDrill, saveDrill, TIMES, wordsFor } from '../../lib/drill';
+import type { Lesson } from '../../../functions/src/smalltalk';
 import { useI18n } from '../../lib/i18n';
 
 type Beat = 'idle' | 'listen' | 'talk' | 'good' | 'quiet';
@@ -15,19 +16,23 @@ const WAIT_MS = 6000;
  * opens. The mic only tells whether there was a voice (not which words), on
  * this device; nothing is recorded or sent.
  */
-export default function Drill({ code, name, onProgress }: { code: string; name: string; onProgress: (phrases: number) => void }) {
+export default function Drill({ code, name, lesson, onProgress }: { code: string; name: string; lesson: Lesson | null; onProgress: (phrases: number) => void }) {
   const { t, lang } = useI18n();
-  const [said, setSaid] = useState(() => readDrill(code, lang));
+  const words = wordsFor(lang, lesson);
+  const total = words.length;
+  const [said, setSaid] = useState(() => readDrill(code, lang, total));
   const [beat, setBeat] = useState<Beat>('idle');
   /** No microphone to listen with: the pupil says so by hand. */
   const [byHand, setByHand] = useState(false);
   const run = useRef(0);
   const mic = useRef<{ stream: MediaStream; audio: AudioContext; loud: () => number } | null>(null);
   const bar = useRef<HTMLDivElement>(null);
-  const done = said >= PHRASES * TIMES;
-  const at = Math.min(PHRASES - 1, Math.floor(said / TIMES));
+  const done = said >= total * TIMES;
+  const at = Math.min(total - 1, Math.floor(said / TIMES));
   const times = done ? TIMES : said % TIMES;
-  const [say, read, means] = DRILL[lang][at].map((s, i) => s.replace('{name}', i ? name : romanize(name)));
+  const { read, voice: accent } = words[at];
+  const say = words[at].say.replace('{name}', romanize(name));
+  const means = words[at].means.replace('{name}', name);
 
   const report = useRef(onProgress);
   report.current = onProgress;
@@ -80,7 +85,7 @@ export default function Drill({ code, name, onProgress }: { code: string; name: 
     setByHand(!heard);
     for (let n = said; ; ) {
       setBeat('listen');
-      await speak(say, lang === 'ko' ? 'en-US' : 'ko-KR');
+      await speak(say, accent);
       await pause(250);
       if (gone()) return;
       setBeat('talk');
@@ -127,7 +132,7 @@ export default function Drill({ code, name, onProgress }: { code: string; name: 
     return (
       <div className="gc-rise rounded-xl bg-sun px-4 py-3">
         <p className="font-extrabold sm:text-lg">{t('drill.done')}</p>
-        <ul className="mt-1 text-sm sm:text-base leading-snug grid sm:grid-cols-2 gap-x-4">{DRILL[lang].map(([s]) => <li key={s} lang={lang === 'ko' ? 'en' : 'ko'}>✓ {s.replace('{name}', romanize(name))}</li>)}</ul>
+        <ul className="mt-1 text-sm sm:text-base leading-snug grid sm:grid-cols-2 gap-x-4">{words.map((w) => <li key={w.say} lang={w.voice.slice(0, 2)}>✓ {w.say.replace('{name}', romanize(name))}</li>)}</ul>
       </div>
     );
   }
@@ -136,9 +141,9 @@ export default function Drill({ code, name, onProgress }: { code: string; name: 
     <div>
       <div key={at} className="gc-slide rounded-xl bg-floor px-3 py-2.5 flex items-center gap-3">
         <div className="flex-1 min-w-0">
-          <p lang={lang === 'ko' ? 'en' : 'ko'} className="text-lg sm:text-2xl short:text-lg font-extrabold leading-snug text-balance">{say}</p>
+          <p lang={accent.slice(0, 2)} className="text-lg sm:text-2xl short:text-lg font-extrabold leading-snug text-balance">{say}</p>
           {read && <p className="text-sm">{read}</p>}
-          <p className="text-sm sm:text-base short:text-sm text-ink/75">{means}</p>
+          {means && <p className="text-sm sm:text-base short:text-sm text-ink/75">{means}</p>}
         </div>
         <div role="img" aria-label={t('drill.times', { n: times, total: TIMES })} className="shrink-0 flex gap-1">
           {Array.from({ length: TIMES }, (_, i) => (

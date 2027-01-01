@@ -7,7 +7,7 @@ import SmallTalk from './SmallTalk';
 import { Listen, saidBy, speak } from './Speak';
 import { LeadNote, Say } from './Lead';
 import { LEAD_MS, useQuiet } from '../../hooks/useQuiet';
-import { REACT, RESCUE } from '../../../functions/src/smalltalk';
+import { askPhrases, phraseAsks, REACT, RESCUE } from '../../../functions/src/smalltalk';
 import Icon, { type IconName } from '../Icon';
 import { clock } from '../../lib/classMode';
 import { deckKey, visiblePages } from '../../lib/deck';
@@ -124,8 +124,12 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
   const ask = asked[asked.length - 1];
   // Only what the AI made of the very slides on screen.
   const made = pages.length && p.asks[presenter]?.key === deckKey(pages) ? p.asks[presenter] : null;
-  const cards = made?.cards.length ? made.cards : BASIC_ASKS;
-  const byAi = cards !== BASIC_ASKS;
+  const byAi = !!made?.cards.length;
+  // Without the AI: today's expressions first, then questions that fit anything.
+  const cards = byAi ? made!.cards : [...phraseAsks(p.state.lesson), ...BASIC_ASKS].slice(0, BASIC_ASKS.length);
+  // Ways to begin a question: what the lesson is about comes first.
+  const today = askPhrases(p.state.lesson);
+  const starts = [...today, ...(lang === 'ko' ? STARTS : [])].slice(0, STARTS.length);
   const picking = turn.kind === 'ask' && turn.listeners.includes(me) && (list || ask?.uid !== me);
   let body: ReactNode;
   if (turn.kind === 'stickers') {
@@ -202,10 +206,10 @@ export default function ShowRoom(p: ClassViewProps & { room: Room }) {
             <>
               <Title>{t('show.ownNow')}</Title>
               {/* How a question can begin, for pupils who know what to ask but not how. */}
-              {lang === 'ko' && (
+              {starts.length > 0 && (
                 <ul aria-label={t('show.starts')} className="flex flex-wrap gap-1.5">
-                  {STARTS.map((x) => (
-                    <li key={x.en}><button onClick={() => void speak(x.en.replace('___', ''))} className="min-h-10 tight:min-h-8 px-3 rounded-full bg-floor hover:bg-wall text-sm flex items-center gap-1.5"><Icon name="sound" size={15} /><b lang="en">{x.en}</b><span className="text-ink/75 short:hidden">{x.ko}</span></button></li>
+                  {starts.map((x, i) => (
+                    <li key={x.en} className={today.length && i > 1 ? 'short:hidden' : ''}><button onClick={() => void speak(x.en)} className={`min-h-10 tight:min-h-8 px-3 rounded-full text-sm text-left flex items-center gap-1.5 ${today.some((y) => y.en === x.en) ? 'bg-sun' : 'bg-floor hover:bg-wall'}`}><Icon name="sound" size={15} /><b lang="en">{x.en}</b>{lang === 'ko' && <span className="text-ink/75 short:hidden">{x.ko}</span>}</button></li>
                   ))}
                 </ul>
               )}

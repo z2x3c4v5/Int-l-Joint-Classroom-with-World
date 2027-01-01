@@ -1,10 +1,7 @@
-export type SessionMode = 'class' | 'free' | 'match';
-
 export interface SessionDoc {
   code: string;
   title: string;
   active: boolean;
-  mode: SessionMode;
   createdAt: number | null;
 }
 

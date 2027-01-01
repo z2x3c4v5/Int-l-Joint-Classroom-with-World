@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RESCUE, SMALL_TALK, newLesson, parseLesson, pickKey, pickOf, smallAt, smallCards, smallNumber } from './smalltalk';
+import { deckInput } from './show';
+import { RESCUE, SMALL_TALK, cleanPhrases, lessonInput, newLesson, phraseAsks, parseLesson, pickKey, pickOf, smallAt, smallCards, smallNumber } from './smalltalk';
 import { basicPlan } from './copilot';
 import { AWAY_CITIES, HOME_CITIES, newWorld, parseWeather, weatherUrl, withWeather, worldCards } from './world';
 
@@ -78,4 +79,31 @@ test('weather and time become quizzes with the right answer', () => {
 test('basic plan is built around the topic', () => {
   assert.ok(basicPlan(40, true).some((s) => s.type === 'pairs' && s.topicId === 'lesson'));
   assert.ok(basicPlan(40).some((s) => s.type === 'show'));
+});
+
+test('key expressions: one per line, blanks written any way, kept through the AI', () => {
+  const typed = ["1. What's your favorite ____?", '- I like ~ .', "what's your favorite ...?", '', '안녕', 'a', 'Do you like …?', 'I can ___.', 'I have ___.', 'One too many.'];
+  const l = newLesson('우리 동네', '', typed)!;
+  assert.deepEqual(l.phrases.map((p) => p.en), ["What's your favorite ___?", 'I like ___.', 'Do you like ___?', 'I can ___.', 'I have ___.']);
+  assert.equal(cleanPhrases('not a list').length, 0);
+  // Usable before any AI answer: its questions are the first cards.
+  assert.equal(l.cards[0].q, "What's your favorite ___?");
+  assert.equal(l.cards.length, 5);
+  assert.deepEqual(phraseAsks(l).map((a) => a.q), ["What's your favorite ___?", 'Do you like ___?']);
+  assert.deepEqual(phraseAsks(l).map((a) => a.answer), ['I think ___.', 'Yes, ___. / No, ___.']);
+  assert.ok(JSON.parse(lessonInput(l)).keyExpressions.length === 5);
+
+  const ai = parseLesson(JSON.stringify({ en: 'Our town', phrases: [{ ko: '가장 좋아하는 ~은 뭐야?', ex: "What's your favorite place?" }, { ko: '나는 ~을 좋아해.', ex: 'I like ___.' }] }), l);
+  assert.deepEqual(ai.phrases.map((p) => p.en), l.phrases.map((p) => p.en));
+  assert.equal(ai.phrases[0].ex, "What's your favorite place?");
+  assert.equal(ai.phrases[1].ex, '', 'an example that still has a blank is no example');
+  assert.equal(phraseAsks(ai)[0].q, "What's your favorite place?");
+
+  // No topic: the first expression names the class. Nothing at all: no lesson.
+  assert.equal(newLesson('', '', ['Can I have ___?'])!.ko, 'Can I have ___?');
+  assert.equal(newLesson('', '', ['']), null);
+  assert.ok(!('keyExpressions' in JSON.parse(lessonInput(newLesson('x', '')!))));
+  assert.match(deckInput(1, l), /Key expressions of the lesson: \["What's/);
+  assert.doesNotMatch(deckInput(1, newLesson('x', '')), /Key expressions/);
+  assert.equal(deckInput(2, null), 'These are the 2 slides, in order.');
 });

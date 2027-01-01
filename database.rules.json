@@ -10,7 +10,6 @@
             ".validate": "newData.hasChildren(['name','country']) && newData.child('name').isString() && newData.child('name').val().length <= 16 && (newData.child('country').val() == 'KR' || newData.child('country').val() == 'INTL')",
             "name": { ".validate": "newData.isString() && newData.val().length <= 16" },
             "country": { ".validate": "newData.isString() && newData.val().length <= 4" },
-            "look": { ".validate": "newData.isString() && newData.val().length <= 120" },
             "hand": { ".validate": "newData.isNumber()" },
             "emoTs": { ".validate": "newData.isNumber()" },
             "page": { ".validate": "newData.isNumber()" },
@@ -46,13 +45,6 @@
         },
         "help": {
           ".read": "auth != null"
-        },
-        "players": {
-          ".read": "auth != null",
-          "$uid": {
-            ".write": "auth != null && auth.uid == $uid",
-            ".validate": "newData.hasChildren(['name','x','y']) && newData.child('name').isString() && newData.child('x').isNumber() && newData.child('y').isNumber()"
-          }
         }
       }
     }

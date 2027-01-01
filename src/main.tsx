@@ -7,7 +7,6 @@ import './styles.css';
 
 // TeacherPanel pulls in Firebase at module load, which throws if the Firebase env
 // vars are missing. App must not, so that pupils see the entry form at once.
-const Preview = lazy(() => import('./pages/Preview'));
 const ClassDemo = lazy(() => import('./pages/ClassDemo'));
 const teacherPage = () => import('./pages/TeacherPanel');
 const TeacherPanel = lazy(teacherPage);
@@ -28,7 +27,6 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Routes>
           <Route path="/" element={<App />} />
           <Route path="/teacher" element={<TeacherPanel />} />
-          <Route path="/preview" element={<Preview />} />
           <Route path="/preview/class" element={<ClassDemo />} />
         </Routes>
       </Suspense>

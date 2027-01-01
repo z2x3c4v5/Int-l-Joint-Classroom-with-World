@@ -1,4 +1,3 @@
-import type { Look } from '../game/sprites';
 import type { CustomTopic, Step } from '../../functions/src/copilot';
 import type { AskCard, Checks } from '../../functions/src/show';
 import { OVERTIME_MS } from '../../functions/src/topics';
@@ -45,7 +44,6 @@ export interface Member {
   uid: string;
   name: string;
   country: ClassCountry;
-  look: Look;
   /** When the hand went up (0 = down). */
   hand: number;
   emo?: string;
@@ -73,7 +71,7 @@ export type ClassAction =
   | { action: 'cards'; uid: string; cards: AskCard[]; about: string; key: string }
   | { action: 'check'; uid: string; checks: Checks }
   | { action: 'review'; uid: string; text: string }
-  | { action: 'lesson'; ko: string; en: string }
+  | { action: 'lesson'; ko: string; en: string; phrases: string[] }
   | { action: 'places'; home: string; away: string }
   | { action: 'weather'; home: string; away: string; w: World['w'] }
   | { action: 'help'; aiHint: boolean; aiVoice: boolean }

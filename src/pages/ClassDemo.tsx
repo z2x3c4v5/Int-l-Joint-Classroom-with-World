@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import ClassView, { type PersonMedia } from '../components/class/ClassView';
-import { lookFromName } from '../game/sprites';
 import { CLASS_EMOJIS, EMPTY_CLASS, isWaiting, livePhase, type ClassAction, type ClassState, type Member } from '../lib/classMode';
 import { basicPlan, type AiReply } from '../../functions/src/copilot';
 import { DEMO_ART } from '../lib/demoArt';
@@ -8,11 +7,12 @@ import { demoFace } from '../lib/demoFaces';
 import { filesToPages, MAX_PAGES, type DeckPage } from '../lib/deck';
 import { cardNow } from '../lib/classMode';
 import { BASIC_LINES, NO_HELP, takeHint, takeVoice, type HintLine, type RoomHelp } from '../../functions/src/help';
-import { addMinute, askedCount, MIN_ASKS, whoEnds, basicReview, chooseAsk, collect, deckCards, type DeckHelp, giveStickers, lastStep, DECK_PROMPT, liveStep, newShow, nextStep, parseDeck, startOrder, STICKER_MS, chatting, turnOf, type Checks, type ShowRecord } from '../../functions/src/show';
+import { addMinute, askedCount, MIN_ASKS, whoEnds, basicReview, chooseAsk, collect, deckCards, type DeckHelp, giveStickers, lastStep, deckInput, DECK_PROMPT, liveStep, newShow, nextStep, parseDeck, startOrder, STICKER_MS, chatting, turnOf, type Checks, type ShowRecord } from '../../functions/src/show';
 import type { ApprovedAsks, ShowMove } from '../hooks/useShow';
 import { deckKey, visiblePages } from '../lib/deck';
 import { demoAi } from '../lib/demoAi';
-import { LESSON_PROMPT, newLesson, parseLesson, pickKey, pickOf, smallAt, smallCards, smallNumber, type Lesson, type SmallCard } from '../../functions/src/smalltalk';
+import { LESSON_PROMPT, lessonInput, newLesson, parseLesson, pickKey, pickOf, smallAt, smallCards, smallNumber, type Lesson, type SmallCard } from '../../functions/src/smalltalk';
+import { wordCount } from '../lib/drill';
 import { makeGroups, metKey, repairGroups } from '../../functions/src/grouping';
 import { useI18n } from '../lib/i18n';
 
@@ -24,7 +24,7 @@ const KR = ['민수', '서연', '지우', '하준', '윤아', '도윤', '채원'
 const INTL = ['Mary', 'Hiroshi', 'Somchai', 'Mei', 'Ali', 'Aisyah', 'Wei'];
 const ME = 'u0';
 const START: Member[] = [...KR.map((n) => [n, 'KR'] as const), ...INTL.map((n) => [n, 'INTL'] as const)].map(([name, country], i) => ({
-  uid: `u${i}`, name, country, look: lookFromName(name + i), hand: 0,
+  uid: `u${i}`, name, country, hand: 0,
 }));
 
 /** A sample poster, drawn here so the demo needs no files. */
@@ -83,7 +83,7 @@ const MADE: Record<string, Omit<DeckHelp, 'small'> & { about: string }> = {
       { q: 'Who made the sandcastle?', answer: '___ made it.', ko: '모래성은 누가 만들었어?' },
       { q: 'Why do you like the beach?', answer: 'I like it because ___.', ko: '왜 바닷가를 좋아해?' },
       { q: 'Who do you go there with?', answer: 'I go there with my ___.', ko: '거기 누구랑 가?' },
-      { q: 'Do you want to see a beach in Korea?', answer: 'Yes! I want to ___.', ko: '한국 바닷가도 보고 싶어?' },
+      { q: 'Have you ever been to a beach in Korea?', answer: 'No, but I want to go to ___.', ko: '한국 바닷가에 가 본 적 있어?' },
     ],
   },
 };
@@ -107,6 +107,10 @@ const LESSON: Lesson = {
       { e: '🌊', en: 'I want to see the sea.', ko: '바다' }, { e: '🌳', en: 'I want to see the forests.', ko: '숲' }, { e: '🌃', en: 'I want to see the big city.', ko: '큰 도시' },
       { e: '🏫', en: 'I want to see your school.', ko: '너희 학교' }, { e: '🎆', en: 'I want to see a festival.', ko: '축제' }, { e: '🐯', en: 'I want to see the animals.', ko: '동물' },
     ] },
+  ],
+  phrases: [
+    { en: 'Have you ever ___?', ko: '~해 본 적 있어?', ex: 'Have you ever tried bibimbap?' },
+    { en: 'You should try ___.', ko: '~을 꼭 해 봐.', ex: 'You should try Korean food.' },
   ],
 };
 
@@ -138,7 +142,7 @@ export default function ClassDemo() {
   const [decks, setDecks] = useState(DECKS);
   // Classmates arrive one by one in the waiting room.
   const waiting = isWaiting(state);
-  const members = waiting ? everyone.filter((_, i) => i === 0 || now - waitFrom > ((i * 5) % 14) * 700).map((m, i) => (i ? { ...m, drill: Math.min(6, Math.floor((now - waitFrom) / (4000 + ((i * 7) % 5) * 1500))) } : m)) : everyone;
+  const members = waiting ? everyone.filter((_, i) => i === 0 || now - waitFrom > ((i * 5) % 14) * 700).map((m, i) => (i ? { ...m, drill: Math.min(wordCount(state.lesson), Math.floor((now - waitFrom) / (4000 + ((i * 7) % 5) * 1500))) } : m)) : everyone;
   const met = useRef(new Set<string>());
   const ids = useRef(0);
 
@@ -185,7 +189,7 @@ export default function ClassDemo() {
   const mine = decks[ME] ?? [];
   const myKey = mine.some((x) => x.status === 'pending') || !mine.length ? '' : deckKey(visiblePages(mine));
   const readSlides = async (u: string) => {
-    const text = await demoAi(`${DECK_PROMPT}\n\nThese are the slides, in order.`, visiblePages(decks[u]).map((x) => x.url));
+    const text = await demoAi(`${DECK_PROMPT}\n\n${deckInput(visiblePages(decks[u]).length, state.lesson)}`, visiblePages(decks[u]).map((x) => x.url));
     return text === null ? null : parseDeck(text);
   };
   useEffect(() => {
@@ -287,10 +291,10 @@ export default function ClassDemo() {
     } else if (a.action === 'check') setNotes((n) => ({ ...n, [a.uid]: { ...n[a.uid], checks: a.checks } }));
     else if (a.action === 'review') setReports((r) => ({ ...r, [a.uid]: a.text }));
     else if (a.action === 'lesson') {
-      const was = newLesson(a.ko, a.en);
+      const was = newLesson(a.ko, a.en, a.phrases);
       setState({ ...state, lesson: was });
       if (was) {
-        void demoAi(`${LESSON_PROMPT}\n\n${JSON.stringify({ topic: a.ko || a.en, inEnglish: a.en || undefined })}`)
+        void demoAi(`${LESSON_PROMPT}\n\n${lessonInput(was)}`)
           .then((text) => text && setState((s) => (s.lesson === was ? { ...s, lesson: parseLesson(text, was) } : s))).catch(console.error);
       }
     }

@@ -4,12 +4,10 @@ import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, ensureSignedIn, functions } from '../lib/firebase';
 import { isValidSessionCode, normaliseSessionCode } from '../lib/session';
+import PhrasesField from '../components/PhrasesField';
 import { LangToggle, useI18n, type StringKey } from '../lib/i18n';
 
 const ClassMode = lazy(() => import('./ClassMode'));
-
-const MODE_LABEL = { class: 'teacher.modeClass', free: 'teacher.modeFree', match: 'teacher.modeMatch' } as const;
-const MODE_SUB = { class: 'teacher.modeClassSub', free: 'teacher.modeFreeSub', match: 'teacher.modeMatchSub' } as const;
 
 /** Easy to read out loud: no 0/O or 1/I. */
 function randomCode() {
@@ -21,15 +19,13 @@ interface SessionRow {
   id: string;
   title?: string;
   active?: boolean;
-  mode?: 'class' | 'free' | 'match';
+  mode?: string;
   createdAt?: { toMillis(): number };
 }
 
 interface ObjectDoc {
   id: string;
-  type?: 'image' | 'slides';
   imageUrl?: string;
-  slidesUrl?: string;
   ownerName?: string;
   status?: 'pending' | 'approved' | 'rejected';
   updatedAt?: { toMillis(): number };
@@ -49,10 +45,9 @@ export default function TeacherPanel() {
 
   // New-session form
   const [newCode, setNewCode] = useState('');
-  const [newTitle, setNewTitle] = useState('');
   const [topic, setTopic] = useState('');
   const [topicEn, setTopicEn] = useState('');
-  const [newMode, setNewMode] = useState<'class' | 'free' | 'match'>('class');
+  const [phrases, setPhrases] = useState('');
 
   useEffect(() => {
     if (!unlocked) return;
@@ -64,9 +59,10 @@ export default function TeacherPanel() {
         if (cancelled) return;
         const q = query(collection(db, 'sessions'), orderBy('createdAt', 'desc'));
         unsub = onSnapshot(q, (snap) => {
-          setSessions(snap.docs.map((d) => ({ ...(d.data() as SessionRow), id: d.id })));
+          const rows = snap.docs.map((d) => ({ ...(d.data() as SessionRow), id: d.id })).filter((x) => x.mode === 'class');
+          setSessions(rows);
           // Open on the latest class instead of an empty page.
-          setSelected((cur) => cur ?? snap.docs[0]?.id ?? null);
+          setSelected((cur) => cur ?? rows[0]?.id ?? null);
         });
       })
       .catch(console.error);
@@ -97,18 +93,19 @@ export default function TeacherPanel() {
       await ensureSignedIn(); // a quick typist is ahead of the sign-in
       await httpsCallable(functions, 'createSession')({
         code,
-        ...(newMode === 'class' ? { topic: topic.trim(), topicEn: topicEn.trim() } : { title: newTitle }),
-        mode: newMode,
+        topic: topic.trim(),
+        topicEn: topicEn.trim(),
+        phrases: phrases.split('\n'),
         passcode,
       });
       // The AI writes questions about the topic in the background; plain ones are there already.
-      if (newMode === 'class' && (topic + topicEn).trim()) {
+      if ((topic + topicEn + phrases).trim()) {
         httpsCallable(functions, 'teacherAi', { timeout: 65_000 })({ code, passcode, kind: 'lesson' }).catch(console.error);
       }
       setTopic('');
       setTopicEn('');
       setNewCode('');
-      setNewTitle('');
+      setPhrases('');
       setSelected(code);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Create failed.');
@@ -196,9 +193,9 @@ export default function TeacherPanel() {
           {selected ? (
             <>
               <section className="bg-board text-white rounded-3xl p-5 sm:p-8">
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-balance">{current?.title && current.title !== selected ? current.title : t(MODE_LABEL[current?.mode ?? 'free'])}</h2>
+                <h2 className="text-2xl sm:text-3xl font-extrabold text-balance">{current?.title && current.title !== selected ? current.title : t('teacher.modeClass')}</h2>
                 <p className="mt-1 text-white/80">
-                  {t(MODE_LABEL[current?.mode ?? 'free'])} · {current?.active ? t('teacher.live') : t('teacher.closed')}
+                  {current?.active ? t('teacher.live') : t('teacher.closed')}
                 </p>
                 <div className="mt-6 grid gap-6 sm:grid-cols-[1fr_auto] items-end">
                   <div className="min-w-0">
@@ -208,7 +205,7 @@ export default function TeacherPanel() {
                       {studentUrl(selected)}
                     </a>
                   </div>
-                  {current?.mode === 'class' && current.active && (
+                  {current?.active && (
                     <button onClick={() => setLive(true)} className="h-16 px-8 rounded-xl bg-sun hover:brightness-95 text-ink text-xl font-extrabold">
                       {t('class.t.run')}
                     </button>
@@ -238,15 +235,7 @@ export default function TeacherPanel() {
                 <ul className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">
                   {docs.map((d) => (
                     <li key={d.id} className="bg-white border-2 border-ink/10 rounded-xl overflow-hidden">
-                      {d.type === 'slides' && d.slidesUrl ? (
-                        <iframe
-                          src={d.slidesUrl}
-                          title={d.id}
-                          className="w-full h-40 bg-black"
-                          sandbox="allow-scripts allow-same-origin allow-popups"
-                          referrerPolicy="no-referrer"
-                        />
-                      ) : d.imageUrl ? (
+                      {d.imageUrl ? (
                         <img src={d.imageUrl} alt="" className="w-full h-40 object-contain bg-ink" />
                       ) : (
                         <div className="h-40 grid place-items-center">{t('teacher.empty')}</div>
@@ -284,22 +273,12 @@ export default function TeacherPanel() {
         <aside className="space-y-6 min-w-0">
           <form onSubmit={handleCreate} className="bg-white border-2 border-ink/10 rounded-2xl p-4 space-y-3">
             <h2 className="text-xl font-extrabold">{t('teacher.new')}</h2>
-            {newMode === 'class' ? (
-              <fieldset className="space-y-2">
-                <legend className="font-bold mb-1.5">{t('lesson.ask')}</legend>
-                <input type="text" aria-label={t('lesson.ko')} value={topic} maxLength={60} onChange={(e) => setTopic(e.target.value)} placeholder={t('lesson.koPh')} className={field} />
-                <input type="text" aria-label={t('lesson.en')} value={topicEn} maxLength={60} onChange={(e) => setTopicEn(e.target.value)} placeholder={t('lesson.enPh')} className={field} />
-              </fieldset>
-            ) : (
-              <input
-                type="text"
-                aria-label={t('teacher.titlePh')}
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                placeholder={t('teacher.titlePh')}
-                className={field}
-              />
-            )}
+            <fieldset className="space-y-2">
+              <legend className="font-bold mb-1.5">{t('lesson.ask')}</legend>
+              <input type="text" aria-label={t('lesson.ko')} value={topic} maxLength={60} onChange={(e) => setTopic(e.target.value)} placeholder={t('lesson.koPh')} className={field} />
+              <input type="text" aria-label={t('lesson.en')} value={topicEn} maxLength={60} onChange={(e) => setTopicEn(e.target.value)} placeholder={t('lesson.enPh')} className={field} />
+            </fieldset>
+            <PhrasesField value={phrases} onChange={setPhrases} />
             <input
               type="text"
               aria-label={t('teacher.codePh')}
@@ -308,20 +287,6 @@ export default function TeacherPanel() {
               placeholder={t('teacher.codePh')}
               className={field}
             />
-            <div className="space-y-1.5">
-              {(['class', 'free', 'match'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={newMode === m}
-                  onClick={() => setNewMode(m)}
-                  className={`w-full text-left px-3 py-2 rounded-xl ${newMode === m ? 'bg-board text-white' : 'bg-ink/8 hover:bg-ink/15'}`}
-                >
-                  <span className="block font-bold">{t(MODE_LABEL[m])}</span>
-                  <span className="block text-sm opacity-85">{t(MODE_SUB[m])}</span>
-                </button>
-              ))}
-            </div>
             <button disabled={busy} className="w-full h-12 rounded-xl bg-sun hover:brightness-95 disabled:opacity-40 font-extrabold">
               {busy ? '…' : t('teacher.create')}
             </button>
@@ -344,7 +309,7 @@ export default function TeacherPanel() {
                           {x.active ? t('teacher.live') : t('teacher.closed')}
                         </span>
                       </span>
-                      <span className="block text-sm text-ink/70 truncate">{x.id} · {t(MODE_LABEL[x.mode ?? 'free'])}</span>
+                      <span className="block text-sm text-ink/70 truncate">{x.id}</span>
                     </button>
                   </li>
                 ))}

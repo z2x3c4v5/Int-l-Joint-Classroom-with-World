@@ -1,18 +1,16 @@
 # Setup — make the app actually work
 
-The app has two modes (teacher picks per session): **🗺 ZEP map** (walk
-around 4 rooms; when exactly 2 students are in a room an AI tutor leads their
-talk) and **🤝 AI Match** (auto 1:1 pairing). It needs three external services. You create the accounts
+The app needs three external services. You create the accounts
 (only you can — they're tied to your billing); then the backend gets deployed.
 
 | Service | Used for | Cost |
 |---|---|---|
 | **Firebase** (Blaze plan) | login, database, server functions | Pay-as-you-go, but the free tier covers small classes. A card is required for Blaze. |
 | **LiveKit Cloud** | camera / microphone | Free tier for testing; ~$50/mo at full scale |
-| **OpenAI or Gemini** | AI class assistant and tutor | Pay per use |
+| **OpenAI or Gemini** | Questions about the slides, class assistant | Pay per use |
 
 Firebase services needed: **Authentication, Firestore, Functions, Storage**
-(board images) and **Realtime Database** (avatar positions in ZEP map mode).
+(slides) and **Realtime Database** (who is here, how far each pair is).
 
 ---
 
@@ -81,9 +79,8 @@ firebase deploy --only hosting
 
 ## 6. Try it
 
-1. Open `/teacher`, enter your passcode, **create a session** (e.g. `KR-MY-2026`)
-   and set it **live**.
-2. Open `/` in two browser windows. In one pick **🇰🇷 Korea**, in the other
-   **🌐 Overseas**, same class code.
-3. They auto-pair into a 1:1 room, cameras connect, and the AI tutor starts
-   talking on its own.
+1. Open `/teacher`, enter your passcode, type a topic and **create a class**.
+2. Open the class link in two browser windows. In one pick **🇰🇷 Korea**, in the
+   other **🌐 Overseas**.
+3. In `/teacher` press "수업 진행하기", let everyone in and start the 1:1. Both
+   cameras connect and the app says who presents first.

@@ -39,21 +39,14 @@ export interface ActiveScreenShare {
 }
 
 /**
- * Joins a LiveKit room scoped to the current Private Area (or the shared
- * hallway room). Leaves automatically when the user walks out — that's the
- * private guarantee. With paId = null the hook holds no connection.
- *
- * `proximity` mode (the hallway): nothing is auto-subscribed. The caller
- * passes the set of nearby identities to setNearby() and only those people's
- * tracks are subscribed, so far-away students cost no bandwidth and can't be
- * heard at all.
+ * Joins the call of one 1:1 room, or of the whole class, and leaves it when
+ * paId changes. With paId = null the hook holds no connection.
  */
 export function useLiveKitForPA(
   sessionCode: string,
   paId: string | null,
   displayName: string,
   opts: {
-    proximity?: boolean;
     /** false = watch only (class-mode audience): no camera/mic is opened. */
     publish?: boolean;
     /** Small video (360p) for weak school networks. */
@@ -64,7 +57,6 @@ export function useLiveKitForPA(
     passcode?: string;
   } = {},
 ) {
-  const proximity = !!opts.proximity;
   const publish = opts.publish !== false;
   const { light, passcode } = opts;
   const receiveVideo = opts.receiveVideo !== false;
@@ -82,10 +74,7 @@ export function useLiveKitForPA(
   const wantRef = useRef({ mic: true, cam: true });
   const receiveVideoRef = useRef(receiveVideo);
   const roomRef = useRef<Room | null>(null);
-  const proximityRef = useRef(proximity);
-  // null = subscribe to everyone (private rooms); a Set = only these people.
-  const nearbyRef = useRef<Set<string> | null>(null);
-  // Per-person volume (0–1) for hallway distance fading.
+  // Per-person volume (0–1): the original goes quiet under the interpreter.
   const volumesRef = useRef<Record<string, number>>({});
   const [canPlayAudio, setCanPlayAudio] = useState(true);
   // The line has been too weak for a while, even at the lowest picture quality.
@@ -94,9 +83,8 @@ export function useLiveKitForPA(
   const [speakers, setSpeakers] = useState<Set<string>>(new Set());
 
   function applySubscriptions(p: RemoteParticipant) {
-    const near = !proximityRef.current || (nearbyRef.current?.has(p.identity) ?? false);
     p.trackPublications.forEach((pub) => {
-      const want = near && (receiveVideoRef.current || pub.source !== Track.Source.Camera);
+      const want = receiveVideoRef.current || pub.source !== Track.Source.Camera;
       if (pub.isDesired !== want) pub.setSubscribed(want);
     });
   }
@@ -107,7 +95,6 @@ export function useLiveKitForPA(
     let joined: Room | null = null;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let weakTimer: ReturnType<typeof setTimeout> | undefined;
-    proximityRef.current = proximity;
     const sounds = new WeakMap<RemoteTrack, HTMLAudioElement>();
 
     function rejoinSoon() {
@@ -196,8 +183,7 @@ export function useLiveKitForPA(
             return;
           }
           if (pub.source === Track.Source.ScreenShareAudio || pub.source === Track.Source.Unknown) return;
-          // Drop the dead element; remove the tile once nothing is left
-          // (e.g. they walked out of hearing range).
+          // Drop the dead element; remove the tile once nothing is left.
           setRemotes((prev) => {
             const cur = prev[participant.identity];
             if (!cur) return prev;
@@ -232,7 +218,7 @@ export function useLiveKitForPA(
           updateRemoteMute(p.identity, pub.kind, false);
         });
 
-        await r.connect(LIVEKIT_URL, res.data.token, { autoSubscribe: !proximityRef.current });
+        await r.connect(LIVEKIT_URL, res.data.token);
         if (cancelled) {
           release();
           await r.disconnect();
@@ -386,12 +372,6 @@ export function useLiveKitForPA(
     setCanPlayAudio(roomRef.current?.canPlaybackAudio ?? true);
   }
 
-  /** Hallway only: subscribe to exactly these identities, drop everyone else. */
-  function setNearby(ids: Set<string>) {
-    nearbyRef.current = ids;
-    roomRef.current?.remoteParticipants.forEach(applySubscriptions);
-  }
-
   async function toggleMic() {
     if (!room) return;
     const enabled = !micOn;
@@ -454,7 +434,6 @@ export function useLiveKitForPA(
     toggleMic,
     toggleCam,
     toggleScreen,
-    setNearby,
     setVolumes,
     canPlayAudio,
     startAudio,

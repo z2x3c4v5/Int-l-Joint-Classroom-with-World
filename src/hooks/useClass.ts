@@ -3,7 +3,6 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { onDisconnect, onValue, ref, remove, set, update } from 'firebase/database';
 import { auth, db, rtdb } from '../lib/firebase';
 import { CLASS_EMOJIS, EMPTY_CLASS, type ClassCountry, type ClassState, type Member } from '../lib/classMode';
-import { decodeLook } from '../game/sprites';
 
 const num = (v: unknown) => (typeof v === 'number' && v >= 0 ? v : undefined);
 
@@ -16,7 +15,6 @@ function sanitize(uid: string, raw: unknown): Member | null {
     uid,
     name,
     country: v.country === 'KR' ? 'KR' : 'INTL',
-    look: decodeLook(v.look, name),
     hand: typeof v.hand === 'number' ? v.hand : 0,
     emo: typeof v.emo === 'string' && CLASS_EMOJIS.includes(v.emo) ? v.emo : undefined,
     emoTs: typeof v.emoTs === 'number' ? v.emoTs : undefined,
@@ -47,7 +45,6 @@ interface Extra {
 interface Self {
   name: string;
   country: ClassCountry;
-  look: string;
 }
 
 /**
@@ -111,7 +108,7 @@ export function useClass(sessionCode: string, self: Self | null) {
     [sessionCode],
   );
 
-  const { name, country, look } = self ?? {};
+  const { name, country } = self ?? {};
   useEffect(() => {
     const seat = uid && name && country ? ref(rtdb, `rooms/${sessionCode}/members/${uid}`) : null;
     // Take the seat again after every reconnect: the server cleared it on drop.
@@ -121,13 +118,13 @@ export function useClass(sessionCode: string, self: Self | null) {
       if (!seat || s.val() !== true) return;
       onDisconnect(seat).remove().catch(console.error);
       seatedRef.current = true;
-      set(seat, { name, country, look: look ?? '', ...extraRef.current }).catch(console.error);
+      set(seat, { name, country, ...extraRef.current }).catch(console.error);
     });
     return () => {
       stop();
       if (seat) remove(seat).catch(console.error);
     };
-  }, [sessionCode, uid, name, country, look]);
+  }, [sessionCode, uid, name, country]);
 
   function patch(p: Partial<Extra>) {
     if (!uid || !self) return;

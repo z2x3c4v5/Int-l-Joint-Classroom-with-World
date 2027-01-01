@@ -1,3 +1,4 @@
+import type { Lesson } from '../../functions/src/smalltalk';
 import type { Lang } from './i18n';
 
 /** Every phrase is said this often before the next one opens. */
@@ -22,14 +23,29 @@ export const DRILL: Record<Lang, [string, string, string][]> = {
     ['다시 말해 줄래?', 'dasi malhae jullae?', 'Can you say that again?'],
   ],
 };
-export const PHRASES = DRILL.ko.length;
+
+export interface Word {
+  say: string;
+  /** How to read it, or the pattern behind it. */
+  read: string;
+  means: string;
+  voice: 'en-US' | 'ko-KR';
+}
+/** The greetings, then the key expressions of the lesson (in English for both schools). */
+export const wordsFor = (lang: Lang, lesson: Lesson | null): Word[] => [
+  ...DRILL[lang].map(([say, read, means]): Word => ({ say, read, means, voice: lang === 'ko' ? 'en-US' : 'ko-KR' })),
+  ...(lesson?.phrases ?? []).map((p): Word => ({
+    say: p.ex || p.en, read: p.ex && p.ex !== p.en ? p.en : '', means: lang === 'ko' ? p.ko : '', voice: 'en-US',
+  })),
+];
+export const wordCount = (lesson: Lesson | null) => DRILL.ko.length + (lesson?.phrases.length ?? 0);
 
 const key = (code: string, lang: Lang) => `gc.drill.${code}.${lang}`;
 
 /** How many times something has been said in this class, on this tab: survives a reload. */
-export function readDrill(code: string, lang: Lang): number {
+export function readDrill(code: string, lang: Lang, total: number): number {
   try {
-    return Math.min(PHRASES * TIMES, Math.max(0, Math.floor(Number(sessionStorage.getItem(key(code, lang))) || 0)));
+    return Math.min(total * TIMES, Math.max(0, Math.floor(Number(sessionStorage.getItem(key(code, lang))) || 0)));
   } catch {
     return 0;
   }
