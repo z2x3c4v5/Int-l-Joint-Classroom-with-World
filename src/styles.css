@@ -56,6 +56,7 @@ html, body { font-family: "Noto Sans KR", system-ui, sans-serif; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .gc-zone { grid-template: "main letter cams" minmax(0, 1fr) / minmax(0, 1.1fr) minmax(0, 1fr) 8.5rem; }
+  .gc-talk { grid-template: "cams letter" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.25fr); }
 }
 
 /* Picking a question: the list is what counts, slide and faces step aside. */

@@ -43,7 +43,7 @@ export const SMALL_TALK: SmallCard[] = [
   card('What food do you like?', '어떤 음식을 좋아해?', [
     ['🍕', 'I like pizza.', '피자'], ['🍗', 'I like chicken.', '치킨'], ['🍜', 'I like noodles.', '면 요리'],
     ['🍚', 'I like rice dishes.', '밥 요리'], ['🍦', 'I like ice cream.', '아이스크림'], ['🍓', 'I like fruit.', '과일'],
-  ], ['When do you eat it?', '그건 언제 먹어?', 'I eat it on ___.']),
+  ], ['What did you eat today?', '오늘은 뭐 먹었어?', 'I ate ___.']),
   card("What's the weather like there?", '거기 날씨는 어때?', [
     ['☀️', "It's sunny.", '맑아'], ['🌧️', "It's rainy.", '비가 와'], ['☁️', "It's cloudy.", '흐려'],
     ['🥵', "It's hot.", '더워'], ['🥶', "It's cold.", '추워'], ['🍃', "It's windy.", '바람이 불어'],
@@ -51,11 +51,11 @@ export const SMALL_TALK: SmallCard[] = [
   card('What do you do on weekends?', '주말에 뭐 해?', [
     ['🎮', 'I play games.', '게임해'], ['📺', 'I watch videos.', '영상을 봐'], ['⚽', 'I play outside.', '밖에서 놀아'],
     ['👫', 'I meet my friends.', '친구를 만나'], ['📚', 'I read books.', '책을 읽어'], ['🛌', 'I sleep a lot.', '많이 자'],
-  ], ['Who do you do it with?', '누구랑 같이 해?', 'With my ___.']),
+  ], ['Do you do it every week?', '매주 그렇게 해?', 'Yes, I do. / No, sometimes.']),
   card('What animal do you like?', '어떤 동물을 좋아해?', [
     ['🐱', 'I like cats.', '고양이'], ['🐰', 'I like rabbits.', '토끼'], ['🐼', 'I like pandas.', '판다'],
     ['🐯', 'I like tigers.', '호랑이'], ['🐬', 'I like dolphins.', '돌고래'], ['🐦', 'I like birds.', '새'],
-  ], ['What do you like about it?', '어떤 점이 좋아?', 'It is so ___.']),
+  ], ['Why do you like them?', '왜 좋아해?', 'They are so ___.']),
   card('Can you eat spicy food?', '매운 음식 먹을 수 있어?', [
     ['🔥', 'Yes, I love it!', '응, 정말 좋아해'], ['🌶️', 'Yes, a little.', '조금은 먹어'], ['🙅', "No, I can't.", '아니, 못 먹어'],
     ['💧', 'Yes, but I need water!', '물이랑 같이 먹으면'],
@@ -63,7 +63,7 @@ export const SMALL_TALK: SmallCard[] = [
   card('What sport do you like?', '어떤 운동을 좋아해?', [
     ['⚽', 'I like soccer.', '축구'], ['🏀', 'I like basketball.', '농구'], ['🏸', 'I like badminton.', '배드민턴'],
     ['🏊', 'I like swimming.', '수영'], ['🚲', 'I like riding my bike.', '자전거 타기'], ['🙈', "I don't like sports.", '운동은 별로'],
-  ], ['Are you good at it?', '그거 잘해?', 'Yes, I am. / I am still learning.']),
+  ], ['What sport do you want to try?', '어떤 운동을 해 보고 싶어?', 'I want to try ___.']),
   card("What's your favorite subject?", '좋아하는 과목이 뭐야?', [
     ['🏃', 'I like P.E.', '체육'], ['🎨', 'I like art.', '미술'], ['🎵', 'I like music.', '음악'],
     ['➗', 'I like math.', '수학'], ['🔬', 'I like science.', '과학'], ['🔤', 'I like English.', '영어'],
@@ -82,7 +82,7 @@ export const SMALL_TALK: SmallCard[] = [
   card('What do you want to be?', '커서 뭐가 되고 싶어?', [
     ['👩‍🏫', 'I want to be a teacher.', '선생님'], ['🩺', 'I want to be a doctor.', '의사'], ['📹', 'I want to make videos.', '유튜버'],
     ['🍳', 'I want to be a cook.', '요리사'], ['🏅', 'I want to be an athlete.', '운동선수'], ['🤔', "I don't know yet.", '아직 몰라'],
-  ], ['Why do you want to be that?', '왜 되고 싶어?', 'Because I like ___.']),
+  ], ['What are you good at?', '너는 뭘 잘해?', 'I am good at ___.']),
   card('Do you have a pet?', '반려동물 키워?', [
     ['🐶', 'Yes, I have a dog.', '강아지'], ['🐱', 'Yes, I have a cat.', '고양이'], ['🐠', 'Yes, I have fish.', '물고기'],
     ['🐹', 'Yes, I have a small pet.', '작은 동물'], ['🥺', 'No, but I want one.', '없지만 키우고 싶어'], ['🙂', "No, I don't.", '없어'],

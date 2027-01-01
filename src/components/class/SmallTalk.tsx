@@ -63,6 +63,14 @@ export default function SmallTalk(p: ClassViewProps & { room: Room }) {
     if (Date.now() - since.current > 2500) p.onSmall(smallNumber(state.round, at + 1));
   };
 
+  // Both keep the place, so nobody is thrown back when the one who pressed "next" drops out.
+  const place = smallNumber(state.round, at);
+  const behind = me && at > 0 && !!member(p.myUid) && member(p.myUid)?.small !== place;
+  useEffect(() => {
+    if (behind) p.onSmall(place);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [behind, place]);
+
   // In a silence: the sentence whose turn it is, out loud; after the answers the next question by itself.
   const quiet = useQuiet(`${at}${all}${mine}${hello}`, uids.some((u) => p.media[u]?.speaking), now);
   const lead = me && !hello && here.length > 1 && quiet >= LEAD_MS;
@@ -148,7 +156,7 @@ export default function SmallTalk(p: ClassViewProps & { room: Room }) {
                 </div>
               ) : (
                 <>
-              <ul className="grid grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-1.5 sm:gap-2">
+              <ul className={`grid grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-1.5 sm:gap-2 short:gap-1.5 ${lang === 'ko' ? '' : 'short:grid-cols-2'}`}>
                 {card.picks.map((x, k) => {
                   const by = friends.filter((u) => chosen(u) === k);
                   return (
